@@ -13,5 +13,9 @@ export default defineConfig({
       '/api': { target: 'http://127.0.0.1:8787', changeOrigin: false },
     },
   },
+  // The SPA shell is rendered at build time through a short-lived preview
+  // server. Pin it to IPv4, or hosts where "localhost" means ::1 (Debian
+  // containers) can't reach it.
+  preview: { host: '127.0.0.1' },
   plugins: [tailwindcss(), tanstackStart({ spa: { enabled: true } }), viteReact()],
 })

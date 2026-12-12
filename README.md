@@ -27,7 +27,66 @@ and the screens are built to match it.
 | `ops/` | An example nginx site and an example settings file. |
 | `scripts/fake-llama.py` | A stand-in for llama.cpp, so you can build and test without loading a model. |
 
-## Running it
+## Installing
+
+### On Proxmox, one command
+
+Run this on the Proxmox host, as root, from the web UI's **Shell**:
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/KlemmyDev/quill/main/scripts/proxmox-lxc.sh)
+```
+
+The script offers recommended or advanced settings and asks where llama.cpp is
+running. Then it creates an unprivileged Debian container, builds Quill and
+starts it as a service. Once it's done, open the address it prints to create
+the admin account.
+
+| Recommended | |
+|---|---|
+| CPU and memory | 2 cores, 3 GB (for building updates; Quill itself uses about 50 MB) |
+| Disk | 16 GB (build tools about 4 GB, plus the family's chats and files) |
+| Network | DHCP on `vmbr0`, port 8787. A static IP keeps the address the same on every iPad. |
+
+Later, from the Proxmox host:
+
+```bash
+bash proxmox-lxc.sh --update 130     # newest version
+bash proxmox-lxc.sh --rollback 130   # the version before the last update
+bash proxmox-lxc.sh --status 130     # version, channel and address
+```
+
+`--yes` skips the questions. Every setting has a flag too: `--ctid`, `--ip`,
+`--gateway`, `--model-url`, `--port` and the rest. Run `--help` to see them all.
+
+**The model runs elsewhere.** Quill connects to llama.cpp on your GPU machine
+over the network. Start `llama-server` with `--host 0.0.0.0` so the container
+can reach it.
+
+### On any Debian or Ubuntu machine
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/KlemmyDev/quill/main/install.sh | sudo bash
+```
+
+This is the same installer the Proxmox script runs inside the container. It
+puts the code in `/opt/quill`, the data in `/var/lib/quill` and the settings
+in `/etc/quill/quill.env`, and it adds a `quill` systemd service. It also
+installs a `quill-update` command:
+
+- **`quill-update`** builds the newest version. It saves a copy of the
+  database first, and switches back automatically if the new version doesn't
+  start.
+- **`quill-update --rollback`** goes back to the previous version and restores
+  the database copy from before that update.
+- **`quill-update --status`** shows the version, channel and address.
+- **`quill-update --channel stable`** follows only tagged releases. The
+  default, `main`, follows every change.
+
+Rust and Node.js are installed in `/opt/quill/toolchain`, away from the
+system's own packages.
+
+## Running it from source
 
 You need Rust (stable), Node 22+ with pnpm, and llama.cpp's `llama-server`.
 
