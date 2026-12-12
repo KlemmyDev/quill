@@ -1,0 +1,74 @@
+//! Quill gateway.
+//!
+//! One process on the model computer. It owns accounts, roles, chats and the
+//! per-person data folders, and streams replies from llama.cpp's
+//! OpenAI-compatible API to the browser over server-sent events.
+
+mod auth;
+mod config;
+mod db;
+mod error;
+mod llm;
+mod memory;
+mod prompts;
+mod routes;
+mod slots;
+mod state;
+mod store;
+mod util;
+mod web;
+
+use anyhow::Context;
+use tracing_subscriber::EnvFilter;
+
+use crate::{config::Config, state::AppState};
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| EnvFilter::new("quill=info,tower_http=warn")),
+        )
+        .init();
+
+    let cfg = Config::from_env()?;
+    std::fs::create_dir_all(cfg.data_dir.join("users"))
+        .with_context(|| format!("creating data folder {}", cfg.data_dir.display()))?;
+
+    let pool = db::open(&cfg.data_dir.join("quill.db")).await?;
+    let state = AppState::new(cfg.clone(), pool).await?;
+    let app = routes::router(state.clone()).merge(web::router(&cfg));
+
+    let listener = tokio::net::TcpListener::bind(cfg.bind)
+        .await
+        .with_context(|| format!("binding {}", cfg.bind))?;
+    tracing::info!(
+        "Quill is listening on http://{} (data in {})",
+        cfg.bind,
+        cfg.data_dir.display()
+    );
+
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
+    Ok(())
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        if let Ok(mut s) =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        {
+            s.recv().await;
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! { _ = ctrl_c => {}, _ = terminate => {} }
+    tracing::info!("shutting down");
+}

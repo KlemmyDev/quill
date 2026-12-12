@@ -1,0 +1,931 @@
+// The app shell, matched to the "Quill app" page of the design canvas:
+// dark 64px rail, 236px panel, 56px header, rounded composer.
+import { Link, useNavigate } from "@tanstack/react-router";
+import type { CSSProperties, ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+
+export const C = {
+	ink: "#1a1a1a",
+	ink2: "#33332f",
+	ink3: "#4a4a45",
+	quiet: "#6b6b66",
+	faint: "#a9abb3",
+	line: "#e4e4df",
+	line2: "#dcdcd6",
+	line3: "#ececE8",
+	field: "#d8d8d3",
+	paper: "#fbfbfa",
+	wash: "#f0f0ec",
+	bubble: "#f1f1ee",
+	rail: "#17181d",
+	accent: "#e2552d",
+	good: "#1c7a45",
+	serif: "'Instrument Serif',serif",
+	sans: "'Instrument Sans',system-ui,sans-serif",
+	sora: "Sora,sans-serif",
+	mono: "'JetBrains Mono',ui-monospace,monospace",
+};
+
+const FEATHER =
+	"M12 56C18 32 32 14 54 8c-3 15-13 27-30 33M22 44l12-3M27 34l10-3";
+
+export function Mark({
+	size = 24,
+	color = C.ink,
+	dot = true,
+}: {
+	size?: number;
+	color?: string;
+	dot?: boolean;
+}) {
+	return (
+		<svg
+			width={size}
+			height={size}
+			viewBox="0 0 64 64"
+			aria-hidden="true"
+			style={{ flex: "none" }}
+		>
+			<path
+				d={FEATHER}
+				stroke={color}
+				strokeWidth="4.5"
+				fill="none"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+			{dot && <circle cx="12" cy="56" r="4" fill={C.accent} />}
+		</svg>
+	);
+}
+
+/** Big faint feather used behind the dark sign-in panel. */
+export function GhostFeather() {
+	return (
+		<svg
+			width="560"
+			height="560"
+			viewBox="0 0 64 64"
+			aria-hidden="true"
+			style={{ position: "absolute", right: -150, bottom: -120 }}
+		>
+			<path
+				d={FEATHER}
+				stroke="#23252c"
+				strokeWidth="2"
+				fill="none"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}
+
+export function Wordmark({
+	size = 20,
+	mark = 24,
+	color = C.ink,
+	gap = 8,
+}: {
+	size?: number;
+	mark?: number;
+	color?: string;
+	gap?: number;
+}) {
+	return (
+		<span style={{ display: "flex", alignItems: "center", gap }}>
+			<Mark size={mark} color={color} />
+			<span
+				style={{
+					fontFamily: C.sora,
+					fontSize: size,
+					letterSpacing: "-.01em",
+					color,
+				}}
+			>
+				quill
+			</span>
+		</span>
+	);
+}
+
+// ---------- icons (stroke icons from the canvas) ----------
+
+type IconProps = { size?: number; color?: string; width?: number };
+const svg = (
+	d: ReactNode,
+	{ size = 19, color = C.ink, width = 1.8 }: IconProps,
+) => (
+	<svg
+		width={size}
+		height={size}
+		viewBox="0 0 24 24"
+		fill="none"
+		stroke={color}
+		strokeWidth={width}
+		strokeLinecap="round"
+		strokeLinejoin="round"
+		aria-hidden="true"
+		style={{ flex: "none" }}
+	>
+		{d}
+	</svg>
+);
+export const Icon = {
+	chat: (p: IconProps = {}) => svg(<path d="M4 5h16v11H9l-5 4z" />, p),
+	grid: (p: IconProps = {}) =>
+		svg(
+			<>
+				<rect x="4" y="4" width="7" height="7" rx="1.5" />
+				<rect x="13" y="4" width="7" height="7" rx="1.5" />
+				<rect x="4" y="13" width="7" height="7" rx="1.5" />
+				<rect x="13" y="13" width="7" height="7" rx="1.5" />
+			</>,
+			p,
+		),
+	code: (p: IconProps = {}) => svg(<path d="M8 7l-5 5 5 5M16 7l5 5-5 5" />, p),
+	cog: (p: IconProps = {}) =>
+		svg(
+			<>
+				<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+				<circle cx="12" cy="12" r="3" />
+			</>,
+			p,
+		),
+	pen: (p: IconProps = {}) =>
+		svg(<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />, p),
+	search: (p: IconProps = {}) =>
+		svg(
+			<>
+				<circle cx="11" cy="11" r="7" />
+				<path d="M20 20l-3.5-3.5" />
+			</>,
+			p,
+		),
+	lock: (p: IconProps = {}) =>
+		svg(
+			<>
+				<rect x="5" y="11" width="14" height="10" rx="2" />
+				<path d="M8 11V7a4 4 0 0 1 8 0v4" />
+			</>,
+			p,
+		),
+	plus: (p: IconProps = {}) => svg(<path d="M12 5v14M5 12h14" />, p),
+	mic: (p: IconProps = {}) =>
+		svg(
+			<>
+				<rect x="9" y="3" width="6" height="11" rx="3" />
+				<path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+			</>,
+			p,
+		),
+	send: (p: IconProps = {}) => svg(<path d="M12 19V5M6 11l6-6 6 6" />, p),
+	down: (p: IconProps = {}) => svg(<path d="M6 9l6 6 6-6" />, p),
+	copy: (p: IconProps = {}) =>
+		svg(
+			<>
+				<rect x="8" y="8" width="12" height="12" rx="2" />
+				<path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" />
+			</>,
+			p,
+		),
+	retry: (p: IconProps = {}) =>
+		svg(<path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4" />, p),
+	check: (p: IconProps = {}) => svg(<path d="M5 12l5 5L20 7" />, p),
+	eye: (p: IconProps = {}) =>
+		svg(
+			<>
+				<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+				<circle cx="12" cy="12" r="3" />
+			</>,
+			p,
+		),
+	more: (p: IconProps = {}) =>
+		svg(
+			<>
+				<circle cx="5" cy="12" r="1" />
+				<circle cx="12" cy="12" r="1" />
+				<circle cx="19" cy="12" r="1" />
+			</>,
+			p,
+		),
+	close: (p: IconProps = {}) => svg(<path d="M6 6l12 12M18 6L6 18" />, p),
+	signout: (p: IconProps = {}) =>
+		svg(
+			<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />,
+			p,
+		),
+};
+
+// ---------- rail ----------
+
+const railItem: CSSProperties = {
+	width: 64,
+	textDecoration: "none",
+	display: "flex",
+	flexDirection: "column",
+	alignItems: "center",
+	gap: 4,
+	fontSize: 11,
+};
+const railIcon: CSSProperties = {
+	width: 44,
+	height: 38,
+	borderRadius: 12,
+	display: "grid",
+	placeItems: "center",
+};
+
+export function Rail({
+	active,
+	user,
+	showCode,
+}: {
+	active: "chats" | "settings";
+	user: { display_name: string; color: string };
+	showCode: boolean;
+}) {
+	const item = (on: boolean) => ({ ...railItem, color: on ? "#fff" : C.faint });
+	const box = (on: boolean) => ({
+		...railIcon,
+		background: on ? "rgba(255,255,255,.13)" : undefined,
+	});
+	return (
+		<nav
+			aria-label="Main"
+			style={{
+				width: 64,
+				flex: "none",
+				background: C.rail,
+				display: "flex",
+				flexDirection: "column",
+				alignItems: "center",
+				padding: "16px 0 14px",
+				gap: 14,
+				boxSizing: "border-box",
+				paddingTop: "max(16px, env(safe-area-inset-top))",
+			}}
+		>
+			<Link
+				to="/chat"
+				aria-label="Quill home"
+				style={{ paddingBottom: 8, display: "block" }}
+			>
+				<Mark size={28} color="#fff" />
+			</Link>
+			<Link
+				to="/chat"
+				aria-current={active === "chats" ? "page" : undefined}
+				style={item(active === "chats")}
+			>
+				<span style={box(active === "chats")}>
+					{Icon.chat({ color: active === "chats" ? "#fff" : C.faint })}
+				</span>
+				Chats
+			</Link>
+			<span
+				style={{ ...item(false), opacity: 0.45 }}
+				title="Artifacts arrive in phase 2"
+			>
+				<span style={box(false)}>{Icon.grid({ color: C.faint })}</span>
+				Artifacts
+			</span>
+			{showCode && (
+				<span
+					style={{ ...item(false), opacity: 0.45 }}
+					title="Code arrives in phase 5"
+				>
+					<span style={box(false)}>{Icon.code({ color: C.faint })}</span>
+					Code
+				</span>
+			)}
+			<span style={{ flex: 1 }} />
+			<Link
+				to="/settings"
+				aria-current={active === "settings" ? "page" : undefined}
+				style={item(active === "settings")}
+			>
+				<span style={box(active === "settings")}>
+					{Icon.cog({ color: active === "settings" ? "#fff" : C.faint })}
+				</span>
+				Settings
+			</Link>
+			<AccountMenu user={user} />
+		</nav>
+	);
+}
+
+function AccountMenu({
+	user,
+}: {
+	user: { display_name: string; color: string };
+}) {
+	const [open, setOpen] = useState(false);
+	const navigate = useNavigate();
+	return (
+		<div style={{ position: "relative" }}>
+			<button
+				type="button"
+				onClick={() => setOpen((o) => !o)}
+				aria-label={`Account: ${user.display_name}`}
+				aria-expanded={open}
+				style={{
+					width: 34,
+					height: 34,
+					border: 0,
+					padding: 0,
+					borderRadius: "50%",
+					background: user.color,
+					color: "#fff",
+					display: "grid",
+					placeItems: "center",
+					fontWeight: 600,
+					fontSize: 14,
+				}}
+			>
+				{initial(user.display_name)}
+			</button>
+			{open && (
+				<>
+					<button
+						type="button"
+						aria-label="Close menu"
+						onClick={() => setOpen(false)}
+						style={{
+							position: "fixed",
+							inset: 0,
+							zIndex: 10,
+							border: 0,
+							background: "transparent",
+							cursor: "default",
+						}}
+					/>
+					<div
+						style={{
+							position: "absolute",
+							left: 46,
+							bottom: 0,
+							zIndex: 20,
+							width: 220,
+							background: "#fff",
+							border: `1px solid ${C.line}`,
+							borderRadius: 14,
+							boxShadow: "0 12px 32px -12px rgba(0,0,0,.25)",
+							padding: 6,
+						}}
+					>
+						<div
+							style={{
+								padding: "8px 10px 10px",
+								borderBottom: `1px solid ${C.line}`,
+								marginBottom: 4,
+							}}
+						>
+							<b style={{ fontWeight: 600 }}>{user.display_name}</b>
+						</div>
+						<MenuButton
+							onClick={() => {
+								setOpen(false);
+								navigate({ to: "/settings/account" });
+							}}
+						>
+							{Icon.cog({ size: 16, color: C.quiet })}My account
+						</MenuButton>
+						<MenuButton
+							onClick={() => {
+								setOpen(false);
+								navigate({ to: "/signout" });
+							}}
+						>
+							{Icon.signout({ size: 16, color: C.quiet })}Sign out
+						</MenuButton>
+					</div>
+				</>
+			)}
+		</div>
+	);
+}
+
+export function MenuButton({
+	children,
+	onClick,
+	danger,
+}: {
+	children: ReactNode;
+	onClick: () => void;
+	danger?: boolean;
+}) {
+	return (
+		<button
+			type="button"
+			className="q-row"
+			onClick={onClick}
+			style={{
+				display: "flex",
+				alignItems: "center",
+				gap: 10,
+				width: "100%",
+				border: 0,
+				background: "none",
+				borderRadius: 9,
+				padding: "0 10px",
+				minHeight: 38,
+				fontSize: 14,
+				color: danger ? "#b42318" : C.ink,
+				textAlign: "left",
+			}}
+		>
+			{children}
+		</button>
+	);
+}
+
+export function initial(name: string) {
+	return name.trim().charAt(0).toUpperCase() || "?";
+}
+
+// ---------- panel ----------
+
+export function Panel({
+	title,
+	action,
+	children,
+	footer,
+	width = 236,
+}: {
+	title: string;
+	action?: ReactNode;
+	children: ReactNode;
+	footer?: ReactNode;
+	width?: number;
+}) {
+	return (
+		<aside
+			style={{
+				width,
+				flex: "none",
+				background: C.paper,
+				borderRight: `1px solid ${C.line3}`,
+				display: "flex",
+				flexDirection: "column",
+				padding: "16px 10px",
+				boxSizing: "border-box",
+				minHeight: 0,
+			}}
+		>
+			<div
+				style={{
+					display: "flex",
+					alignItems: "center",
+					justifyContent: "space-between",
+					padding: "0 0 12px 10px",
+					minHeight: 36,
+				}}
+			>
+				<span
+					style={{
+						fontFamily: C.serif,
+						fontWeight: 400,
+						fontSize: 32,
+						lineHeight: 1,
+					}}
+				>
+					{title}
+				</span>
+				{action}
+			</div>
+			<div
+				style={{
+					flex: 1,
+					minHeight: 0,
+					overflowY: "auto",
+					display: "flex",
+					flexDirection: "column",
+				}}
+			>
+				{children}
+			</div>
+			{footer}
+		</aside>
+	);
+}
+
+export function PanelFooter({ children }: { children: ReactNode }) {
+	return (
+		<div
+			style={{
+				marginTop: 12,
+				fontSize: 12,
+				lineHeight: 1.45,
+				color: C.quiet,
+				padding: "0 10px",
+				display: "flex",
+				gap: 6,
+			}}
+		>
+			{Icon.lock({ size: 13, color: C.quiet, width: 2 })}
+			<span>{children}</span>
+		</div>
+	);
+}
+
+export function PanelHeading({ children }: { children: ReactNode }) {
+	return (
+		<div style={{ fontSize: 12, color: C.quiet, padding: "16px 10px 6px" }}>
+			{children}
+		</div>
+	);
+}
+
+// ---------- chat header ----------
+
+export function ChatHeader({ left }: { left?: ReactNode }) {
+	return (
+		<div
+			style={{
+				height: 56,
+				flex: "none",
+				display: "flex",
+				alignItems: "center",
+				justifyContent: "space-between",
+				padding: "0 16px",
+			}}
+		>
+			<span style={{ display: "flex", alignItems: "center", gap: 4 }}>
+				{left}
+				<span
+					style={{
+						display: "flex",
+						alignItems: "center",
+						gap: 6,
+						borderRadius: 10,
+						padding: "0 10px",
+						minHeight: 40,
+						fontWeight: 600,
+						fontSize: 16,
+						color: C.ink,
+					}}
+				>
+					Quill <span style={{ fontWeight: 400, color: C.quiet }}>Auto</span>
+				</span>
+			</span>
+			<span
+				style={{
+					display: "flex",
+					alignItems: "center",
+					gap: 6,
+					fontSize: 13,
+					color: C.quiet,
+				}}
+			>
+				{Icon.lock({ size: 14, color: C.quiet, width: 2 })}Private to you
+			</span>
+		</div>
+	);
+}
+
+// ---------- composer ----------
+
+export function Composer({
+	onSend,
+	onStop,
+	busy,
+	placeholder = "Message Quill",
+	big,
+	initialText = "",
+	context,
+	autoFocus,
+}: {
+	onSend: (text: string) => void;
+	onStop?: () => void;
+	busy?: boolean;
+	placeholder?: string;
+	big?: boolean;
+	initialText?: string;
+	context?: { used: number; size: number | null };
+	autoFocus?: boolean;
+}) {
+	const [text, setText] = useState(initialText);
+	const ref = useRef<HTMLTextAreaElement>(null);
+	const lineH = big ? 34 : 32;
+
+	useEffect(() => {
+		const el = ref.current;
+		if (!el) return;
+		el.style.height = "0px";
+		el.style.height = `${Math.max(lineH, Math.min(el.scrollHeight, 240))}px`;
+	});
+	useEffect(() => {
+		if (initialText && ref.current) {
+			ref.current.focus();
+			ref.current.setSelectionRange(initialText.length, initialText.length);
+		}
+	}, [initialText]);
+
+	function send() {
+		const t = text.trim();
+		if (!t || busy) return;
+		onSend(t);
+		setText("");
+	}
+
+	const pct = context?.size
+		? Math.min(100, Math.round((context.used / context.size) * 100))
+		: null;
+	const soon = { opacity: 0.4 } as const;
+
+	return (
+		<div
+			style={{
+				width: "100%",
+				border: `1px solid ${C.line2}`,
+				borderRadius: 24,
+				padding: big ? "14px 12px 10px 18px" : "12px 12px 10px 18px",
+				boxShadow: "0 4px 18px -8px rgba(0,0,0,.12)",
+				boxSizing: "border-box",
+				background: "#fff",
+			}}
+		>
+			<textarea
+				ref={ref}
+				rows={1}
+				value={text}
+				autoFocus={autoFocus}
+				aria-label={placeholder}
+				placeholder={placeholder}
+				onChange={(e) => setText(e.target.value)}
+				onKeyDown={(e) => {
+					if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+						e.preventDefault();
+						send();
+					}
+				}}
+				style={{
+					display: "block",
+					width: "100%",
+					border: 0,
+					outline: "none",
+					font: "inherit",
+					fontSize: big ? 17 : 16,
+					lineHeight: "1.5",
+					minHeight: lineH,
+					padding: "4px 0",
+					resize: "none",
+					background: "none",
+					color: C.ink,
+					boxSizing: "border-box",
+				}}
+			/>
+			<div
+				style={{
+					display: "flex",
+					alignItems: "center",
+					gap: 6,
+					marginTop: big ? 8 : 6,
+				}}
+			>
+				<button
+					type="button"
+					disabled
+					aria-label="Attach (coming soon)"
+					title="Attaching files arrives in phase 1"
+					style={{
+						...soon,
+						width: 36,
+						height: 36,
+						border: `1px solid ${C.line}`,
+						background: "#fff",
+						borderRadius: "50%",
+						display: "grid",
+						placeItems: "center",
+						padding: 0,
+					}}
+				>
+					{Icon.plus({ size: 16, width: 2 })}
+				</button>
+				<button
+					type="button"
+					disabled
+					title="Artifacts arrive in phase 2"
+					style={{
+						...soon,
+						display: "flex",
+						alignItems: "center",
+						gap: 6,
+						border: `1px solid ${C.line}`,
+						background: "#fff",
+						borderRadius: 999,
+						padding: "0 12px",
+						minHeight: 36,
+						fontSize: 14,
+						color: C.ink,
+					}}
+				>
+					{Icon.grid({ size: 15, width: 2 })}Make an artifact
+				</button>
+				<span style={{ flex: 1 }} />
+				{pct !== null && <ContextRing pct={pct} />}
+				<button
+					type="button"
+					disabled
+					aria-label="Dictate (coming soon)"
+					title="Dictation arrives with voice"
+					style={{
+						...soon,
+						width: 36,
+						height: 36,
+						border: 0,
+						background: "none",
+						borderRadius: "50%",
+						display: "grid",
+						placeItems: "center",
+						padding: 0,
+					}}
+				>
+					{Icon.mic({ size: 18, width: 2 })}
+				</button>
+				{busy ? (
+					<button
+						type="button"
+						onClick={onStop}
+						aria-label="Stop writing"
+						style={{
+							width: 36,
+							height: 36,
+							border: 0,
+							background: C.ink,
+							borderRadius: "50%",
+							display: "grid",
+							placeItems: "center",
+							padding: 0,
+						}}
+					>
+						<svg
+							width="14"
+							height="14"
+							viewBox="0 0 24 24"
+							fill="#fff"
+							stroke="#fff"
+							strokeWidth="2"
+							strokeLinejoin="round"
+							aria-hidden="true"
+						>
+							<rect x="7" y="7" width="10" height="10" rx="2" />
+						</svg>
+					</button>
+				) : (
+					<button
+						type="button"
+						onClick={send}
+						disabled={!text.trim()}
+						aria-label="Send"
+						style={{
+							width: 36,
+							height: 36,
+							border: 0,
+							background: text.trim() ? C.ink : C.line2,
+							borderRadius: "50%",
+							display: "grid",
+							placeItems: "center",
+							padding: 0,
+						}}
+					>
+						{Icon.send({ size: 16, color: "#fff", width: 2.6 })}
+					</button>
+				)}
+			</div>
+		</div>
+	);
+}
+
+function ContextRing({ pct }: { pct: number }) {
+	const c = 2 * Math.PI * 8;
+	const warn = pct >= 80;
+	const stroke = warn ? "#b45309" : C.ink;
+	return (
+		<span
+			role="img"
+			aria-label={`This chat is ${pct}% full`}
+			title="How much of the model's memory this chat uses. Near 100%, start a new chat."
+			style={{
+				display: "flex",
+				alignItems: "center",
+				gap: 6,
+				borderRadius: 999,
+				padding: "0 10px 0 7px",
+				minHeight: 36,
+				fontSize: 13,
+				fontWeight: 600,
+				color: warn ? "#b45309" : C.quiet,
+			}}
+		>
+			<svg
+				width="22"
+				height="22"
+				viewBox="0 0 22 22"
+				aria-hidden="true"
+				style={{ flex: "none", transform: "rotate(-90deg)" }}
+			>
+				<circle
+					cx="11"
+					cy="11"
+					r="8"
+					fill="none"
+					stroke={C.line}
+					strokeWidth="3"
+				/>
+				<circle
+					cx="11"
+					cy="11"
+					r="8"
+					fill="none"
+					stroke={stroke}
+					strokeWidth="3"
+					strokeLinecap="round"
+					strokeDasharray={`${((pct / 100) * c).toFixed(1)} ${c.toFixed(1)}`}
+				/>
+			</svg>
+			{pct}% full
+		</span>
+	);
+}
+
+export function Disclaimer() {
+	return (
+		<div
+			style={{
+				textAlign: "center",
+				fontSize: 13,
+				color: C.quiet,
+				marginTop: 8,
+			}}
+		>
+			Runs on your home server. Quill can make mistakes, so check important
+			facts.
+		</div>
+	);
+}
+
+// ---------- role badge (palette from the Family accounts screen) ----------
+
+const ROLE_BADGE = {
+	admin: { bg: "#1a1a1a", fg: "#fff", label: "Admin" },
+	parent: { bg: "#f1ecff", fg: "#5b3fb5", label: "Parent" },
+	kid: { bg: "#e8f5f2", fg: "#0b6656", label: "Kid" },
+} as const;
+
+export function RoleBadge({
+	role,
+	size = 12,
+}: {
+	role: "admin" | "parent" | "kid";
+	size?: number;
+}) {
+	const b = ROLE_BADGE[role];
+	return (
+		<span
+			style={{
+				fontSize: size,
+				fontWeight: 600,
+				borderRadius: 999,
+				padding: size > 12 ? "4px 10px" : "3px 9px",
+				background: b.bg,
+				color: b.fg,
+				whiteSpace: "nowrap",
+			}}
+		>
+			{b.label}
+		</span>
+	);
+}
+
+export function Avatar({
+	name,
+	color,
+	size = 34,
+	square,
+}: {
+	name: string;
+	color: string;
+	size?: number;
+	square?: boolean;
+}) {
+	return (
+		<span
+			style={{
+				width: size,
+				height: size,
+				borderRadius: square ? 9 : "50%",
+				background: color,
+				color: "#fff",
+				display: "grid",
+				placeItems: "center",
+				fontWeight: 600,
+				fontSize: Math.round(size * 0.42),
+				flex: "none",
+			}}
+		>
+			{initial(name)}
+		</span>
+	);
+}

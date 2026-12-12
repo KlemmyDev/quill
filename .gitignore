@@ -1,0 +1,4 @@
+/target
+quill-data/
+.env
+.DS_Store

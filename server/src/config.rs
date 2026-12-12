@@ -1,0 +1,42 @@
+use std::{net::SocketAddr, path::PathBuf, sync::Arc};
+
+use anyhow::Context;
+
+/// Process settings, read once at start from environment variables.
+/// Everything the family changes at runtime (model address, how many chats at
+/// once) lives in the database instead, so it survives restarts and moves.
+#[derive(Debug, Clone)]
+pub struct Config {
+    /// Address to listen on. Default 0.0.0.0:8787 (nginx terminates HTTPS in front).
+    pub bind: SocketAddr,
+    /// The one folder that holds everything: database, per-person folders.
+    pub data_dir: PathBuf,
+    /// Built web app (TanStack Start SPA output). Served at `/` when present.
+    pub web_dir: PathBuf,
+    /// Mark the session cookie `Secure`. Turn on when nginx serves HTTPS.
+    pub cookie_secure: bool,
+    /// Default llama.cpp address offered during setup.
+    pub default_model_url: String,
+}
+
+impl Config {
+    pub fn from_env() -> anyhow::Result<Arc<Self>> {
+        let bind = env("QUILL_BIND", "0.0.0.0:8787")
+            .parse()
+            .context("QUILL_BIND must look like 0.0.0.0:8787")?;
+        Ok(Arc::new(Self {
+            bind,
+            data_dir: PathBuf::from(env("QUILL_DATA", "./quill-data")),
+            web_dir: PathBuf::from(env("QUILL_WEB_DIR", "./web/dist/client")),
+            cookie_secure: matches!(
+                env("QUILL_COOKIE_SECURE", "false").to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes"
+            ),
+            default_model_url: env("QUILL_MODEL_URL", "http://127.0.0.1:8080"),
+        }))
+    }
+}
+
+fn env(key: &str, default: &str) -> String {
+    std::env::var(key).unwrap_or_else(|_| default.to_string())
+}

@@ -1,0 +1,235 @@
+//! Talking to llama.cpp's `llama-server` (or llama-swap in front of several).
+//!
+//! Only the OpenAI-compatible endpoints plus `/props` are used, so any server
+//! that speaks the same API works.
+
+use std::time::Duration;
+
+use bytes::{Buf, BytesMut};
+use futures_util::StreamExt;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use tokio::sync::mpsc;
+
+use crate::error::AppError;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChatMessage {
+    pub role: String,
+    pub content: String,
+}
+
+#[derive(Debug, Serialize, Default)]
+pub struct ServerInfo {
+    pub reachable: bool,
+    pub models: Vec<String>,
+    /// Context per slot, as llama-server reports it.
+    pub ctx_per_slot: Option<i64>,
+    pub total_slots: Option<i64>,
+    /// Whether the chat template can take tools (needs `--jinja`).
+    pub tools_ready: Option<bool>,
+    pub error: Option<String>,
+}
+
+fn base(url: &str) -> String {
+    url.trim_end_matches('/').trim_end_matches("/v1").to_string()
+}
+
+/// What the setup and status screens show: is it up, what's loaded, how big.
+pub async fn probe(http: &reqwest::Client, base_url: &str) -> ServerInfo {
+    let b = base(base_url);
+    let mut info = ServerInfo::default();
+    match http.get(format!("{b}/v1/models")).timeout(Duration::from_secs(5)).send().await {
+        Ok(r) if r.status().is_success() => {
+            info.reachable = true;
+            if let Ok(v) = r.json::<Value>().await {
+                info.models = v["data"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(|m| m["id"].as_str().map(String::from)).collect())
+                    .unwrap_or_default();
+            }
+        }
+        Ok(r) => {
+            info.error = Some(format!("The model server answered with {}.", r.status()));
+            return info;
+        }
+        Err(e) => {
+            info.error = Some(if e.is_timeout() {
+                "The model server didn't answer in time.".into()
+            } else {
+                "Can't reach the model server at that address.".into()
+            });
+            return info;
+        }
+    }
+    // `/props` is llama-server specific; llama-swap may not forward it. Best effort.
+    if let Ok(r) = http.get(format!("{b}/props")).timeout(Duration::from_secs(5)).send().await {
+        if let Ok(v) = r.json::<Value>().await {
+            info.ctx_per_slot = v["default_generation_settings"]["n_ctx"].as_i64();
+            info.total_slots = v["total_slots"].as_i64();
+            if let Some(t) = v["chat_template"].as_str() {
+                info.tools_ready = Some(t.contains("tools") || t.contains("tool_call"));
+            }
+        }
+    }
+    info
+}
+
+/// One streamed event from the model, already decoded.
+#[derive(Debug)]
+pub enum Delta {
+    Text(String),
+    Reasoning(String),
+    Usage { prompt: i64, completion: i64 },
+}
+
+pub struct StreamRequest<'a> {
+    pub base_url: &'a str,
+    pub model: &'a str,
+    pub messages: &'a [ChatMessage],
+    pub temperature: Option<f32>,
+}
+
+/// Stream a chat completion, sending each piece down `tx` as it arrives.
+/// Returns early (Ok) if the receiver goes away, which is how "Stop" works.
+pub async fn stream_chat(
+    http: &reqwest::Client,
+    req: StreamRequest<'_>,
+    tx: &mpsc::Sender<Delta>,
+) -> Result<(), AppError> {
+    let mut body = json!({
+        "messages": req.messages,
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        // Lets llama-server reuse the cached start of the conversation.
+        "cache_prompt": true,
+    });
+    if !req.model.is_empty() {
+        body["model"] = json!(req.model);
+    }
+    if let Some(t) = req.temperature {
+        body["temperature"] = json!(t);
+    }
+
+    let resp = http
+        .post(format!("{}/v1/chat/completions", base(req.base_url)))
+        .json(&body)
+        .send()
+        .await
+        .map_err(|_| AppError::Upstream("Can't reach the model right now.".into()))?;
+    if !resp.status().is_success() {
+        let status = resp.status();
+        let text = resp.text().await.unwrap_or_default();
+        tracing::warn!("model returned {status}: {text}");
+        return Err(AppError::Upstream(upstream_message(status.as_u16(), &text)));
+    }
+
+    let mut stream = resp.bytes_stream();
+    let mut buf = BytesMut::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|_| AppError::Upstream("The model stopped part-way through.".into()))?;
+        buf.extend_from_slice(&chunk);
+        while let Some(pos) = buf.iter().position(|&b| b == b'\n') {
+            let line = buf.split_to(pos + 1);
+            let line = std::str::from_utf8(&line).unwrap_or("").trim();
+            match parse_sse_line(line) {
+                SseLine::Done => return Ok(()),
+                SseLine::Deltas(ds) => {
+                    for d in ds {
+                        if tx.send(d).await.is_err() {
+                            return Ok(()); // the person pressed Stop
+                        }
+                    }
+                }
+                SseLine::Skip => {}
+            }
+        }
+        if buf.len() > 1 << 20 {
+            buf.advance(buf.len()); // a runaway line; drop it rather than grow forever
+        }
+    }
+    Ok(())
+}
+
+fn upstream_message(status: u16, body: &str) -> String {
+    if body.contains("exceed") && body.contains("context") {
+        "This chat is too long for the model's memory. Start a new chat.".into()
+    } else if status == 503 {
+        "The model is still loading. Try again in a moment.".into()
+    } else {
+        "The model couldn't answer that.".into()
+    }
+}
+
+#[derive(Debug, PartialEq)]
+enum SseLine {
+    Deltas(Vec<Delta>),
+    Done,
+    Skip,
+}
+
+impl PartialEq for Delta {
+    fn eq(&self, other: &Self) -> bool {
+        format!("{self:?}") == format!("{other:?}")
+    }
+}
+
+fn parse_sse_line(line: &str) -> SseLine {
+    let Some(data) = line.strip_prefix("data:").map(str::trim) else {
+        return SseLine::Skip;
+    };
+    if data == "[DONE]" {
+        return SseLine::Done;
+    }
+    let Ok(v) = serde_json::from_str::<Value>(data) else {
+        return SseLine::Skip;
+    };
+    let mut out = Vec::new();
+    if let Some(choice) = v["choices"].get(0) {
+        let d = &choice["delta"];
+        if let Some(r) = d["reasoning_content"].as_str().filter(|s| !s.is_empty()) {
+            out.push(Delta::Reasoning(r.to_string()));
+        }
+        if let Some(c) = d["content"].as_str().filter(|s| !s.is_empty()) {
+            out.push(Delta::Text(c.to_string()));
+        }
+    }
+    if let (Some(p), Some(c)) = (v["usage"]["prompt_tokens"].as_i64(), v["usage"]["completion_tokens"].as_i64()) {
+        out.push(Delta::Usage { prompt: p, completion: c });
+    }
+    if out.is_empty() {
+        SseLine::Skip
+    } else {
+        SseLine::Deltas(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_content_reasoning_usage_and_done() {
+        assert_eq!(
+            parse_sse_line(r#"data: {"choices":[{"delta":{"content":"Hi"}}]}"#),
+            SseLine::Deltas(vec![Delta::Text("Hi".into())])
+        );
+        assert_eq!(
+            parse_sse_line(r#"data: {"choices":[{"delta":{"reasoning_content":"hmm"}}]}"#),
+            SseLine::Deltas(vec![Delta::Reasoning("hmm".into())])
+        );
+        assert_eq!(
+            parse_sse_line(r#"data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":3}}"#),
+            SseLine::Deltas(vec![Delta::Usage { prompt: 12, completion: 3 }])
+        );
+        assert_eq!(parse_sse_line("data: [DONE]"), SseLine::Done);
+        assert_eq!(parse_sse_line(": keep-alive"), SseLine::Skip);
+        assert_eq!(parse_sse_line(r#"data: {"choices":[{"delta":{"role":"assistant"}}]}"#), SseLine::Skip);
+    }
+
+    #[test]
+    fn base_strips_v1() {
+        assert_eq!(base("http://127.0.0.1:8080/v1/"), "http://127.0.0.1:8080");
+        assert_eq!(base("http://box:8080"), "http://box:8080");
+    }
+}

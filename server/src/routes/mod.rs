@@ -1,0 +1,52 @@
+use axum::{
+    routing::{get, patch, post, put},
+    Router,
+};
+use tower_http::trace::TraceLayer;
+
+use crate::state::AppState;
+
+mod auth;
+mod chats;
+mod memory;
+mod model;
+mod setup;
+mod users;
+
+pub fn router(state: AppState) -> Router {
+    let api = Router::new()
+        .route("/health", get(model::health))
+        // first-time setup
+        .route("/setup/status", get(setup::status))
+        .route("/setup/admin", post(setup::create_admin))
+        .route("/setup/complete", post(setup::complete))
+        // signing in
+        .route("/auth/login", post(auth::login))
+        .route("/auth/logout", post(auth::logout))
+        .route("/auth/me", get(auth::me))
+        .route("/auth/password", post(auth::change_password))
+        .route("/auth/about", get(auth::get_about).put(auth::put_about))
+        // memory notes
+        .route("/memory", get(memory::list).post(memory::create))
+        .route("/memory/auto", put(memory::set_auto))
+        .route("/memory/preview", post(memory::preview))
+        .route("/memory/{id}", put(memory::update).delete(memory::remove))
+        // family accounts
+        .route("/users", get(users::list).post(users::create))
+        .route("/users/{id}", patch(users::update))
+        .route("/users/{id}/reset-password", post(users::reset_password))
+        // model and status
+        .route("/status", get(model::status))
+        .route("/admin/model", get(model::get_settings).put(model::save_settings))
+        .route("/admin/model/test", post(model::test))
+        // chats
+        .route("/chats", get(chats::list).post(chats::create))
+        .route("/chats/{id}", get(chats::get).patch(chats::update).delete(chats::delete))
+        .route("/chats/{id}/messages", post(chats::send))
+        .route("/chats/{id}/retry", post(chats::retry));
+
+    Router::new()
+        .nest("/api", api)
+        .layer(TraceLayer::new_for_http())
+        .with_state(state)
+}

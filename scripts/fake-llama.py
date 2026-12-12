@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""A stand-in for llama-server, for developing Quill without a GPU.
+
+Speaks just enough of llama.cpp's API: /v1/models, /props and streamed
+/v1/chat/completions (with reasoning_content and usage). Standard library only.
+
+    python3 scripts/fake-llama.py            # listens on 127.0.0.1:8080
+    python3 scripts/fake-llama.py --port 8081 --slots 2 --ctx 16384
+"""
+
+import argparse
+import json
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+REPLY = (
+    "Here's a quick plan for the week:\n\n"
+    "| Day | Dinner | Time |\n| --- | --- | --- |\n"
+    "| Mon | Chicken tacos | 25 min |\n| Tue | Pasta with peas | 20 min |\n"
+    "| Wed | Fried rice | 20 min |\n| Thu | Sheet-pan sausages | 30 min |\n| Fri | Homemade pizza | 35 min |\n\n"
+    "Want a **shopping list** for these?"
+)
+
+
+def handler(args):
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _json(self, obj, code=200):
+            body = json.dumps(obj).encode()
+            self.send_response(code)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if self.path == "/health":
+                self._json({"status": "ok"})
+            elif self.path.startswith("/v1/models"):
+                self._json({"object": "list", "data": [{"id": "qwen-fake", "object": "model"}]})
+            elif self.path.startswith("/props"):
+                self._json({
+                    "default_generation_settings": {"n_ctx": args.ctx // args.slots},
+                    "total_slots": args.slots,
+                    "chat_template": "{% if tools %}...{% endif %}",
+                })
+            else:
+                self._json({"error": "not found"}, 404)
+
+        def do_POST(self):
+            if not self.path.startswith("/v1/chat/completions"):
+                return self._json({"error": "not found"}, 404)
+            n = int(self.headers.get("content-length", 0))
+            req = json.loads(self.rfile.read(n) or b"{}")
+            last = next((m["content"] for m in reversed(req.get("messages", [])) if m["role"] == "user"), "")
+            system = next((m["content"] for m in req.get("messages", []) if m["role"] == "system"), "")
+            if "memory notes" in system:
+                # Quill asking what to remember: a dinner chat teaches one note.
+                learned = "mushroom" in last.lower()
+                text = json.dumps({"actions": [{"id": None, "title": "Dinner preferences", "topic": "food",
+                                                "keywords": ["dinner", "meals", "recipes", "mushrooms"],
+                                                "text": "One of the kids won't eat mushrooms. Weeknight dinners under 40 minutes."}]} if learned else {"actions": []})
+            elif "dinner" in last.lower():
+                text = REPLY
+            else:
+                text = f"You said: {last}\n\nThis is the fake model talking. Everything works."
+            if "Things you remember" in system:
+                print("memory block sent:", system[system.index("Things you remember"):].splitlines()[1:], flush=True)
+            self.send_response(200)
+            self.send_header("content-type", "text/event-stream")
+            self.end_headers()
+
+            def send(obj):
+                self.wfile.write(f"data: {json.dumps(obj)}\n\n".encode())
+                self.wfile.flush()
+
+            try:
+                for piece in ["Thinking about ", "what they asked..."]:
+                    send({"choices": [{"delta": {"reasoning_content": piece}}]})
+                    time.sleep(args.delay)
+                words = text.split(" ")
+                for i, w in enumerate(words):
+                    send({"choices": [{"delta": {"content": w + (" " if i < len(words) - 1 else "")}}]})
+                    time.sleep(args.delay)
+                send({"choices": [], "usage": {"prompt_tokens": 400, "completion_tokens": len(words)}})
+                self.wfile.write(b"data: [DONE]\n\n")
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # client stopped
+
+    return H
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--port", type=int, default=8080)
+    p.add_argument("--slots", type=int, default=3)
+    p.add_argument("--ctx", type=int, default=98304)
+    p.add_argument("--delay", type=float, default=0.04, help="seconds between words")
+    a = p.parse_args()
+    print(f"fake llama-server on http://127.0.0.1:{a.port}")
+    ThreadingHTTPServer(("127.0.0.1", a.port), handler(a)).serve_forever()

@@ -1,0 +1,190 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+import { C, ChatHeader, Composer, Mark } from "#/components/shell";
+import { ApiError, api } from "#/lib/api";
+import { useMe } from "#/lib/session";
+import { startReply } from "#/lib/streams";
+
+export const Route = createFileRoute("/_app/chat/")({
+	component: NewChat,
+});
+
+// Starter cards, as on the canvas. A prompt ending in a space fills the box
+// for the person to finish; the rest send straight away.
+const STARTERS = {
+	grownUp: [
+		{
+			title: "Plan this week's dinners",
+			sub: "Meals, a shopping list, quick nights marked",
+			prompt:
+				"Plan dinners for this week, Monday to Friday, with a shopping list grouped by aisle. Mark the quick nights.",
+		},
+		{
+			title: "Help me write an email",
+			sub: "To school, a club, or a neighbour",
+			prompt: "Help me write a short, friendly email to ",
+		},
+		{
+			title: "Explain it for the kids",
+			sub: "Turn a big topic into a 9-year-old's answer",
+			prompt: "Explain this so a 9-year-old understands: ",
+		},
+		{
+			title: "Make a chore chart",
+			sub: "A printable weekly chart",
+			prompt:
+				"Make a simple weekly chore chart for two kids aged 7 and 9, as a table I can print.",
+		},
+	],
+	kid: [
+		{
+			title: "Help with my homework",
+			sub: "I'll give you hints, not answers",
+			prompt:
+				"I'm stuck on my homework. Can you give me a hint? Here's the question: ",
+		},
+		{
+			title: "Quiz me",
+			sub: "Five fun questions on any topic",
+			prompt: "Quiz me with 5 fun questions about animals, one at a time.",
+		},
+		{
+			title: "Tell me a story",
+			sub: "You pick the hero",
+			prompt: "Tell me a short story about a dragon who is scared of the dark.",
+		},
+		{
+			title: "Why does…?",
+			sub: "Ask about anything",
+			prompt: "Why is the sky blue?",
+		},
+	],
+};
+
+function greeting(name: string, kid: boolean) {
+	const h = new Date().getHours();
+	const part =
+		h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+	return kid
+		? `${part}, ${name}! What shall we do?`
+		: `${part}, ${name}. What's on your mind?`;
+}
+
+function NewChat() {
+	const me = useMe();
+	const qc = useQueryClient();
+	const navigate = useNavigate();
+	const [error, setError] = useState<string | null>(null);
+	const [draft, setDraft] = useState("");
+	const kid = me.role === "kid";
+
+	async function send(text: string) {
+		setError(null);
+		try {
+			const chat = await api.createChat();
+			qc.setQueryData(["chat", chat.id], { chat, messages: [] });
+			void startReply(qc, chat.id, text);
+			void qc.invalidateQueries({ queryKey: ["chats"] });
+			navigate({ to: "/chat/$chatId", params: { chatId: chat.id } });
+		} catch (e) {
+			setError(e instanceof ApiError ? e.message : "Something went wrong.");
+		}
+	}
+
+	return (
+		<main
+			style={{
+				flex: 1,
+				minWidth: 0,
+				display: "flex",
+				flexDirection: "column",
+				background: "#fff",
+			}}
+		>
+			<ChatHeader />
+			<div
+				style={{
+					flex: 1,
+					overflowY: "auto",
+					display: "flex",
+					flexDirection: "column",
+					alignItems: "center",
+					justifyContent: "center",
+					padding: "0 40px 40px",
+					gap: 26,
+				}}
+			>
+				<Mark size={56} />
+				<h1
+					style={{
+						margin: "-6px 0 0",
+						fontSize: 42,
+						lineHeight: 1.1,
+						textAlign: "center",
+						fontFamily: C.serif,
+						fontWeight: 400,
+					}}
+				>
+					{greeting(me.display_name, kid)}
+				</h1>
+				<div style={{ width: "100%", maxWidth: 720 }}>
+					<Composer
+						key={draft}
+						initialText={draft}
+						big
+						placeholder={
+							kid
+								? "Ask Quill a question"
+								: "Ask anything, or describe something to make"
+						}
+						onSend={send}
+						autoFocus
+					/>
+					{error && (
+						<p style={{ margin: "10px 4px 0", fontSize: 14, color: "#b42318" }}>
+							{error}
+						</p>
+					)}
+				</div>
+				<div
+					style={{
+						width: "100%",
+						maxWidth: 720,
+						display: "grid",
+						gridTemplateColumns: "repeat(2,minmax(0,1fr))",
+						gap: 12,
+					}}
+				>
+					{(kid ? STARTERS.kid : STARTERS.grownUp).map((s) => (
+						<button
+							key={s.title}
+							type="button"
+							className="q-btn"
+							onClick={() =>
+								s.prompt.endsWith(" ") ? setDraft(s.prompt) : send(s.prompt)
+							}
+							style={{
+								textAlign: "left",
+								border: `1px solid ${C.line}`,
+								background: "#fff",
+								borderRadius: 16,
+								padding: "14px 16px",
+								color: C.ink,
+								minHeight: 84,
+								display: "flex",
+								flexDirection: "column",
+								gap: 4,
+							}}
+						>
+							<b style={{ fontWeight: 600 }}>{s.title}</b>
+							<span style={{ fontSize: 14, color: C.quiet, lineHeight: 1.35 }}>
+								{s.sub}
+							</span>
+						</button>
+					))}
+				</div>
+			</div>
+		</main>
+	);
+}

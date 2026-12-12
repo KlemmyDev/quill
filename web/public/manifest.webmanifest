@@ -1,0 +1,12 @@
+{
+  "name": "Quill",
+  "short_name": "Quill",
+  "description": "The family's own AI, running at home.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fbfbfa",
+  "theme_color": "#17181d",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
