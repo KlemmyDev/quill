@@ -18,7 +18,8 @@ use crate::{
     auth::ReadyUser,
     error::{AppError, AppResult},
     llm::{self, ChatMessage, Delta, StreamRequest},
-    memory, prompts,
+    files::{self, Attachment},
+    limits, memory, prompts,
     state::AppState,
     store::{self, Chat, Message, NewMessage, User},
     util::{title_from, today_string},
@@ -41,12 +42,16 @@ pub async fn create(State(s): State<AppState>, ReadyUser(who): ReadyUser) -> App
 pub struct ChatWithMessages {
     chat: Chat,
     messages: Vec<Message>,
+    /// Tokens one chat can hold (for the memory ring), when known.
+    context_size: Option<i64>,
 }
 
 pub async fn get(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>) -> AppResult<Json<ChatWithMessages>> {
     let chat = store::own_chat(&s.db, &who.user.id, &id).await?;
     let messages = store::messages(&s.db, &chat.id).await?;
-    Ok(Json(ChatWithMessages { chat, messages }))
+    let model = store::model_settings(&s.db, &s.cfg).await?;
+    let context_size = model.ctx_size.map(|c| c / model.parallel.max(1));
+    Ok(Json(ChatWithMessages { chat, messages, context_size }))
 }
 
 #[derive(Deserialize)]
@@ -64,13 +69,33 @@ pub async fn update(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(i
 
 pub async fn delete(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>) -> AppResult<Json<Value>> {
     let chat = store::own_chat(&s.db, &who.user.id, &id).await?;
+    let file_ids = files::ids_for_chat(&s.db, &chat.id).await?;
     store::delete_chat(&s.db, &chat.id).await?;
+    for f in file_ids {
+        let _ = tokio::fs::remove_file(files::path(&s.cfg.data_dir, &who.user.username, &f)).await;
+    }
     Ok(Json(json!({ "ok": true })))
 }
 
 #[derive(Deserialize)]
 pub struct SendBody {
     content: String,
+    #[serde(default)]
+    files: Vec<String>,
+}
+
+/// Kids outside their allowed hours (or out of time) get "Quill is resting".
+async fn check_kid_time(s: &AppState, user: &User) -> AppResult<()> {
+    if user.role != store::Role::Kid {
+        return Ok(());
+    }
+    let st = limits::status(&s.db, &user.id).await;
+    if !st.open {
+        let back = st.back.unwrap_or_else(|| "later".into());
+        return Err(AppError::Conflict("resting", format!("Quill is resting. You can use Quill again {back}.")));
+    }
+    limits::record(&s.db, &user.id).await?;
+    Ok(())
 }
 
 type EventStream = Response;
@@ -81,19 +106,35 @@ type EventStream = Response;
 pub async fn send(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>, Json(b): Json<SendBody>) -> AppResult<EventStream> {
     let chat = store::own_chat(&s.db, &who.user.id, &id).await?;
     let content = b.content.trim();
-    if content.is_empty() {
+    if content.is_empty() && b.files.is_empty() {
         return Err(AppError::bad("empty", "Type a message first."));
     }
+    if b.files.len() > 10 {
+        return Err(AppError::bad("too_many_files", "Send up to 10 files at a time."));
+    }
+    // Only your own files, not yet sent in another chat.
+    let mut attached: Vec<Attachment> = vec![];
+    for fid in &b.files {
+        let f = files::own_file(&s.db, &who.user.id, fid).await.map_err(|_| AppError::bad("file_missing", "One of the files couldn't be found. Attach it again."))?;
+        if f.chat_id.as_deref().is_some_and(|c| c != chat.id) {
+            return Err(AppError::bad("file_missing", "One of the files belongs to another chat. Attach it again."));
+        }
+        attached.push((&f).into());
+    }
+    check_kid_time(&s, &who.user).await?;
     if content.len() > 200_000 {
         return Err(AppError::bad("too_long", "That message is too long."));
     }
-    let first = store::messages(&s.db, &chat.id).await?.is_empty();
+    let first = store::messages(&s.db, &chat.id).await?.iter().all(|m| m.role == "system");
+    let attachments_json = (!attached.is_empty()).then(|| serde_json::to_string(&attached).unwrap_or_default());
+    files::attach_to_chat(&s.db, &b.files, &chat.id).await?;
     let user_msg = store::add_message(&s.db, NewMessage {
         chat_id: &chat.id, role: "user", content, reasoning: None, status: "done", tokens: None, memories: None,
+        attachments: attachments_json.as_deref(),
     })
     .await?;
     let title = if first && chat.title == "New chat" {
-        let t = title_from(content);
+        let t = if content.is_empty() { title_from(&attached[0].name) } else { title_from(content) };
         store::update_chat(&s.db, &chat.id, Some(&t), None).await?;
         Some(t)
     } else {
@@ -105,6 +146,7 @@ pub async fn send(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id)
 /// "Try again": drop the last reply and generate a new one.
 pub async fn retry(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>) -> AppResult<EventStream> {
     let chat = store::own_chat(&s.db, &who.user.id, &id).await?;
+    check_kid_time(&s, &who.user).await?;
     store::delete_last_assistant(&s.db, &chat.id).await?;
     let msgs = store::messages(&s.db, &chat.id).await?;
     if msgs.last().map(|m| m.role.as_str()) != Some("user") {
@@ -146,11 +188,25 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     let per_slot = model.ctx_size.map(|c| (c / model.parallel.max(1)) as usize);
 
     let history = store::messages(&s.db, chat_id).await?;
-    let mut msgs: Vec<ChatMessage> = history
-        .iter()
-        .filter(|m| m.role != "system" && !(m.role == "assistant" && m.content.is_empty()))
-        .map(|m| ChatMessage { role: m.role.clone(), content: m.content.clone() })
-        .collect();
+    // A file can use up to half of what fits in one chat.
+    let file_chars = per_slot.map(|t| t * CHARS_PER_TOKEN / 2).unwrap_or(60_000).max(4_000);
+    let mut msgs: Vec<ChatMessage> = vec![];
+    for m in history.iter().filter(|m| m.role != "system" && !(m.role == "assistant" && m.content.is_empty())) {
+        let mut content = m.content.clone();
+        let ids: Vec<String> = m
+            .attachments
+            .as_deref()
+            .and_then(|a| serde_json::from_str::<Vec<Attachment>>(a).ok())
+            .map(|v| v.into_iter().map(|a| a.id).collect())
+            .unwrap_or_default();
+        if !ids.is_empty() {
+            let blocks: Vec<String> = files::by_ids(&s.db, &ids).await?.iter().map(|f| files::for_prompt(f, file_chars)).collect();
+            let ask = if content.is_empty() { "Here is a file. Tell me what it is and what's important in it.".to_string() } else { content };
+            content = format!("{}\n\n{ask}", blocks.join("\n\n"));
+        }
+        msgs.push(ChatMessage { role: m.role.clone(), content });
+    }
+    let carried = history.iter().find(|m| m.role == "system").map(|m| m.content.clone());
     if let Some(slot) = per_slot {
         // Keep the newest messages that fit, leaving room for the reply.
         let budget = slot.saturating_sub(1024) * CHARS_PER_TOKEN;
@@ -167,9 +223,14 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     }
     let about = store::get_setting(&s.db, &format!("about:{}", user.id)).await.ok().flatten();
     let mut system = prompts::system_prompt(user, &today_string(), about.as_deref());
+    if let Some(summary) = carried {
+        system.push_str("\n\nThis chat carries on from an earlier one. What was said there, in short:\n");
+        system.push_str(&summary);
+    }
 
     // Pick the memory notes that fit this request.
-    let latest = msgs.iter().rev().find(|m| m.role == "user").map(|m| m.content.clone()).unwrap_or_default();
+    // What the person typed (not the files with it): used to pick notes and to learn.
+    let latest = history.iter().rev().find(|m| m.role == "user").map(|m| m.content.clone()).unwrap_or_default();
     let context: String = msgs.iter().rev().skip(1).take(4).map(|m| m.content.chars().take(600).collect::<String>()).collect::<Vec<_>>().join(" ");
     let notes = memory::list(&memory::dir(&s.cfg.data_dir, &user.username)).await;
     let picked = memory::select(&notes, &latest, &context);
@@ -260,6 +321,57 @@ async fn save_reply(s: &AppState, chat_id: &str, text: &str, reasoning: &str, st
         status,
         tokens: usage.map(|(p, c)| p + c),
         memories,
+        attachments: None,
     })
     .await?)
+}
+
+/// "New chat with a summary": the model sums up this chat, and a new chat
+/// starts with that summary carried over, so it has room to keep going.
+pub async fn summarize(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>) -> AppResult<Json<Chat>> {
+    let chat = store::own_chat(&s.db, &who.user.id, &id).await?;
+    let history = store::messages(&s.db, &chat.id).await?;
+    let mut transcript = String::new();
+    if let Some(prev) = history.iter().find(|m| m.role == "system") {
+        transcript.push_str(&format!("Summary of an even earlier chat:\n{}\n\n", prev.content));
+    }
+    for m in history.iter().filter(|m| m.role != "system" && !m.content.is_empty()) {
+        let who_said = if m.role == "user" { who.user.display_name.as_str() } else { "Quill" };
+        transcript.push_str(&format!("{who_said}: {}\n\n", m.content.chars().take(4000).collect::<String>()));
+    }
+    if transcript.trim().is_empty() {
+        return Err(AppError::bad("empty", "There's nothing to sum up yet."));
+    }
+    // Keep the newest part if the whole chat won't fit in one request.
+    let model = store::model_settings(&s.db, &s.cfg).await?;
+    let budget = model.ctx_size.map(|c| (c / model.parallel.max(1)) as usize).unwrap_or(8192).saturating_sub(1500) * CHARS_PER_TOKEN;
+    if transcript.len() > budget {
+        let cut = transcript.len() - budget;
+        let cut = (cut..transcript.len()).find(|i| transcript.is_char_boundary(*i)).unwrap_or(0);
+        transcript = format!("[The start of the chat is left out.]\n{}", &transcript[cut..]);
+    }
+    let messages = vec![
+        ChatMessage {
+            role: "system".into(),
+            content: "You write short summaries of chats so the conversation can carry on in a fresh chat. \
+                      Keep every decision, fact, name, number, list and open question that was agreed or asked. \
+                      Leave out greetings and chit-chat. Write plain bullet points, at most about 250 words. \
+                      Write it about the person by name."
+                .into(),
+        },
+        ChatMessage { role: "user".into(), content: format!("Sum up this chat:\n\n{transcript}") },
+    ];
+    let _slot = s.slots.acquire(|_| {}).await;
+    let summary = llm::complete(&s.http, &model.base_url, &model.model, messages, 6000).await?;
+    if summary.is_empty() {
+        return Err(AppError::Upstream("The model didn't write a summary. Try again.".into()));
+    }
+    let title: String = format!("{} (continued)", chat.title.trim_end_matches(" (continued)")).chars().take(120).collect();
+    let new_chat = store::create_chat(&s.db, &who.user.id, &title).await?;
+    store::add_message(&s.db, NewMessage {
+        chat_id: &new_chat.id, role: "system", content: &summary, reasoning: None, status: "done", tokens: None, memories: None,
+        attachments: Some(&json!({ "from": chat.id, "title": chat.title }).to_string()),
+    })
+    .await?;
+    Ok(Json(store::own_chat(&s.db, &who.user.id, &new_chat.id).await?))
 }

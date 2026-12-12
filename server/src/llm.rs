@@ -233,3 +233,31 @@ mod tests {
         assert_eq!(base("http://box:8080"), "http://box:8080");
     }
 }
+
+/// Ask for a whole answer at once (no streaming to the browser), up to
+/// `max_chars` of text. Used for chat summaries.
+pub async fn complete(
+    http: &reqwest::Client,
+    base_url: &str,
+    model: &str,
+    messages: Vec<ChatMessage>,
+    max_chars: usize,
+) -> Result<String, AppError> {
+    let (tx, mut rx) = mpsc::channel::<Delta>(256);
+    let (http, base_url, model) = (http.clone(), base_url.to_string(), model.to_string());
+    let task = tokio::spawn(async move {
+        stream_chat(&http, StreamRequest { base_url: &base_url, model: &model, messages: &messages, temperature: Some(0.2) }, &tx).await
+    });
+    let mut text = String::new();
+    while let Some(d) = rx.recv().await {
+        if let Delta::Text(t) = d {
+            text.push_str(&t);
+            if text.len() > max_chars {
+                break;
+            }
+        }
+    }
+    drop(rx);
+    task.await.map_err(anyhow::Error::from)??;
+    Ok(text.trim().to_string())
+}

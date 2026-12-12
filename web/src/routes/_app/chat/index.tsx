@@ -1,8 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { TimeRequests } from "#/components/KidTime";
 import { C, ChatHeader, Composer, Mark } from "#/components/shell";
-import { ApiError, api } from "#/lib/api";
+import { ApiError, type Attachment, api } from "#/lib/api";
 import { useMe } from "#/lib/session";
 import { startReply } from "#/lib/streams";
 
@@ -79,12 +80,21 @@ function NewChat() {
 	const [draft, setDraft] = useState("");
 	const kid = me.role === "kid";
 
-	async function send(text: string) {
+	async function send(text: string, files: Attachment[] = []) {
 		setError(null);
 		try {
 			const chat = await api.createChat();
-			qc.setQueryData(["chat", chat.id], { chat, messages: [] });
-			void startReply(qc, chat.id, text);
+			qc.setQueryData(["chat", chat.id], {
+				chat,
+				messages: [],
+				context_size: null,
+			});
+			void startReply(
+				qc,
+				chat.id,
+				text,
+				files.map((f) => f.id),
+			);
 			void qc.invalidateQueries({ queryKey: ["chats"] });
 			navigate({ to: "/chat/$chatId", params: { chatId: chat.id } });
 		} catch (e) {
@@ -104,6 +114,7 @@ function NewChat() {
 		>
 			<ChatHeader />
 			<div
+				className="q-stagger"
 				style={{
 					flex: 1,
 					overflowY: "auto",
@@ -115,6 +126,11 @@ function NewChat() {
 					gap: 26,
 				}}
 			>
+				{!kid && (
+					<div style={{ width: "100%", maxWidth: 720 }}>
+						<TimeRequests />
+					</div>
+				)}
 				<Mark size={56} />
 				<h1
 					style={{
@@ -160,7 +176,7 @@ function NewChat() {
 						<button
 							key={s.title}
 							type="button"
-							className="q-btn"
+							className="q-card"
 							onClick={() =>
 								s.prompt.endsWith(" ") ? setDraft(s.prompt) : send(s.prompt)
 							}

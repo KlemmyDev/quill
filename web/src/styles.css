@@ -61,6 +61,9 @@ body {
 /* The canvas's writing caret sits at the end of the last line. */
 .caret .prose-quill > :is(p,h1,h2,h3):last-child::after, .caret .prose-quill > :is(ul,ol):last-child > li:last-child::after { content: ""; display: inline-block; width: 9px; height: 18px; margin-left: 3px; vertical-align: -3px; background: #1a1a1a; animation: blink 1s steps(2) infinite; }
 @keyframes blink { to { opacity: 0; } }
+@keyframes qspin { to { transform: rotate(360deg); } }
+.q-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #f3c2b8; border-top-color: #b2321b; animation: qspin .8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .q-spin { animation-duration: 2.4s; } }
 
 .sr-only-q { position: absolute; left: -9999px; }
 .q-row:hover { background: #f0f0ec; }
@@ -93,4 +96,114 @@ body {
   .q-pad { padding: 20px 16px !important; }
   .q-cards { flex-direction: column; }
   .q-side-card { width: auto !important; }
+}
+
+/* ---------- Motion ----------
+   One set of curves and durations for the whole app. Things that appear ease
+   out (fast start, soft landing); things that leave are quicker. */
+:root {
+  --q-ease: cubic-bezier(.2, .8, .2, 1);
+  --q-ease-in: cubic-bezier(.4, 0, 1, 1);
+  --q-spring: cubic-bezier(.34, 1.36, .64, 1);
+  --q-fast: 140ms;
+  --q-mid: 220ms;
+  --q-slow: 320ms;
+}
+
+/* Small, calm feedback on everything you can press. */
+button, a, input, select, textarea {
+  transition: background-color var(--q-fast) ease, color var(--q-fast) ease,
+    border-color var(--q-fast) ease, box-shadow var(--q-mid) ease,
+    opacity var(--q-fast) ease, transform var(--q-fast) var(--q-ease);
+}
+button:not(:disabled):not(.q-row):active { transform: scale(.97); }
+.q-row:active { background: #e9e9e4; }
+.q-btn:hover { filter: none; background-color: #f6f6f3; }
+
+/* Focus rings fade in rather than snapping. */
+:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+.q-field:focus { outline: none; border-color: var(--color-ink) !important; box-shadow: 0 0 0 3px rgba(26,26,26,.08); }
+
+/* The message box lifts a little when you're typing in it. */
+.q-composer { transition: border-color var(--q-mid) ease, box-shadow var(--q-mid) ease; }
+.q-composer:focus-within { border-color: #c9c9c3 !important; box-shadow: 0 10px 30px -12px rgba(0,0,0,.18) !important; }
+
+/* Menus and popovers: scale and fade from where they open. */
+.q-pop { transition: opacity var(--q-fast) ease, transform var(--q-mid) var(--q-ease); }
+.q-pop[data-state="closed"] { opacity: 0; transform: translateY(-4px) scale(.96); transition-timing-function: ease, var(--q-ease-in); transition-duration: 110ms; }
+.q-pop[data-state="open"] { opacity: 1; transform: none; }
+
+/* Backdrops. */
+.q-fade { transition: opacity var(--q-mid) ease; }
+.q-fade[data-state="closed"] { opacity: 0; }
+.q-fade[data-state="open"] { opacity: 1; }
+
+/* Dialogs rise into place. */
+.q-dialog { transition: opacity var(--q-mid) ease, transform var(--q-slow) var(--q-spring); }
+.q-dialog[data-state="closed"] { opacity: 0; transform: translateY(10px) scale(.97); transition-duration: 140ms; transition-timing-function: ease, var(--q-ease-in); }
+.q-dialog[data-state="open"] { opacity: 1; transform: none; }
+
+/* New things on a page (messages, banners, cards) rise in once. */
+@keyframes q-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes q-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes q-scale-in { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
+.q-rise { animation: q-rise var(--q-slow) var(--q-ease) both; }
+.q-in { animation: q-in var(--q-mid) ease both; }
+.q-scale-in { animation: q-scale-in var(--q-mid) var(--q-ease) both; }
+.q-stagger > * { animation: q-rise 420ms var(--q-ease) both; }
+.q-stagger > *:nth-child(2) { animation-delay: 40ms; }
+.q-stagger > *:nth-child(3) { animation-delay: 80ms; }
+.q-stagger > *:nth-child(4) { animation-delay: 120ms; }
+.q-stagger > *:nth-child(5) { animation-delay: 160ms; }
+.q-stagger > *:nth-child(6) { animation-delay: 200ms; }
+
+/* Suggestion cards lift on hover. */
+.q-card { transition: transform var(--q-mid) var(--q-ease), box-shadow var(--q-mid) ease, border-color var(--q-fast) ease, background-color var(--q-fast) ease; }
+@media (hover: hover) {
+  .q-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -14px rgba(0,0,0,.22); border-color: #d6d6d0 !important; }
+}
+.q-card:active { transform: translateY(0) scale(.99); }
+
+/* Opening and closing sections (thoughts, summaries): height eases. */
+.q-collapse { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--q-slow) var(--q-ease), opacity var(--q-mid) ease; opacity: 0; }
+.q-collapse[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
+.q-collapse > * { overflow: hidden; min-height: 0; }
+
+/* The chats panel: slides and folds on wide screens, slides over on narrow ones. */
+.q-panel-wrap { overflow: hidden; flex: none; transition: width var(--q-slow) var(--q-ease); }
+.q-panel-wrap > aside { transition: transform var(--q-slow) var(--q-ease), opacity var(--q-mid) ease; }
+.q-panel-wrap[data-open="false"] > aside { transform: translateX(-24px); opacity: 0; }
+.q-panel-sheet { position: absolute; inset: 0 0 0 64px; z-index: 30; display: flex; pointer-events: none; }
+.q-panel-sheet[data-open="true"] { pointer-events: auto; }
+.q-panel-sheet > aside { transform: translateX(-100%); transition: transform var(--q-slow) var(--q-ease); box-shadow: 12px 0 40px -20px rgba(0,0,0,.35); position: relative; z-index: 1; }
+.q-panel-sheet[data-open="true"] > aside { transform: none; }
+.q-panel-sheet > .q-scrim { flex: 1; border: 0; background: rgba(23,24,29,.28); opacity: 0; transition: opacity var(--q-slow) ease; }
+.q-panel-sheet[data-open="true"] > .q-scrim { opacity: 1; }
+.q-main-shift { transition: padding-left var(--q-slow) var(--q-ease); }
+.q-show-panel { transition: opacity var(--q-mid) ease, transform var(--q-mid) var(--q-ease); }
+.q-show-panel[data-hidden="true"] { opacity: 0; transform: translateX(-6px); pointer-events: none; }
+
+/* Rail: icons brighten on hover; the active pill eases in. */
+.q-rail-item { transition: color var(--q-fast) ease; }
+.q-rail-item > span { transition: background-color var(--q-mid) ease, transform var(--q-fast) var(--q-ease); }
+@media (hover: hover) {
+  .q-rail-item:hover { color: #fff !important; }
+  .q-rail-item:hover > span { background-color: rgba(255,255,255,.08); }
+  .q-rail-item[aria-current="page"]:hover > span { background-color: rgba(255,255,255,.16); }
+}
+.q-rail-item:active > span { transform: scale(.94); }
+
+/* The memory ring fills smoothly. */
+.q-ring circle { transition: stroke-dashoffset var(--q-slow) var(--q-ease), stroke var(--q-mid) ease; }
+
+/* Page changes crossfade (browsers with view transitions). */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 180ms; animation-timing-function: ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  *:not(.q-spin), *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 }

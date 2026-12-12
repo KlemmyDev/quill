@@ -8,6 +8,8 @@ mod auth;
 mod config;
 mod db;
 mod error;
+mod files;
+mod limits;
 mod llm;
 mod memory;
 mod prompts;
@@ -38,6 +40,18 @@ async fn main() -> anyhow::Result<()> {
 
     let pool = db::open(&cfg.data_dir.join("quill.db")).await?;
     let state = AppState::new(cfg.clone(), pool).await?;
+    // Files uploaded but never sent are removed after a day.
+    let sweep = state.clone();
+    tokio::spawn(async move {
+        loop {
+            if let Ok(rows) = files::take_orphans(&sweep.db).await {
+                for (id, username) in rows {
+                    let _ = tokio::fs::remove_file(files::path(&sweep.cfg.data_dir, &username, &id)).await;
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+        }
+    });
     let app = routes::router(state.clone()).merge(web::router(&cfg));
 
     let listener = tokio::net::TcpListener::bind(cfg.bind)

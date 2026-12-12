@@ -2,9 +2,15 @@ import { Link } from "@tanstack/react-router";
 import { memo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { type Message, type UsedMemory, usedMemories } from "#/lib/api";
+import {
+	attachmentsOf,
+	carriedFrom,
+	type Message,
+	type UsedMemory,
+	usedMemories,
+} from "#/lib/api";
 import type { LiveReply } from "#/lib/streams";
-import { C, Icon } from "./shell";
+import { attachmentDetail, C, FileChip, Icon } from "./shell";
 
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
 	return (
@@ -23,11 +29,48 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
 	);
 });
 
-export function UserBubble({ m }: { m: Message }) {
+export function UserBubble({ m, animate }: { m: Message; animate?: boolean }) {
+	const files = attachmentsOf(m);
+	return (
+		<div
+			className={animate ? "q-rise" : undefined}
+			style={{
+				alignSelf: "flex-end",
+				maxWidth: "78%",
+				display: "flex",
+				flexDirection: "column",
+				alignItems: "flex-end",
+				gap: 8,
+			}}
+		>
+			{files.length > 0 && (
+				<div
+					style={{
+						display: "flex",
+						flexWrap: "wrap",
+						gap: 8,
+						justifyContent: "flex-end",
+					}}
+				>
+					{files.map((f) => (
+						<FileChip
+							key={f.id}
+							name={f.name}
+							detail={attachmentDetail(f)}
+							href={`/api/files/${f.id}`}
+						/>
+					))}
+				</div>
+			)}
+			{m.content && <BubbleText text={m.content} />}
+		</div>
+	);
+}
+
+function BubbleText({ text }: { text: string }) {
 	return (
 		<div
 			style={{
-				alignSelf: "flex-end",
 				maxWidth: "78%",
 				background: C.bubble,
 				borderRadius: 20,
@@ -38,7 +81,68 @@ export function UserBubble({ m }: { m: Message }) {
 				overflowWrap: "anywhere",
 			}}
 		>
-			{m.content}
+			{text}
+		</div>
+	);
+}
+
+/** The summary a chat carried on from, shown at the top of the new chat. */
+export function CarriedSummary({ m }: { m: Message }) {
+	const [open, setOpen] = useState(false);
+	const from = carriedFrom(m);
+	return (
+		<div
+			style={{
+				border: `1px solid ${C.line}`,
+				borderRadius: 16,
+				padding: "12px 16px",
+				background: C.paper,
+				fontSize: 14,
+				lineHeight: 1.5,
+			}}
+		>
+			<div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+				{Icon.book({ size: 16, color: C.quiet, width: 1.9 })}
+				<span style={{ flex: 1, color: C.ink3 }}>
+					Carried on from{" "}
+					{from ? (
+						<Link
+							to="/chat/$chatId"
+							params={{ chatId: from.from }}
+							style={{ color: C.ink, fontWeight: 600 }}
+						>
+							{from.title}
+						</Link>
+					) : (
+						"an earlier chat"
+					)}
+					. Quill remembers this summary.
+				</span>
+				<button
+					type="button"
+					onClick={() => setOpen(!open)}
+					aria-expanded={open}
+					style={{
+						border: 0,
+						background: "none",
+						fontWeight: 600,
+						fontSize: 14,
+						color: C.ink,
+						cursor: "pointer",
+						minHeight: 36,
+						padding: "0 4px",
+					}}
+				>
+					{open ? "Hide summary" : "Show summary"}
+				</button>
+			</div>
+			<div className="q-collapse" data-open={open} aria-hidden={!open}>
+				<div>
+					<div style={{ paddingTop: 8 }}>
+						<Markdown text={m.content} />
+					</div>
+				</div>
+			</div>
 		</div>
 	);
 }
@@ -86,41 +190,67 @@ export function LiveMessage({
 	onRetry: () => void;
 }) {
 	if (reply.phase === "error") {
+		const offline =
+			!reply.error ||
+			reply.error.startsWith("Can't reach") ||
+			reply.error.startsWith("The model stopped");
 		return (
 			<div
+				role="alert"
+				className="q-rise"
 				style={{
 					display: "flex",
-					gap: 12,
+					gap: 14,
 					alignItems: "flex-start",
-					border: "1px solid #f3d4cf",
-					background: "#fdf3f1",
+					background: "#fdf1ef",
 					borderRadius: 16,
-					padding: "14px 16px",
+					padding: "16px 18px",
 				}}
 			>
 				<span
 					style={{
-						width: 22,
-						height: 22,
+						width: 34,
+						height: 34,
 						borderRadius: "50%",
-						background: "#b42318",
-						color: "#fff",
+						background: "#fff",
 						display: "grid",
 						placeItems: "center",
-						fontSize: 14,
-						fontWeight: 700,
 						flex: "none",
 					}}
 				>
-					!
+					<svg
+						width="18"
+						height="18"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="#b42318"
+						strokeWidth="1.9"
+						strokeLinecap="round"
+						strokeLinejoin="round"
+						aria-hidden="true"
+					>
+						<path d="M12 3l10 18H2z" />
+						<path d="M12 10v5M12 18v.5" />
+					</svg>
 				</span>
-				<div style={{ fontSize: 15, lineHeight: 1.5 }}>
-					<b style={{ fontWeight: 600 }}>
-						{reply.error ?? "Something went wrong."}
+				<span style={{ flex: 1, lineHeight: 1.5 }}>
+					<b style={{ fontWeight: 600, fontSize: 16, color: "#b42318" }}>
+						{offline ? "Can't reach the model" : reply.error}
 					</b>
 					<br />
-					<span style={{ color: C.ink3 }}>Your message is saved.</span>
-					<div style={{ marginTop: 10 }}>
+					<span style={{ fontSize: 15, color: C.ink3 }}>
+						{offline
+							? "The model computer might be asleep, restarting or still loading. Your message is saved here and won't be lost."
+							: "Your message is saved here and won't be lost."}
+					</span>
+					<span
+						style={{
+							display: "flex",
+							gap: 10,
+							marginTop: 12,
+							flexWrap: "wrap",
+						}}
+					>
 						<button
 							type="button"
 							onClick={onRetry}
@@ -129,21 +259,44 @@ export function LiveMessage({
 								background: C.ink,
 								color: "#fff",
 								borderRadius: 10,
-								padding: "0 14px",
-								minHeight: 38,
-								fontSize: 14,
+								padding: "0 16px",
+								minHeight: 40,
 								fontWeight: 600,
+								cursor: "pointer",
 							}}
 						>
 							Try again
 						</button>
-					</div>
-				</div>
+						{offline && (
+							<Link
+								to="/settings/status"
+								style={{
+									display: "grid",
+									placeItems: "center",
+									textDecoration: "none",
+									border: "1px solid #d8d8d3",
+									background: "#fff",
+									color: C.ink,
+									borderRadius: 10,
+									padding: "0 16px",
+									minHeight: 40,
+									fontWeight: 600,
+								}}
+							>
+								Check the server
+							</Link>
+						)}
+					</span>
+				</span>
 			</div>
 		);
 	}
 	return (
-		<div aria-live="polite" style={{ fontSize: 16, lineHeight: 1.6 }}>
+		<div
+			aria-live="polite"
+			className="q-in"
+			style={{ fontSize: 16, lineHeight: 1.6 }}
+		>
 			<MemoryLine used={reply.memories ?? []} />
 			{reply.reasoning && <Thought text={reply.reasoning} live={!reply.text} />}
 			{reply.text ? (
@@ -207,28 +360,30 @@ function Thought({ text, live }: { text: string; live?: boolean }) {
 					aria-hidden="true"
 					style={{
 						transform: open ? "rotate(90deg)" : undefined,
-						transition: "transform .15s",
+						transition: "transform .25s cubic-bezier(.2,.8,.2,1)",
 					}}
 				>
 					<path d="M9 6l6 6-6 6" />
 				</svg>
 				{live ? "Thinking it through…" : "Thought it through"}
 			</button>
-			{open && (
-				<div
-					style={{
-						marginTop: 8,
-						borderLeft: `2px solid ${C.line}`,
-						paddingLeft: 12,
-						fontSize: 14,
-						lineHeight: 1.55,
-						color: C.quiet,
-						whiteSpace: "pre-wrap",
-					}}
-				>
-					{text}
+			<div className="q-collapse" data-open={open} aria-hidden={!open}>
+				<div>
+					<div
+						style={{
+							marginTop: 8,
+							borderLeft: `2px solid ${C.line}`,
+							paddingLeft: 12,
+							fontSize: 14,
+							lineHeight: 1.55,
+							color: C.quiet,
+							whiteSpace: "pre-wrap",
+						}}
+					>
+						{text}
+					</div>
 				</div>
-			)}
+			</div>
 		</div>
 	);
 }

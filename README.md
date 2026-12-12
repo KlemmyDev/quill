@@ -175,6 +175,16 @@ npx biome check src             # lint and format
 
 ## Status
 
-Phase 1 is done: family chat, accounts and roles, setup, settings and memory.
+Phase 1 is done:
+
+- family chat, accounts and roles, setup, settings and memory notes
+- attaching PDFs, Word documents (.docx) and text files to a message. Quill
+  reads the text when the file is uploaded and keeps the file in the person's
+  own folder (`users/<name>/uploads`). Pictures need a vision model and come later.
+- "New chat with a summary" when a chat gets long
+- kids' hours: allowed times and a daily limit for school days and weekends,
+  a "Quill is resting" screen, and asking a parent for 15 more minutes
+- a "Model offline" marker, and Home Screen icons for iPads
+
 Next come artifacts, Code mode, connectors and the kids' iPad screens. The
 build plan has the full list of phases.

@@ -1,13 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
 	AssistantMessage,
+	CarriedSummary,
 	LiveMessage,
 	liveStatus,
 	UserBubble,
 } from "#/components/Messages";
-import { C, ChatHeader, Composer, Disclaimer } from "#/components/shell";
+import { C, ChatHeader, Composer, Disclaimer, Icon } from "#/components/shell";
 import { ApiError, api } from "#/lib/api";
 import { useMe } from "#/lib/session";
 import { clearError, startReply, stopReply, useLiveReply } from "#/lib/streams";
@@ -24,8 +25,20 @@ function ChatPage() {
 		queryKey: ["chat", chatId],
 		queryFn: () => api.chat(chatId),
 	});
-	const { reply, context } = useLiveReply(chatId);
+	const { reply, context: liveContext } = useLiveReply(chatId);
+	const navigate = useNavigate();
+	const [dismissed, setDismissed] = useState<string | null>(null);
+	const [summing, setSumming] = useState(false);
+	const [sumError, setSumError] = useState<string | null>(null);
 	const scroller = useRef<HTMLDivElement>(null);
+	// Messages already there when the chat opened don't animate; new ones do.
+	const seen = useRef<{ chat: string; ids: Set<string> } | null>(null);
+	if (data && seen.current?.chat !== chatId)
+		seen.current = {
+			chat: chatId,
+			ids: new Set(data.messages.map((m) => m.id)),
+		};
+	const isNew = (id: string) => !seen.current?.ids.has(id);
 	const stick = useRef(true);
 
 	// Follow the reply as it streams, unless the reader has scrolled up.
@@ -83,6 +96,31 @@ function ChatPage() {
 		.find((m) => m.role === "assistant");
 	const busy = !!reply && reply.phase !== "error";
 	const status = liveStatus(reply);
+	// How full this chat is: from the last reply, or the one just written.
+	const context =
+		liveContext ??
+		(lastAssistant?.tokens
+			? { used: lastAssistant.tokens, size: data?.context_size ?? null }
+			: undefined);
+	const pct =
+		context?.size && context.size > 0 ? context.used / context.size : 0;
+	const showLong = pct >= 0.8 && !busy && dismissed !== chatId;
+
+	async function summarize() {
+		setSumming(true);
+		setSumError(null);
+		try {
+			const chat = await api.summarizeChat(chatId);
+			void qc.invalidateQueries({ queryKey: ["chats"] });
+			navigate({ to: "/chat/$chatId", params: { chatId: chat.id } });
+		} catch (e) {
+			setSumError(
+				e instanceof ApiError ? e.message : "Couldn't sum up this chat.",
+			);
+		} finally {
+			setSumming(false);
+		}
+	}
 
 	return (
 		<main
@@ -130,8 +168,10 @@ function ChatPage() {
 						</div>
 					)}
 					{messages.map((m) =>
-						m.role === "user" ? (
-							<UserBubble key={m.id} m={m} />
+						m.role === "system" ? (
+							<CarriedSummary key={m.id} m={m} />
+						) : m.role === "user" ? (
+							<UserBubble key={m.id} m={m} animate={isNew(m.id)} />
 						) : m.role === "assistant" ? (
 							<AssistantMessage
 								key={m.id}
@@ -170,6 +210,80 @@ function ChatPage() {
 						gap: 10,
 					}}
 				>
+					{showLong && (
+						<div
+							className="q-rise"
+							style={{
+								display: "flex",
+								gap: 14,
+								alignItems: "center",
+								background: "#fdf6ea",
+								borderRadius: 16,
+								padding: "14px 16px",
+								flexWrap: "wrap",
+							}}
+						>
+							<span
+								style={{
+									width: 34,
+									height: 34,
+									borderRadius: "50%",
+									background: "#fff",
+									display: "grid",
+									placeItems: "center",
+									flex: "none",
+								}}
+							>
+								{Icon.book({ size: 18, color: "#8a5a0b", width: 1.9 })}
+							</span>
+							<span style={{ flex: 1, minWidth: 220, lineHeight: 1.45 }}>
+								<b style={{ fontWeight: 600, fontSize: 15 }}>
+									This chat is getting long
+								</b>
+								<br />
+								<span style={{ fontSize: 14, color: C.ink3 }}>
+									{sumError ??
+										"Quill can only hold so much of one chat in mind, so it may start to forget the beginning."}
+								</span>
+							</span>
+							<button
+								type="button"
+								onClick={summarize}
+								disabled={summing}
+								style={{
+									border: 0,
+									background: C.ink,
+									color: "#fff",
+									borderRadius: 10,
+									padding: "0 14px",
+									minHeight: 40,
+									fontSize: 14,
+									fontWeight: 600,
+									whiteSpace: "nowrap",
+									cursor: summing ? "wait" : "pointer",
+									opacity: summing ? 0.7 : 1,
+								}}
+							>
+								{summing ? "Summing up…" : "New chat with a summary"}
+							</button>
+							<button
+								type="button"
+								onClick={() => setDismissed(chatId)}
+								style={{
+									border: 0,
+									background: "none",
+									fontSize: 14,
+									fontWeight: 600,
+									color: C.ink,
+									minHeight: 40,
+									padding: "0 6px",
+									cursor: "pointer",
+								}}
+							>
+								Keep going
+							</button>
+						</div>
+					)}
 					{status && (
 						<div
 							style={{
@@ -199,10 +313,15 @@ function ChatPage() {
 							placeholder={
 								me.role === "kid" ? "Ask Quill a question" : "Message Quill"
 							}
-							onSend={(t) => {
+							onSend={(t, files) => {
 								stick.current = true;
 								clearError(chatId);
-								void startReply(qc, chatId, t);
+								void startReply(
+									qc,
+									chatId,
+									t,
+									files.map((f) => f.id),
+								);
 							}}
 							onStop={() => stopReply(chatId)}
 							autoFocus

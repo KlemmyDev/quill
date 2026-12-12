@@ -181,7 +181,8 @@ function Setup() {
 				</p>
 			</aside>
 			<main
-				className="q-setup-main"
+				key={step}
+				className="q-setup-main q-rise"
 				style={{
 					flex: 1,
 					minWidth: 0,

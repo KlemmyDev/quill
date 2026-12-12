@@ -77,8 +77,17 @@ pub async fn create_admin(
     Ok((jar, Json(user)))
 }
 
-pub async fn complete(State(s): State<AppState>, who: AuthUser) -> AppResult<Json<serde_json::Value>> {
+#[derive(Deserialize, Default)]
+pub struct Complete {
+    /// The browser's time zone, for kids' hours ("Australia/Brisbane").
+    time_zone: Option<String>,
+}
+
+pub async fn complete(State(s): State<AppState>, who: AuthUser, body: Option<Json<Complete>>) -> AppResult<Json<serde_json::Value>> {
     who.require_admin()?;
+    if let Some(tz) = body.and_then(|b| b.0.time_zone).filter(|t| crate::limits::valid_time_zone(t)) {
+        store::set_setting(&s.db, "timezone", &tz).await?;
+    }
     store::set_setting(&s.db, "setup_complete", "true").await?;
     store::audit(&s.db, Some(&who.user.id), "setup.complete", None, None).await;
     Ok(Json(serde_json::json!({ "ok": true })))

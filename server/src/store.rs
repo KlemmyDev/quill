@@ -272,6 +272,8 @@ pub struct Message {
     pub created_at: i64,
     /// JSON list of the memory notes sent with this reply.
     pub memories: Option<String>,
+    /// JSON list of the files sent with this message.
+    pub attachments: Option<String>,
 }
 
 pub async fn list_chats(db: &SqlitePool, user_id: &str, q: Option<&str>) -> sqlx::Result<Vec<Chat>> {
@@ -360,13 +362,14 @@ pub struct NewMessage<'a> {
     pub status: &'a str,
     pub tokens: Option<i64>,
     pub memories: Option<&'a str>,
+    pub attachments: Option<&'a str>,
 }
 
 pub async fn add_message(db: &SqlitePool, m: NewMessage<'_>) -> sqlx::Result<Message> {
     let id = new_id();
     sqlx::query(
-        "INSERT INTO messages (id, chat_id, role, content, reasoning, status, tokens, created_at, memories)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO messages (id, chat_id, role, content, reasoning, status, tokens, created_at, memories, attachments)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
     .bind(m.chat_id)
@@ -377,6 +380,7 @@ pub async fn add_message(db: &SqlitePool, m: NewMessage<'_>) -> sqlx::Result<Mes
     .bind(m.tokens)
     .bind(now())
     .bind(m.memories)
+    .bind(m.attachments)
     .execute(db)
     .await?;
     touch_chat(db, m.chat_id).await?;
@@ -453,7 +457,7 @@ mod tests {
         let mom = user(&db, dir.path(), "mom", Role::Parent).await;
         let a = create_chat(&db, &mom.id, "Soccer snacks").await.unwrap();
         let b = create_chat(&db, &mom.id, "Dinners").await.unwrap();
-        add_message(&db, NewMessage { chat_id: &b.id, role: "user", content: "after soccer practice", reasoning: None, status: "done", tokens: None, memories: None }).await.unwrap();
+        add_message(&db, NewMessage { chat_id: &b.id, role: "user", content: "after soccer practice", reasoning: None, status: "done", tokens: None, memories: None, attachments: None }).await.unwrap();
         let found: Vec<_> = list_chats(&db, &mom.id, Some("soccer")).await.unwrap().into_iter().map(|c| c.id).collect();
         assert!(found.contains(&a.id) && found.contains(&b.id));
     }
@@ -464,9 +468,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mom = user(&db, dir.path(), "mom", Role::Parent).await;
         let c = create_chat(&db, &mom.id, "x").await.unwrap();
-        add_message(&db, NewMessage { chat_id: &c.id, role: "user", content: "hi", reasoning: None, status: "done", tokens: None, memories: None }).await.unwrap();
+        add_message(&db, NewMessage { chat_id: &c.id, role: "user", content: "hi", reasoning: None, status: "done", tokens: None, memories: None, attachments: None }).await.unwrap();
         assert!(!delete_last_assistant(&db, &c.id).await.unwrap());
-        add_message(&db, NewMessage { chat_id: &c.id, role: "assistant", content: "hello", reasoning: None, status: "done", tokens: None, memories: None }).await.unwrap();
+        add_message(&db, NewMessage { chat_id: &c.id, role: "assistant", content: "hello", reasoning: None, status: "done", tokens: None, memories: None, attachments: None }).await.unwrap();
         assert!(delete_last_assistant(&db, &c.id).await.unwrap());
         assert_eq!(messages(&db, &c.id).await.unwrap().len(), 1);
     }

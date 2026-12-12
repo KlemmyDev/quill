@@ -2,12 +2,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
+import { ConfirmDialog } from "#/components/Dialog";
 import { ErrorBox } from "#/components/form";
+import { KidHours, TimeRequests, useKidLimits } from "#/components/KidTime";
 import { Avatar, C, Icon, RoleBadge } from "#/components/shell";
 import {
 	ApiError,
 	api,
 	type HomeworkStyle,
+	type Limits,
 	type Role,
 	type User,
 } from "#/lib/api";
@@ -147,6 +150,8 @@ function Family() {
 					Add account
 				</button>
 			</div>
+
+			<TimeRequests />
 
 			<div
 				style={{
@@ -392,6 +397,12 @@ function PersonSettings({ user, myRole }: { user: User; myRole: Role }) {
 	const [busy, setBusy] = useState(false);
 	const [saved, setSaved] = useState(false);
 	const kid = role === "kid";
+	const savedKid = user.role === "kid";
+	const { data: limitsData } = useKidLimits(user.id, savedKid);
+	const [limits, setLimits] = useState<Limits | null>(null);
+	useEffect(() => {
+		if (limitsData && !limits) setLimits(limitsData.limits);
+	}, [limitsData, limits]);
 
 	async function save() {
 		setBusy(true);
@@ -405,6 +416,10 @@ function PersonSettings({ user, myRole }: { user: User; myRole: Role }) {
 					? { age: age ? Number(age) : null, homework_style: style }
 					: {}),
 			});
+			if (kid && savedKid && limits) {
+				await api.saveLimits(user.id, limits);
+				await qc.invalidateQueries({ queryKey: ["limits", user.id] });
+			}
 			await qc.invalidateQueries({ queryKey: ["users"] });
 			setSaved(true);
 		} catch (err) {
@@ -414,13 +429,8 @@ function PersonSettings({ user, myRole }: { user: User; myRole: Role }) {
 		}
 	}
 
+	const [confirmReset, setConfirmReset] = useState(false);
 	async function reset() {
-		if (
-			!window.confirm(
-				`Reset ${user.display_name}'s password? They'll pick a new one when they next sign in, and their other devices will be signed out.`,
-			)
-		)
-			return;
 		try {
 			const r = await api.resetPassword(user.id);
 			setTemp(r.temp_password);
@@ -511,6 +521,17 @@ function PersonSettings({ user, myRole }: { user: User; myRole: Role }) {
 						</div>
 						<div style={{ flex: 2 }} />
 					</div>
+					{savedKid && limits && (
+						<KidHours
+							userId={user.id}
+							name={name || user.display_name}
+							value={limits}
+							onChange={(l) => {
+								setLimits(l);
+								setSaved(false);
+							}}
+						/>
+					)}
 				</>
 			)}
 			{temp && (
@@ -536,6 +557,14 @@ function PersonSettings({ user, myRole }: { user: User; myRole: Role }) {
 					</code>
 				</div>
 			)}
+			<ConfirmDialog
+				open={confirmReset}
+				onClose={() => setConfirmReset(false)}
+				onConfirm={reset}
+				title={`Reset ${user.display_name}'s password?`}
+				body="They'll pick a new one when they next sign in, and their other devices will be signed out."
+				confirm="Reset password"
+			/>
 			{error && <ErrorBox>{error}</ErrorBox>}
 			<div
 				style={{
@@ -554,7 +583,7 @@ function PersonSettings({ user, myRole }: { user: User; myRole: Role }) {
 				)}
 				<button
 					type="button"
-					onClick={reset}
+					onClick={() => setConfirmReset(true)}
 					className="q-btn"
 					style={quietBtn}
 				>

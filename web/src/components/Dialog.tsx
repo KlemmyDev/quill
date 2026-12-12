@@ -1,0 +1,283 @@
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEscape, usePresence } from "#/lib/motion";
+import { C } from "./shell";
+
+/** A centred dialog that fades and scales in and out. */
+export function Dialog({
+	open,
+	onClose,
+	title,
+	children,
+	actions,
+	labelledBy = "q-dialog-title",
+}: {
+	open: boolean;
+	onClose: () => void;
+	title: string;
+	children?: ReactNode;
+	actions: ReactNode;
+	labelledBy?: string;
+}) {
+	const { mounted, state } = usePresence(open, 220);
+	useEscape(open, onClose);
+	const box = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (open) {
+			const t = setTimeout(() => {
+				const first = box.current?.querySelector<HTMLElement>(
+					"input, [data-autofocus], button",
+				);
+				first?.focus();
+			}, 30);
+			return () => clearTimeout(t);
+		}
+	}, [open]);
+	if (!mounted) return null;
+	return (
+		<div
+			style={{
+				position: "fixed",
+				inset: 0,
+				zIndex: 100,
+				display: "grid",
+				placeItems: "center",
+				padding: 20,
+			}}
+		>
+			<button
+				type="button"
+				aria-label="Close"
+				tabIndex={-1}
+				onClick={onClose}
+				className="q-fade"
+				data-state={state}
+				style={{
+					position: "absolute",
+					inset: 0,
+					border: 0,
+					background: "rgba(23,24,29,.32)",
+					backdropFilter: "blur(2px)",
+					WebkitBackdropFilter: "blur(2px)",
+					cursor: "default",
+				}}
+			/>
+			<div
+				ref={box}
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby={labelledBy}
+				className="q-dialog"
+				data-state={state}
+				style={{
+					position: "relative",
+					width: "min(420px, 100%)",
+					background: "#fff",
+					borderRadius: 20,
+					padding: "22px 22px 18px",
+					boxShadow:
+						"0 24px 64px -20px rgba(0,0,0,.35), 0 0 0 1px rgba(0,0,0,.04)",
+					boxSizing: "border-box",
+				}}
+			>
+				<h2
+					id={labelledBy}
+					style={{
+						margin: 0,
+						fontFamily: C.serif,
+						fontWeight: 400,
+						fontSize: 28,
+						lineHeight: 1.15,
+					}}
+				>
+					{title}
+				</h2>
+				{children && (
+					<div
+						style={{
+							marginTop: 10,
+							fontSize: 15,
+							lineHeight: 1.5,
+							color: C.ink3,
+						}}
+					>
+						{children}
+					</div>
+				)}
+				<div
+					style={{
+						display: "flex",
+						justifyContent: "flex-end",
+						gap: 8,
+						marginTop: 20,
+					}}
+				>
+					{actions}
+				</div>
+			</div>
+		</div>
+	);
+}
+
+export const dialogBtn = {
+	quiet: {
+		border: "1px solid #dcdcd6",
+		background: "#fff",
+		borderRadius: 12,
+		padding: "0 16px",
+		minHeight: 42,
+		fontSize: 15,
+		fontWeight: 600,
+		color: C.ink,
+	},
+	dark: {
+		border: 0,
+		background: C.ink,
+		color: "#fff",
+		borderRadius: 12,
+		padding: "0 18px",
+		minHeight: 42,
+		fontSize: 15,
+		fontWeight: 600,
+	},
+	danger: {
+		border: 0,
+		background: "#b42318",
+		color: "#fff",
+		borderRadius: 12,
+		padding: "0 18px",
+		minHeight: 42,
+		fontSize: 15,
+		fontWeight: 600,
+	},
+} as const;
+
+/** A dialog asking yes or no. */
+export function ConfirmDialog({
+	open,
+	onClose,
+	onConfirm,
+	title,
+	body,
+	confirm,
+	danger,
+}: {
+	open: boolean;
+	onClose: () => void;
+	onConfirm: () => Promise<void> | void;
+	title: string;
+	body?: ReactNode;
+	confirm: string;
+	danger?: boolean;
+}) {
+	const [busy, setBusy] = useState(false);
+	return (
+		<Dialog
+			open={open}
+			onClose={onClose}
+			title={title}
+			actions={
+				<>
+					<button
+						type="button"
+						onClick={onClose}
+						data-autofocus
+						style={dialogBtn.quiet}
+					>
+						Cancel
+					</button>
+					<button
+						type="button"
+						disabled={busy}
+						onClick={async () => {
+							setBusy(true);
+							try {
+								await onConfirm();
+								onClose();
+							} finally {
+								setBusy(false);
+							}
+						}}
+						style={danger ? dialogBtn.danger : dialogBtn.dark}
+					>
+						{confirm}
+					</button>
+				</>
+			}
+		>
+			{body}
+		</Dialog>
+	);
+}
+
+/** A dialog with one text field (renaming). */
+export function PromptDialog({
+	open,
+	onClose,
+	onSave,
+	title,
+	label,
+	initial,
+}: {
+	open: boolean;
+	onClose: () => void;
+	onSave: (value: string) => Promise<void> | void;
+	title: string;
+	label: string;
+	initial: string;
+}) {
+	const [value, setValue] = useState(initial);
+	useEffect(() => {
+		if (open) setValue(initial);
+	}, [open, initial]);
+	async function save() {
+		if (!value.trim()) return;
+		await onSave(value.trim());
+		onClose();
+	}
+	return (
+		<Dialog
+			open={open}
+			onClose={onClose}
+			title={title}
+			actions={
+				<>
+					<button type="button" onClick={onClose} style={dialogBtn.quiet}>
+						Cancel
+					</button>
+					<button
+						type="button"
+						onClick={save}
+						disabled={!value.trim()}
+						style={dialogBtn.dark}
+					>
+						Save
+					</button>
+				</>
+			}
+		>
+			<label style={{ display: "block" }}>
+				<span className="sr-only-q">{label}</span>
+				<input
+					value={value}
+					onChange={(e) => setValue(e.target.value)}
+					onKeyDown={(e) => {
+						if (e.key === "Enter") void save();
+					}}
+					className="q-field"
+					style={{
+						width: "100%",
+						boxSizing: "border-box",
+						font: "inherit",
+						fontSize: 16,
+						minHeight: 44,
+						border: "1px solid #dcdcd6",
+						borderRadius: 12,
+						padding: "0 12px",
+						color: C.ink,
+						marginTop: 4,
+					}}
+				/>
+			</label>
+		</Dialog>
+	);
+}

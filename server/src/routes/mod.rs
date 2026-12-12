@@ -1,4 +1,5 @@
 use axum::{
+    extract::DefaultBodyLimit,
     routing::{get, patch, post, put},
     Router,
 };
@@ -8,6 +9,8 @@ use crate::state::AppState;
 
 mod auth;
 mod chats;
+mod files;
+mod limits;
 mod memory;
 mod model;
 mod setup;
@@ -35,6 +38,16 @@ pub fn router(state: AppState) -> Router {
         .route("/users", get(users::list).post(users::create))
         .route("/users/{id}", patch(users::update))
         .route("/users/{id}/reset-password", post(users::reset_password))
+        // kids' time
+        .route("/users/{id}/limits", get(limits::get).put(limits::put))
+        .route("/users/{id}/extra-time", post(limits::extra))
+        .route("/users/{id}/time-request", axum::routing::delete(limits::dismiss))
+        .route("/limits/me", get(limits::mine))
+        .route("/limits/ask", post(limits::ask))
+        .route("/limits/requests", get(limits::requests))
+        // files
+        .route("/files", post(files::upload).layer(DefaultBodyLimit::max(crate::files::MAX_BYTES + 1024)))
+        .route("/files/{id}", get(files::download))
         // model and status
         .route("/status", get(model::status))
         .route("/admin/model", get(model::get_settings).put(model::save_settings))
@@ -43,7 +56,8 @@ pub fn router(state: AppState) -> Router {
         .route("/chats", get(chats::list).post(chats::create))
         .route("/chats/{id}", get(chats::get).patch(chats::update).delete(chats::delete))
         .route("/chats/{id}/messages", post(chats::send))
-        .route("/chats/{id}/retry", post(chats::retry));
+        .route("/chats/{id}/retry", post(chats::retry))
+        .route("/chats/{id}/summarize", post(chats::summarize));
 
     Router::new()
         .nest("/api", api)

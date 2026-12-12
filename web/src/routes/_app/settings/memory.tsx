@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { ConfirmDialog } from "#/components/Dialog";
 import { ErrorBox } from "#/components/form";
 import { C, Icon } from "#/components/shell";
 import { ApiError, api, type MemoryNote } from "#/lib/api";
@@ -129,13 +130,8 @@ function MemoryPage() {
 		await refresh();
 	}
 
+	const [confirmForget, setConfirmForget] = useState(false);
 	async function forgetAll() {
-		if (
-			!window.confirm(
-				`Forget all ${notes.length} notes? Quill will start learning again from your next chats${data?.auto ? "" : " if you turn learning back on"}.`,
-			)
-		)
-			return;
 		for (const n of notes) await api.deleteNote(n.id);
 		await refresh();
 	}
@@ -243,12 +239,21 @@ function MemoryPage() {
 						{notes.length > 0 && (
 							<button
 								type="button"
-								onClick={forgetAll}
+								onClick={() => setConfirmForget(true)}
 								style={{ ...darkBtn, background: "none", color: C.ink }}
 							>
 								Forget everything
 							</button>
 						)}
+						<ConfirmDialog
+							open={confirmForget}
+							onClose={() => setConfirmForget(false)}
+							onConfirm={forgetAll}
+							title={`Forget all ${notes.length} notes?`}
+							body={`Quill will start learning again from your next chats${data?.auto ? "" : " if you turn learning back on"}.`}
+							confirm="Forget everything"
+							danger
+						/>
 					</div>
 					{data && notes.length === 0 && (
 						<p

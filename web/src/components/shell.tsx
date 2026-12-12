@@ -1,8 +1,11 @@
 // The app shell, matched to the "Quill app" page of the design canvas:
 // dark 64px rail, 236px panel, 56px header, rounded composer.
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
+import { ApiError, type Attachment, api, fileKind, fileSize } from "#/lib/api";
+import { useEscape, usePresence } from "#/lib/motion";
 
 export const C = {
 	ink: "#1a1a1a",
@@ -171,6 +174,22 @@ export const Icon = {
 			p,
 		),
 	plus: (p: IconProps = {}) => svg(<path d="M12 5v14M5 12h14" />, p),
+	file: (p: IconProps = {}) =>
+		svg(
+			<>
+				<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+				<path d="M14 3v5h5" />
+			</>,
+			p,
+		),
+	book: (p: IconProps = {}) =>
+		svg(
+			<>
+				<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" />
+				<path d="M19 19v2H6" />
+			</>,
+			p,
+		),
 	mic: (p: IconProps = {}) =>
 		svg(
 			<>
@@ -246,6 +265,7 @@ export function Rail({
 	showCode: boolean;
 }) {
 	const item = (on: boolean) => ({ ...railItem, color: on ? "#fff" : C.faint });
+	const cls = "q-rail-item";
 	const box = (on: boolean) => ({
 		...railIcon,
 		background: on ? "rgba(255,255,255,.13)" : undefined,
@@ -276,6 +296,7 @@ export function Rail({
 			<Link
 				to="/chat"
 				aria-current={active === "chats" ? "page" : undefined}
+				className={cls}
 				style={item(active === "chats")}
 			>
 				<span style={box(active === "chats")}>
@@ -303,6 +324,7 @@ export function Rail({
 			<Link
 				to="/settings"
 				aria-current={active === "settings" ? "page" : undefined}
+				className={cls}
 				style={item(active === "settings")}
 			>
 				<span style={box(active === "settings")}>
@@ -321,6 +343,8 @@ function AccountMenu({
 	user: { display_name: string; color: string };
 }) {
 	const [open, setOpen] = useState(false);
+	const pop = usePresence(open, 160);
+	useEscape(open, () => setOpen(false));
 	const navigate = useNavigate();
 	return (
 		<div style={{ position: "relative" }}>
@@ -345,11 +369,12 @@ function AccountMenu({
 			>
 				{initial(user.display_name)}
 			</button>
-			{open && (
+			{pop.mounted && (
 				<>
 					<button
 						type="button"
 						aria-label="Close menu"
+						tabIndex={-1}
 						onClick={() => setOpen(false)}
 						style={{
 							position: "fixed",
@@ -361,7 +386,10 @@ function AccountMenu({
 						}}
 					/>
 					<div
+						className="q-pop"
+						data-state={pop.state}
 						style={{
+							transformOrigin: "bottom left",
 							position: "absolute",
 							left: 46,
 							bottom: 0,
@@ -540,6 +568,14 @@ export function PanelHeading({ children }: { children: ReactNode }) {
 // ---------- chat header ----------
 
 export function ChatHeader({ left }: { left?: ReactNode }) {
+	// Checked every 30 seconds; the marker shows when the model can't be reached.
+	const { data: status } = useQuery({
+		queryKey: ["status"],
+		queryFn: api.status,
+		refetchInterval: 30_000,
+		staleTime: 20_000,
+	});
+	const offline = status ? !status.model_ok : false;
 	return (
 		<div
 			style={{
@@ -578,13 +614,164 @@ export function ChatHeader({ left }: { left?: ReactNode }) {
 					color: C.quiet,
 				}}
 			>
-				{Icon.lock({ size: 14, color: C.quiet, width: 2 })}Private to you
+				{offline ? (
+					<Link
+						to="/settings/status"
+						style={{
+							display: "flex",
+							alignItems: "center",
+							gap: 6,
+							fontWeight: 600,
+							color: "#b42318",
+							textDecoration: "none",
+						}}
+					>
+						<span
+							style={{
+								width: 8,
+								height: 8,
+								borderRadius: "50%",
+								background: "#b42318",
+							}}
+						/>
+						Model offline
+					</Link>
+				) : (
+					<>{Icon.lock({ size: 14, color: C.quiet, width: 2 })}Private to you</>
+				)}
 			</span>
 		</div>
 	);
 }
 
 // ---------- composer ----------
+
+type Pending = {
+	key: string;
+	name: string;
+	size: number;
+	file?: Attachment;
+	error?: string;
+};
+
+const ACCEPT =
+	".pdf,.docx,.txt,.md,.csv,.tsv,.json,.yaml,.yml,.toml,.xml,.html,.log,.rtf,.py,.rs,.ts,.tsx,.js,.jsx,.css,.sql,.sh,application/pdf,text/*";
+
+/** A file waiting to be sent, or one shown on a sent message. */
+export function FileChip({
+	name,
+	detail,
+	error,
+	busy,
+	onRemove,
+	href,
+}: {
+	name: string;
+	detail: string;
+	error?: string;
+	busy?: boolean;
+	onRemove?: () => void;
+	href?: string;
+}) {
+	const body = (
+		<>
+			<span
+				style={{
+					width: 34,
+					height: 34,
+					borderRadius: 8,
+					background: error ? "#fdecec" : "#fde8e4",
+					display: "grid",
+					placeItems: "center",
+					flex: "none",
+				}}
+			>
+				{busy ? (
+					<span className="q-spin" aria-hidden="true" />
+				) : (
+					Icon.file({ size: 17, color: "#b2321b", width: 2 })
+				)}
+			</span>
+			<span style={{ lineHeight: 1.25, minWidth: 0 }}>
+				<b
+					style={{
+						fontWeight: 600,
+						fontSize: 14,
+						display: "block",
+						maxWidth: 220,
+						overflow: "hidden",
+						textOverflow: "ellipsis",
+						whiteSpace: "nowrap",
+						color: C.ink,
+					}}
+				>
+					{name}
+				</b>
+				<span
+					style={{
+						fontSize: 12,
+						color: error ? "#b2321b" : C.quiet,
+						display: "block",
+						maxWidth: 260,
+					}}
+				>
+					{error ?? detail}
+				</span>
+			</span>
+		</>
+	);
+	const box = {
+		display: "inline-flex",
+		alignItems: "center",
+		gap: 10,
+		border: `1px solid ${error ? "#f0c4bd" : C.line}`,
+		borderRadius: 12,
+		padding: onRemove ? "6px 6px 6px 8px" : "6px 12px 6px 8px",
+		background: "#fff",
+		textDecoration: "none",
+		maxWidth: "100%",
+		boxSizing: "border-box",
+	} as const;
+	if (href)
+		return (
+			<a href={href} download={name} className="q-btn" style={box}>
+				{body}
+			</a>
+		);
+	return (
+		<span className="q-scale-in" style={box}>
+			{body}
+			{onRemove && (
+				<button
+					type="button"
+					aria-label={`Remove ${name}`}
+					onClick={onRemove}
+					style={{
+						width: 28,
+						height: 28,
+						border: 0,
+						background: "none",
+						borderRadius: 6,
+						display: "grid",
+						placeItems: "center",
+						padding: 0,
+						marginLeft: 4,
+						cursor: "pointer",
+					}}
+				>
+					{Icon.close({ size: 14, color: C.quiet, width: 2 })}
+				</button>
+			)}
+		</span>
+	);
+}
+
+export function attachmentDetail(a: Attachment) {
+	const kind = fileKind(a);
+	return a.pages
+		? `${kind} · ${a.pages} page${a.pages === 1 ? "" : "s"}`
+		: `${kind} · ${fileSize(a.size)}`;
+}
 
 export function Composer({
 	onSend,
@@ -596,7 +783,7 @@ export function Composer({
 	context,
 	autoFocus,
 }: {
-	onSend: (text: string) => void;
+	onSend: (text: string, files: Attachment[]) => void;
 	onStop?: () => void;
 	busy?: boolean;
 	placeholder?: string;
@@ -606,7 +793,40 @@ export function Composer({
 	autoFocus?: boolean;
 }) {
 	const [text, setText] = useState(initialText);
+	const [pending, setPending] = useState<Pending[]>([]);
+	const [dragging, setDragging] = useState(false);
 	const ref = useRef<HTMLTextAreaElement>(null);
+	const picker = useRef<HTMLInputElement>(null);
+	const uploading = pending.some((p) => !p.file && !p.error);
+	const canSend =
+		!uploading && (text.trim() !== "" || pending.some((p) => p.file));
+
+	function addFiles(list: FileList | File[]) {
+		for (const f of Array.from(list).slice(0, 10)) {
+			const key = `${f.name}-${f.size}-${Math.random()}`;
+			setPending((p) => [...p, { key, name: f.name, size: f.size }]);
+			api
+				.upload(f)
+				.then((file) =>
+					setPending((p) => p.map((x) => (x.key === key ? { ...x, file } : x))),
+				)
+				.catch((e) =>
+					setPending((p) =>
+						p.map((x) =>
+							x.key === key
+								? {
+										...x,
+										error:
+											e instanceof ApiError
+												? e.message
+												: "Couldn't upload this file.",
+									}
+								: x,
+						),
+					),
+				);
+		}
+	}
 	const lineH = big ? 34 : 32;
 
 	useEffect(() => {
@@ -624,9 +844,11 @@ export function Composer({
 
 	function send() {
 		const t = text.trim();
-		if (!t || busy) return;
-		onSend(t);
+		const ready = pending.flatMap((p) => (p.file ? [p.file] : []));
+		if ((!t && ready.length === 0) || busy || uploading) return;
+		onSend(t, ready);
 		setText("");
+		setPending([]);
 	}
 
 	const pct = context?.size
@@ -635,10 +857,26 @@ export function Composer({
 	const soon = { opacity: 0.4 } as const;
 
 	return (
+		// biome-ignore lint/a11y/noStaticElementInteractions: dropping files is an extra; the Attach button does the same
 		<div
+			onDragOver={(e) => {
+				if (e.dataTransfer.types.includes("Files")) {
+					e.preventDefault();
+					setDragging(true);
+				}
+			}}
+			onDragLeave={() => setDragging(false)}
+			onDrop={(e) => {
+				if (e.dataTransfer.files.length) {
+					e.preventDefault();
+					setDragging(false);
+					addFiles(e.dataTransfer.files);
+				}
+			}}
+			className="q-composer"
 			style={{
 				width: "100%",
-				border: `1px solid ${C.line2}`,
+				border: `1px solid ${dragging ? C.ink : C.line2}`,
 				borderRadius: 24,
 				padding: big ? "14px 12px 10px 18px" : "12px 12px 10px 18px",
 				boxShadow: "0 4px 18px -8px rgba(0,0,0,.12)",
@@ -646,10 +884,39 @@ export function Composer({
 				background: "#fff",
 			}}
 		>
+			{pending.length > 0 && (
+				<div
+					style={{
+						display: "flex",
+						flexWrap: "wrap",
+						gap: 8,
+						marginBottom: 8,
+					}}
+				>
+					{pending.map((p) => (
+						<FileChip
+							key={p.key}
+							name={p.name}
+							busy={!p.file && !p.error}
+							error={p.error}
+							detail={p.file ? attachmentDetail(p.file) : "Reading…"}
+							onRemove={() =>
+								setPending((x) => x.filter((y) => y.key !== p.key))
+							}
+						/>
+					))}
+				</div>
+			)}
 			<textarea
 				ref={ref}
 				rows={1}
 				value={text}
+				onPaste={(e) => {
+					if (e.clipboardData.files.length) {
+						e.preventDefault();
+						addFiles(e.clipboardData.files);
+					}
+				}}
 				autoFocus={autoFocus}
 				aria-label={placeholder}
 				placeholder={placeholder}
@@ -684,13 +951,24 @@ export function Composer({
 					marginTop: big ? 8 : 6,
 				}}
 			>
+				<input
+					ref={picker}
+					type="file"
+					multiple
+					accept={ACCEPT}
+					hidden
+					onChange={(e) => {
+						if (e.target.files) addFiles(e.target.files);
+						e.target.value = "";
+					}}
+				/>
 				<button
 					type="button"
-					disabled
-					aria-label="Attach (coming soon)"
-					title="Attaching files arrives in phase 1"
+					aria-label="Attach a file"
+					title="Attach a PDF, Word document or text file"
+					onClick={() => picker.current?.click()}
 					style={{
-						...soon,
+						cursor: "pointer",
 						width: 36,
 						height: 36,
 						border: `1px solid ${C.line}`,
@@ -777,13 +1055,15 @@ export function Composer({
 					<button
 						type="button"
 						onClick={send}
-						disabled={!text.trim()}
-						aria-label="Send"
+						disabled={!canSend}
+						aria-label={
+							uploading ? "Wait for the file to finish reading" : "Send"
+						}
 						style={{
 							width: 36,
 							height: 36,
 							border: 0,
-							background: text.trim() ? C.ink : C.line2,
+							background: canSend ? C.ink : C.line2,
 							borderRadius: "50%",
 							display: "grid",
 							placeItems: "center",
@@ -820,6 +1100,7 @@ function ContextRing({ pct }: { pct: number }) {
 			}}
 		>
 			<svg
+				className="q-ring"
 				width="22"
 				height="22"
 				viewBox="0 0 22 22"

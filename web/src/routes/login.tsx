@@ -61,6 +61,7 @@ function Login() {
 	return (
 		<AuthLayout>
 			<form
+				className="q-rise"
 				onSubmit={submit}
 				style={{ display: "flex", flexDirection: "column", gap: 18 }}
 			>

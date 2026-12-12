@@ -34,6 +34,71 @@ export interface Message {
 	created_at: number;
 	/** JSON list of {id, title} for the memory notes sent with this reply. */
 	memories: string | null;
+	/** JSON list of files sent with this message (or, on a "system" summary,
+	 * {from, title} of the chat it carried on from). */
+	attachments: string | null;
+}
+
+export interface Attachment {
+	id: string;
+	name: string;
+	mime: string;
+	size: number;
+	pages: number | null;
+}
+
+export function attachmentsOf(m: Message): Attachment[] {
+	if (!m.attachments || m.role === "system") return [];
+	try {
+		return JSON.parse(m.attachments) as Attachment[];
+	} catch {
+		return [];
+	}
+}
+
+/** For a "carried on from" summary: the chat it came from. */
+export function carriedFrom(
+	m: Message,
+): { from: string; title: string } | null {
+	if (m.role !== "system" || !m.attachments) return null;
+	try {
+		return JSON.parse(m.attachments);
+	} catch {
+		return null;
+	}
+}
+
+export interface TimeWindow {
+	from: string;
+	until: string;
+	minutes: number;
+}
+
+export interface Limits {
+	on: boolean;
+	school: TimeWindow;
+	weekend: TimeWindow;
+}
+
+export interface TimeStatus {
+	open: boolean;
+	back: string | null;
+	minutes_left: number | null;
+	minutes_used: number;
+}
+
+export interface TimeRequest {
+	user_id: string;
+	display_name: string;
+	asked_at: number;
+}
+
+export function browserTimeZone(): string | undefined {
+	try {
+		return Intl.DateTimeFormat().resolvedOptions().timeZone;
+	} catch {
+		return undefined;
+	}
 }
 
 export interface MemoryNote {
@@ -147,7 +212,10 @@ export const api = {
 		password: string;
 		remember: boolean;
 	}) => request<User>("POST", "/setup/admin", b),
-	completeSetup: () => request<{ ok: true }>("POST", "/setup/complete"),
+	completeSetup: () =>
+		request<{ ok: true }>("POST", "/setup/complete", {
+			time_zone: browserTimeZone(),
+		}),
 
 	me: () => request<{ user: User; setup_complete: boolean }>("GET", "/auth/me"),
 	login: (b: { username: string; password: string; remember: boolean }) =>
@@ -205,11 +273,71 @@ export const api = {
 		request<Chat[]>("GET", `/chats${q ? `?q=${encodeURIComponent(q)}` : ""}`),
 	createChat: () => request<Chat>("POST", "/chats"),
 	chat: (id: string) =>
-		request<{ chat: Chat; messages: Message[] }>("GET", `/chats/${id}`),
+		request<{ chat: Chat; messages: Message[]; context_size: number | null }>(
+			"GET",
+			`/chats/${id}`,
+		),
 	updateChat: (id: string, b: { title?: string; pinned?: boolean }) =>
 		request<Chat>("PATCH", `/chats/${id}`, b),
 	deleteChat: (id: string) => request<{ ok: true }>("DELETE", `/chats/${id}`),
+	summarizeChat: (id: string) =>
+		request<Chat>("POST", `/chats/${id}/summarize`),
+
+	limits: (userId: string) =>
+		request<{ limits: Limits; status: TimeStatus; time_zone: string }>(
+			"GET",
+			`/users/${userId}/limits`,
+		),
+	saveLimits: (userId: string, limits: Limits) =>
+		request<{ limits: Limits; status: TimeStatus; time_zone: string }>(
+			"PUT",
+			`/users/${userId}/limits`,
+			{ limits, time_zone: browserTimeZone() },
+		),
+	giveTime: (userId: string, minutes: number) =>
+		request<{ ok: true }>("POST", `/users/${userId}/extra-time`, { minutes }),
+	dismissTimeRequest: (userId: string) =>
+		request<{ ok: true }>("DELETE", `/users/${userId}/time-request`),
+	myTime: () =>
+		request<TimeStatus & { asked_at: number | null }>("GET", "/limits/me"),
+	askForTime: () => request<{ ok: true }>("POST", "/limits/ask"),
+	timeRequests: () => request<TimeRequest[]>("GET", "/limits/requests"),
+
+	/** Upload one file; Quill reads it straight away. */
+	upload: async (file: File, signal?: AbortSignal): Promise<Attachment> => {
+		let res: Response;
+		try {
+			res = await fetch(`/api/files?name=${encodeURIComponent(file.name)}`, {
+				method: "POST",
+				credentials: "same-origin",
+				headers: { "content-type": "application/octet-stream" },
+				body: file,
+				signal,
+			});
+		} catch {
+			throw new ApiError(
+				0,
+				"offline",
+				"Can't reach Quill. Check you're on the home Wi-Fi.",
+			);
+		}
+		if (!res.ok) throw await toError(res);
+		return (await res.json()) as Attachment;
+	},
 };
+
+export function fileSize(bytes: number): string {
+	if (bytes < 1024) return `${bytes} B`;
+	if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+	return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+export function fileKind(a: Attachment): string {
+	if (a.mime === "application/pdf") return "PDF";
+	if (a.mime.includes("wordprocessingml")) return "Word";
+	if (a.mime === "text/csv") return "CSV";
+	return "Text";
+}
 
 // ---------- streaming replies ----------
 

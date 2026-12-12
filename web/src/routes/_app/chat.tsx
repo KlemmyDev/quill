@@ -6,7 +6,8 @@ import {
 	useNavigate,
 	useParams,
 } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { ConfirmDialog, PromptDialog } from "#/components/Dialog";
 import {
 	C,
 	Icon,
@@ -16,6 +17,7 @@ import {
 	PanelHeading,
 } from "#/components/shell";
 import { api, type Chat } from "#/lib/api";
+import { usePresence } from "#/lib/motion";
 import { useMe } from "#/lib/session";
 import { useAnyLive } from "#/lib/streams";
 
@@ -41,30 +43,42 @@ function ChatLayout() {
 	useEffect(() => {
 		if (narrow) setOpen(false);
 	}, [chatId]);
+	const toggleIcon = (
+		<svg
+			width="18"
+			height="18"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke={C.quiet}
+			strokeWidth="1.8"
+			strokeLinecap="round"
+			aria-hidden="true"
+		>
+			<rect x="3" y="4" width="18" height="16" rx="2" />
+			<path d="M9 4v16" />
+		</svg>
+	);
 	return (
 		<>
-			{open && (
+			{narrow ? (
+				<div className="q-panel-sheet" data-open={open} inert={!open}>
+					<ChatsPanel onHide={() => setOpen(false)} hideIcon={toggleIcon} />
+					<button
+						type="button"
+						aria-label="Hide chats"
+						tabIndex={-1}
+						className="q-scrim"
+						onClick={() => setOpen(false)}
+					/>
+				</div>
+			) : (
 				<div
-					style={
-						narrow
-							? {
-									position: "absolute",
-									inset: "0 0 0 64px",
-									zIndex: 30,
-									display: "flex",
-								}
-							: { display: "flex" }
-					}
+					className="q-panel-wrap"
+					data-open={open}
+					inert={!open}
+					style={{ width: open ? 236 : 0, display: "flex" }}
 				>
-					<ChatsPanel />
-					{narrow && (
-						<button
-							type="button"
-							aria-label="Hide chats"
-							onClick={() => setOpen(false)}
-							style={{ flex: 1, border: 0, background: "rgba(23,24,29,.25)" }}
-						/>
-					)}
+					<ChatsPanel onHide={() => setOpen(false)} hideIcon={toggleIcon} />
 				</div>
 			)}
 			<div
@@ -76,48 +90,38 @@ function ChatLayout() {
 					position: "relative",
 				}}
 			>
-				{!open && (
-					<button
-						type="button"
-						onClick={() => setOpen(true)}
-						aria-label="Show chats"
-						className="q-row"
-						style={{
-							position: "absolute",
-							top: 8,
-							left: 8,
-							zIndex: 5,
-							width: 40,
-							height: 40,
-							border: 0,
-							background: "none",
-							borderRadius: 10,
-							display: "grid",
-							placeItems: "center",
-						}}
-					>
-						<svg
-							width="18"
-							height="18"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke={C.quiet}
-							strokeWidth="1.8"
-							strokeLinecap="round"
-							aria-hidden="true"
-						>
-							<rect x="3" y="4" width="18" height="16" rx="2" />
-							<path d="M9 4v16" />
-						</svg>
-					</button>
-				)}
+				<button
+					type="button"
+					onClick={() => setOpen(true)}
+					aria-label="Show chats"
+					aria-hidden={open && !narrow}
+					tabIndex={open && !narrow ? -1 : 0}
+					className="q-row q-show-panel"
+					data-hidden={open && !narrow}
+					style={{
+						position: "absolute",
+						top: 8,
+						left: 8,
+						zIndex: 5,
+						width: 40,
+						height: 40,
+						border: 0,
+						background: "none",
+						borderRadius: 10,
+						display: "grid",
+						placeItems: "center",
+					}}
+				>
+					{toggleIcon}
+				</button>
 				<div
+					className="q-main-shift"
 					style={{
 						flex: 1,
 						minHeight: 0,
 						display: "flex",
 						flexDirection: "column",
-						paddingLeft: open ? 0 : 40,
+						paddingLeft: open && !narrow ? 0 : 40,
 					}}
 				>
 					<Outlet />
@@ -127,7 +131,13 @@ function ChatLayout() {
 	);
 }
 
-function ChatsPanel() {
+function ChatsPanel({
+	onHide,
+	hideIcon,
+}: {
+	onHide: () => void;
+	hideIcon: ReactNode;
+}) {
 	const me = useMe();
 	const [searching, setSearching] = useState(false);
 	const [q, setQ] = useState("");
@@ -150,22 +160,42 @@ function ChatsPanel() {
 		<Panel
 			title="Chats"
 			action={
-				<Link
-					to="/chat"
-					aria-label="New chat"
-					style={{
-						width: 36,
-						height: 36,
-						boxSizing: "border-box",
-						border: "1px solid #e2e2dd",
-						background: "#fff",
-						borderRadius: 10,
-						display: "grid",
-						placeItems: "center",
-					}}
-				>
-					{Icon.pen({ size: 16, width: 1.9 })}
-				</Link>
+				<span style={{ display: "flex", gap: 6 }}>
+					<button
+						type="button"
+						onClick={onHide}
+						aria-label="Hide chats"
+						className="q-row"
+						style={{
+							width: 36,
+							height: 36,
+							border: 0,
+							background: "none",
+							borderRadius: 10,
+							display: "grid",
+							placeItems: "center",
+						}}
+					>
+						{hideIcon}
+					</button>
+					<Link
+						to="/chat"
+						aria-label="New chat"
+						className="q-btn"
+						style={{
+							width: 36,
+							height: 36,
+							boxSizing: "border-box",
+							border: "1px solid #e2e2dd",
+							background: "#fff",
+							borderRadius: 10,
+							display: "grid",
+							placeItems: "center",
+						}}
+					>
+						{Icon.pen({ size: 16, width: 1.9 })}
+					</Link>
+				</span>
 			}
 			footer={
 				<PanelFooter>Private to {me.display_name} · saved at home</PanelFooter>
@@ -173,6 +203,7 @@ function ChatsPanel() {
 		>
 			{searching ? (
 				<label
+					className="q-scale-in"
 					style={{
 						display: "flex",
 						alignItems: "center",
@@ -276,14 +307,13 @@ function ChatRow({ chat }: { chat: Chat }) {
 	const qc = useQueryClient();
 	const navigate = useNavigate();
 
-	async function rename() {
-		setMenu(false);
-		const title = window.prompt("Rename chat", chat.title);
-		if (title?.trim()) {
-			await api.updateChat(chat.id, { title });
-			void qc.invalidateQueries({ queryKey: ["chats"] });
-			void qc.invalidateQueries({ queryKey: ["chat", chat.id] });
-		}
+	const [renaming, setRenaming] = useState(false);
+	const [deleting, setDeleting] = useState(false);
+	const pop = usePresence(menu, 160);
+	async function saveTitle(title: string) {
+		await api.updateChat(chat.id, { title });
+		void qc.invalidateQueries({ queryKey: ["chats"] });
+		void qc.invalidateQueries({ queryKey: ["chat", chat.id] });
 	}
 	async function pin() {
 		setMenu(false);
@@ -291,9 +321,6 @@ function ChatRow({ chat }: { chat: Chat }) {
 		void qc.invalidateQueries({ queryKey: ["chats"] });
 	}
 	async function remove() {
-		setMenu(false);
-		if (!window.confirm(`Delete "${chat.title}"? This can't be undone.`))
-			return;
 		await api.deleteChat(chat.id);
 		qc.removeQueries({ queryKey: ["chat", chat.id] });
 		void qc.invalidateQueries({ queryKey: ["chats"] });
@@ -378,11 +405,12 @@ function ChatRow({ chat }: { chat: Chat }) {
 			>
 				{Icon.more({ size: 16, color: C.quiet, width: 2.4 })}
 			</button>
-			{menu && (
+			{pop.mounted && (
 				<>
 					<button
 						type="button"
 						aria-label="Close menu"
+						tabIndex={-1}
 						onClick={() => setMenu(false)}
 						style={{
 							position: "fixed",
@@ -394,7 +422,10 @@ function ChatRow({ chat }: { chat: Chat }) {
 						}}
 					/>
 					<div
+						className="q-pop"
+						data-state={pop.state}
 						style={{
+							transformOrigin: "top right",
 							position: "absolute",
 							right: 0,
 							top: 34,
@@ -407,7 +438,12 @@ function ChatRow({ chat }: { chat: Chat }) {
 							padding: 6,
 						}}
 					>
-						<MenuButton onClick={rename}>
+						<MenuButton
+							onClick={() => {
+								setMenu(false);
+								setRenaming(true);
+							}}
+						>
 							{Icon.pen({ size: 16, color: C.quiet })}Rename
 						</MenuButton>
 						<MenuButton onClick={pin}>
@@ -427,7 +463,13 @@ function ChatRow({ chat }: { chat: Chat }) {
 							{chat.pinned ? "Unpin" : "Pin to top"}
 						</MenuButton>
 						<div style={{ height: 1, background: C.line, margin: "4px 6px" }} />
-						<MenuButton onClick={remove} danger>
+						<MenuButton
+							onClick={() => {
+								setMenu(false);
+								setDeleting(true);
+							}}
+							danger
+						>
 							<svg
 								width="16"
 								height="16"
@@ -446,6 +488,29 @@ function ChatRow({ chat }: { chat: Chat }) {
 					</div>
 				</>
 			)}
+			<PromptDialog
+				open={renaming}
+				onClose={() => setRenaming(false)}
+				onSave={saveTitle}
+				title="Rename chat"
+				label="Chat name"
+				initial={chat.title}
+			/>
+			<ConfirmDialog
+				open={deleting}
+				onClose={() => setDeleting(false)}
+				onConfirm={remove}
+				title="Delete this chat?"
+				body={
+					<>
+						<b style={{ fontWeight: 600, color: C.ink }}>{chat.title}</b> and
+						any files sent in it will be removed from the home server. This
+						can't be undone.
+					</>
+				}
+				confirm="Delete chat"
+				danger
+			/>
 		</div>
 	);
 }

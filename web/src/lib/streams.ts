@@ -73,6 +73,7 @@ export async function startReply(
 	qc: QueryClient,
 	chatId: string,
 	content: string | null,
+	files: string[] = [],
 ) {
 	if (live.get(chatId) && live.get(chatId)?.phase !== "error") return;
 	const controller = new AbortController();
@@ -101,7 +102,7 @@ export async function startReply(
 	try {
 		await streamReply(
 			content === null ? `/chats/${chatId}/retry` : `/chats/${chatId}/messages`,
-			content === null ? undefined : { content },
+			content === null ? undefined : { content, files },
 			(e) => {
 				switch (e.type) {
 					case "user_message":
@@ -161,6 +162,9 @@ export async function startReply(
 			emit();
 		}
 	} catch (err) {
+		// A kid's time ran out: the app switches to "Quill is resting".
+		if (err instanceof ApiError && err.code === "resting")
+			void qc.invalidateQueries({ queryKey: ["myTime"] });
 		patch(chatId, {
 			phase: "error",
 			error:

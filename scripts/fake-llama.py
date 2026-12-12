@@ -10,6 +10,7 @@ Speaks just enough of llama.cpp's API: /v1/models, /props and streamed
 
 import argparse
 import json
+import re
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -66,6 +67,13 @@ def handler(args):
                 text = REPLY
             else:
                 text = f"You said: {last}\n\nThis is the fake model talking. Everything works."
+            if "Sum up this chat" in last:
+                text = "- Tess is planning December school events.\n- Book Week parade is Friday 18 December."
+            files = re.findall(r'<file name="([^"]+)"', last)
+            if files:
+                print("files sent:", files, "| words seen:", [w for w in ("Book Week", "Bake sale") if w in last], flush=True)
+            if "carries on from an earlier one" in system:
+                print("summary carried over:", system.split("in short:")[1].strip()[:80], flush=True)
             if "Things you remember" in system:
                 print("memory block sent:", system[system.index("Things you remember"):].splitlines()[1:], flush=True)
             self.send_response(200)
