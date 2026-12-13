@@ -127,7 +127,7 @@ function Connections() {
 								}}
 							>
 								{d.can_add
-									? "Connect Proxmox, GitHub, Home Assistant, WattsMyPower or any MCP server, then switch it on in a chat."
+									? "Connect Proxmox, GitHub, Home Assistant, WattsMyPower, Home Hub or any MCP server, then switch it on in a chat."
 									: "When a parent shares a connector with you, it shows up here."}
 							</p>
 							{d.can_add && (
@@ -447,7 +447,9 @@ function ConnectForm({
 	const nav = useNavigate();
 	const [v, setV] = useState<Record<string, string>>({
 		name: entry.kind.startsWith("mcp")
-			? entry.key === "homeassistant" || entry.key === "wattsmypower"
+			? entry.key === "homeassistant" ||
+				entry.key === "wattsmypower" ||
+				entry.key === "homehub"
 				? entry.name
 				: ""
 			: entry.name,
@@ -486,10 +488,17 @@ function ConnectForm({
 					!/^(bearer|basic|token) /i.test(token)
 						? `Bearer ${token}`
 						: token;
+				let url = v.url.trim();
+				if (entry.key === "homehub") {
+					// The hub's MCP address is /mcp on the hub; take the hub's own address too.
+					if (url && !/^https?:\/\//i.test(url)) url = `http://${url}`;
+					url = url.replace(/\/+$/, "");
+					if (url && !/\/mcp$/i.test(url)) url = `${url}/mcp`;
+				}
 				body = {
 					kind: "mcp_http",
 					name: v.name,
-					config: { url: v.url },
+					config: { url },
 					secret: token
 						? { headers: { [v.header || "Authorization"]: headerVal } }
 						: {},
@@ -637,12 +646,22 @@ function ConnectForm({
 							style={{ ...field, fontFamily: C.mono, fontSize: 14 }}
 							value={v.url}
 							onChange={set("url")}
-							placeholder="http://nas.local:8000/mcp"
+							placeholder={
+								entry.key === "homehub"
+									? "http://192.168.1.20:8787/mcp"
+									: "http://nas.local:8000/mcp"
+							}
 						/>
 						{entry.key === "wattsmypower" && (
 							<span style={help}>
 								Its address with /api/v1/mcp on the end, like
 								http://192.168.1.20:8080/api/v1/mcp.
+							</span>
+						)}
+						{entry.key === "homehub" && (
+							<span style={help}>
+								On the hub: Settings → Apps → AI assistant → Turn on. It shows
+								this address and a key.
 							</span>
 						)}
 						{entry.key === "homeassistant" && (
@@ -653,10 +672,18 @@ function ConnectForm({
 						)}
 					</label>
 					<label style={label}>
-						Token{" "}
-						<span style={{ fontWeight: 400, color: C.quiet }}>
-							{entry.key === "wattsmypower" ? "(its key)" : "(if it needs one)"}
-						</span>
+						{entry.key === "homehub" ? (
+							"Key"
+						) : (
+							<>
+								Token{" "}
+								<span style={{ fontWeight: 400, color: C.quiet }}>
+									{entry.key === "wattsmypower"
+										? "(its key)"
+										: "(if it needs one)"}
+								</span>
+							</>
+						)}
 						<input
 							style={{ ...field, fontFamily: C.mono, fontSize: 14 }}
 							type="password"
@@ -669,7 +696,9 @@ function ConnectForm({
 								? "A long-lived access token from your Home Assistant profile."
 								: entry.key === "wattsmypower"
 									? "A key from WattsMyPower's Settings → Developers (it starts wmp_). Keys there can only read."
-									: `Sent as the ${v.header} header.`}
+									: entry.key === "homehub"
+										? "The key the hub showed when you turned the AI assistant on. Make a new one there if you've lost it."
+										: `Sent as the ${v.header} header.`}
 						</span>
 					</label>
 				</>

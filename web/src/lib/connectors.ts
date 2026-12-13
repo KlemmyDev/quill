@@ -146,7 +146,7 @@ export const DIRECTORY: {
 	name: string;
 	blurb: string;
 	where: "network" | "internet";
-	group: "Home lab" | "Code" | "Smart home" | "Anything";
+	group: "Home lab" | "Code" | "Smart home" | "Family" | "Anything";
 	preset?: { url?: string; header?: string };
 }[] = [
 	{
@@ -186,6 +186,16 @@ export const DIRECTORY: {
 			"Ask about your solar, battery, power use and bills. Found on your network for you.",
 		where: "network",
 		group: "Smart home",
+		preset: { header: "Authorization" },
+	},
+	{
+		key: "homehub",
+		kind: "mcp_http",
+		name: "Home Hub",
+		blurb:
+			"The family calendar, dinners and shopping list from the fridge screen. Add events, plan dinners and add to the list.",
+		where: "network",
+		group: "Family",
 		preset: { header: "Authorization" },
 	},
 	{
