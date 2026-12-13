@@ -1,12 +1,17 @@
 //! What Quill does with a DM from the radio: link a radio to an account,
-//! answer a linked family member in one message, or ignore everyone else.
+//! answer a linked family member, or ignore everyone else.
 //!
 //! [`route`] decides from the database alone (and is tested that way);
 //! [`run`] carries it out, which for questions means the chat engine.
+//! Long answers go out a few parts at a time ([`send_parts`]); the rest
+//! waits in `mesh_pending` for MORE.
 
 use std::{
     collections::HashMap,
-    sync::{mpsc::Sender, Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
     time::{Duration, Instant},
 };
 
@@ -15,10 +20,12 @@ use sqlx::SqlitePool;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::{
-    radio::{Cmd, Dm, KeyPrefix},
+    courier::{Courier, Delivery},
+    radio::{Dm, KeyPrefix, RadioEvent},
     shape,
 };
 use crate::{
+    prompts::Mesh,
     state::AppState,
     store::{self, NewMessage, User},
     util::{now, title_from},
@@ -31,8 +38,23 @@ const CODE_TRIES: u32 = 5;
 /// A radio's messages start a new chat after this long without one.
 const NEW_CHAT_AFTER: i64 = 6 * 3600;
 
-pub const HELP: &str = "Ask me anything and I'll answer in one short message. \
-    NEW starts a fresh chat. Long answers are best in the Quill app.";
+/// Parts sent on their own before waiting for MORE.
+pub const AUTO_PARTS: usize = 3;
+/// The same after LONG.
+pub const LONG_PARTS: usize = 6;
+/// Answer parts one person can be sent per day.
+pub const DAILY_PARTS: i64 = 60;
+/// How long held-back parts wait for MORE.
+const PENDING_FOR: i64 = 24 * 3600;
+/// Quiet between parts, leaving air for other nodes.
+#[cfg(not(test))]
+const GAP: Duration = Duration::from_secs(2);
+#[cfg(test)]
+const GAP: Duration = Duration::from_millis(1);
+
+pub const HELP: &str = "Ask anything. MORE sends the rest of a long answer, STOP drops it, \
+    LONG allows a longer one, NEW starts a fresh chat.";
+const LIMIT_NOTE: &str = "That's today's mesh limit. The full answers are in the Quill app, and MORE works again tomorrow.";
 
 /// Six-digit codes that link a radio to the account that asked for one.
 #[derive(Default)]
@@ -88,19 +110,29 @@ pub enum Route {
     /// A fixed reply, such as "Linked".
     Reply(String),
     /// A question, already saved to this chat: answer it with the model.
-    Answer { user: Box<User>, chat_id: String },
+    /// `long`: they sent LONG, so the answer may use more parts.
+    Answer { user: Box<User>, chat_id: String, long: bool },
+    /// MORE: send the next held-back parts.
+    More { user_id: String },
 }
 
 #[derive(sqlx::FromRow)]
 struct Link {
     user_id: String,
     chat_id: Option<String>,
+    long_next: bool,
+}
+
+/// The first word, if it's LONG, and the rest.
+fn strip_long(text: &str) -> Option<&str> {
+    let (word, rest) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
+    word.eq_ignore_ascii_case("LONG").then(|| rest.trim())
 }
 
 pub async fn route(db: &SqlitePool, codes: &LinkCodes, dm: &Dm) -> sqlx::Result<Route> {
     let key = hex::encode(dm.from);
     let text = dm.text.trim();
-    let link: Option<Link> = sqlx::query_as("SELECT user_id, chat_id FROM mesh_links WHERE key_prefix = ?")
+    let link: Option<Link> = sqlx::query_as("SELECT user_id, chat_id, long_next FROM mesh_links WHERE key_prefix = ?")
         .bind(&key)
         .fetch_optional(db)
         .await?;
@@ -119,6 +151,8 @@ pub async fn route(db: &SqlitePool, codes: &LinkCodes, dm: &Dm) -> sqlx::Result<
             .bind(now())
             .execute(db)
             .await?;
+            // Parts held for whoever had this radio before aren't theirs.
+            sqlx::query("DELETE FROM mesh_pending WHERE key_prefix = ?").bind(&key).execute(db).await?;
             tracing::info!("mesh: radio {key} linked to {}", user.username);
             return Ok(Route::Reply(format!("Linked to {}. {HELP}", user.display_name)));
         }
@@ -140,8 +174,27 @@ pub async fn route(db: &SqlitePool, codes: &LinkCodes, dm: &Dm) -> sqlx::Result<
             return Ok(Route::Reply("New chat started. What's on your mind?".into()));
         }
         "HELP" | "?" => return Ok(Route::Reply(HELP.into())),
+        "MORE" => return Ok(Route::More { user_id: user.id }),
+        "STOP" => {
+            sqlx::query("DELETE FROM mesh_pending WHERE key_prefix = ?").bind(&key).execute(db).await?;
+            return Ok(Route::Reply("OK, stopped. The full answer is in the Quill app.".into()));
+        }
+        "LONG" => {
+            sqlx::query("UPDATE mesh_links SET long_next = 1 WHERE key_prefix = ?").bind(&key).execute(db).await?;
+            return Ok(Route::Reply(format!("OK, your next answer can be up to {LONG_PARTS} parts.")));
+        }
         _ => {}
     }
+    // "LONG how do I ..." asks with more room in one go.
+    let (text, long) = match strip_long(text) {
+        Some(rest) => (rest, true),
+        None => (text, link.long_next),
+    };
+    if long {
+        sqlx::query("UPDATE mesh_links SET long_next = 0 WHERE key_prefix = ?").bind(&key).execute(db).await?;
+    }
+    // A new question replaces whatever was held back from the last answer.
+    sqlx::query("DELETE FROM mesh_pending WHERE key_prefix = ?").bind(&key).execute(db).await?;
 
     // Carry on the radio's chat unless it's gone or gone quiet.
     let current = match link.chat_id {
@@ -167,52 +220,208 @@ pub async fn route(db: &SqlitePool, codes: &LinkCodes, dm: &Dm) -> sqlx::Result<
         attachments: None,
     })
     .await?;
-    Ok(Route::Answer { user: Box::new(user), chat_id })
+    Ok(Route::Answer { user: Box::new(user), chat_id, long })
 }
 
-fn send(outbox: &Sender<Cmd>, to: KeyPrefix, text: &str) {
-    let _ = outbox.send(Cmd::text(to, text));
+// ---------- Held-back parts and the daily cap ----------
+
+#[derive(sqlx::FromRow)]
+struct PendingRow {
+    parts: String,
+    next: i64,
 }
 
-/// Answers DMs as they come. One radio's messages are handled in order;
-/// different radios don't wait for each other (the model's slots do the queueing).
-pub async fn run(s: AppState, mut inbox: UnboundedReceiver<Dm>, outbox: Sender<Cmd>) {
-    let turns: Arc<Mutex<HashMap<KeyPrefix, Arc<tokio::sync::Mutex<()>>>>> = Arc::default();
-    while let Some(dm) = inbox.recv().await {
-        let turn = turns.lock().unwrap().entry(dm.from).or_default().clone();
-        let (s, outbox) = (s.clone(), outbox.clone());
+/// The parts of this radio's last answer not yet sent, and the first to send.
+async fn pending(db: &SqlitePool, key: &str) -> sqlx::Result<Option<(Vec<String>, usize)>> {
+    let row: Option<PendingRow> = sqlx::query_as("SELECT parts, next FROM mesh_pending WHERE key_prefix = ? AND expires_at > ?")
+        .bind(key)
+        .bind(now())
+        .fetch_optional(db)
+        .await?;
+    Ok(row.and_then(|r| Some((serde_json::from_str(&r.parts).ok()?, r.next as usize))))
+}
+
+/// Keeps parts from `next` on for MORE, or forgets them when all went out.
+async fn hold(db: &SqlitePool, key: &str, parts: &[String], next: usize) -> sqlx::Result<()> {
+    if next >= parts.len() {
+        sqlx::query("DELETE FROM mesh_pending WHERE key_prefix = ?").bind(key).execute(db).await?;
+        return Ok(());
+    }
+    sqlx::query(
+        "INSERT INTO mesh_pending (key_prefix, parts, next, expires_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(key_prefix) DO UPDATE SET parts = excluded.parts, next = excluded.next, expires_at = excluded.expires_at",
+    )
+    .bind(key)
+    .bind(serde_json::to_string(parts).unwrap_or_default())
+    .bind(next as i64)
+    .bind(now() + PENDING_FOR)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+enum Budget {
+    Ok,
+    /// Out of parts today; `tell` the first time.
+    Spent { tell: bool },
+}
+
+/// Counts one answer part against today's cap, if there's room.
+async fn spend(db: &SqlitePool, user_id: &str) -> sqlx::Result<Budget> {
+    let day = now().div_euclid(86_400);
+    sqlx::query("INSERT OR IGNORE INTO mesh_daily (user_id, day) VALUES (?, ?)").bind(user_id).bind(day).execute(db).await?;
+    let took = sqlx::query("UPDATE mesh_daily SET parts = parts + 1 WHERE user_id = ? AND day = ? AND parts < ?")
+        .bind(user_id)
+        .bind(day)
+        .bind(DAILY_PARTS)
+        .execute(db)
+        .await?;
+    if took.rows_affected() == 1 {
+        return Ok(Budget::Ok);
+    }
+    let told = sqlx::query("UPDATE mesh_daily SET told = 1 WHERE user_id = ? AND day = ? AND told = 0")
+        .bind(user_id)
+        .bind(day)
+        .execute(db)
+        .await?;
+    Ok(Budget::Spent { tell: told.rows_affected() == 1 })
+}
+
+/// Where an answer's parts go.
+pub struct Outgoing<'a> {
+    pub db: &'a SqlitePool,
+    pub courier: &'a Courier,
+    pub to: KeyPrefix,
+    pub user_id: &'a str,
+    /// Set when STOP comes in, to stop between parts.
+    pub stop: &'a AtomicBool,
+}
+
+/// Sends `parts[from..]`, at most `allowance` of them, one at a time and each
+/// only after the last was acknowledged. Whatever doesn't go out (allowance,
+/// a lost part, STOP, the daily cap) is kept for MORE. Returns how many went.
+pub async fn send_parts(out: &Outgoing<'_>, parts: &[String], from: usize, allowance: usize) -> sqlx::Result<usize> {
+    let key = hex::encode(out.to);
+    let end = (from + allowance).min(parts.len());
+    let mut next = from;
+    while next < end && !out.stop.load(Ordering::SeqCst) {
+        if let Budget::Spent { tell } = spend(out.db, out.user_id).await? {
+            tracing::info!("mesh: {key} is out of parts for today");
+            if tell {
+                out.courier.deliver(out.to, LIMIT_NOTE).await;
+            }
+            break;
+        }
+        let more = next + 1 == end && end < parts.len();
+        match out.courier.deliver(out.to, &shape::part_text(parts, next, more)).await {
+            Delivery::Delivered => next += 1,
+            failed => {
+                tracing::info!("mesh: part {} of {} to {key} didn't arrive ({failed:?}); holding the rest for MORE", next + 1, parts.len());
+                break;
+            }
+        }
+        if next < end {
+            tokio::time::sleep(GAP).await;
+        }
+    }
+    hold(out.db, &key, parts, next).await?;
+    Ok(next - from)
+}
+
+// ---------- Running it ----------
+
+/// One radio's place in line, and its STOP switch.
+#[derive(Default)]
+struct Radio {
+    turn: tokio::sync::Mutex<()>,
+    stop: AtomicBool,
+}
+
+/// Answers DMs as they come, and passes the radio's word on sends to the
+/// courier. One radio's messages are handled in order; different radios don't
+/// wait for each other (the model's slots do the queueing).
+pub async fn run(s: AppState, mut inbox: UnboundedReceiver<RadioEvent>, courier: Arc<Courier>) {
+    let radios: Arc<Mutex<HashMap<KeyPrefix, Arc<Radio>>>> = Arc::default();
+    while let Some(ev) = inbox.recv().await {
+        let RadioEvent::Dm(dm) = ev else {
+            courier.on_event(&ev);
+            continue;
+        };
+        let radio = radios.lock().unwrap().entry(dm.from).or_default().clone();
+        // STOP cuts in on an answer that's still going out.
+        if dm.text.trim().eq_ignore_ascii_case("STOP") {
+            radio.stop.store(true, Ordering::SeqCst);
+        }
+        let (s, courier) = (s.clone(), courier.clone());
         tokio::spawn(async move {
-            let _turn = turn.lock().await;
-            handle(&s, &dm, &outbox).await;
+            let _turn = radio.turn.lock().await;
+            handle(&s, &courier, &radio, &dm).await;
         });
     }
 }
 
-async fn handle(s: &AppState, dm: &Dm, outbox: &Sender<Cmd>) {
-    let (user, chat_id) = match route(&s.db, &s.mesh_codes, dm).await {
-        Ok(Route::Ignore) => return,
-        Ok(Route::Reply(text)) => return send(outbox, dm.from, &text),
-        Ok(Route::Answer { user, chat_id }) => (user, chat_id),
+async fn handle(s: &AppState, courier: &Courier, radio: &Radio, dm: &Dm) {
+    let say = |text: String| async move {
+        courier.deliver(dm.from, &text).await;
+    };
+    let route = match route(&s.db, &s.mesh_codes, dm).await {
+        Ok(r) => r,
         Err(e) => {
             tracing::warn!("mesh: handling a DM: {e}");
-            return send(outbox, dm.from, "Sorry, something went wrong on the Quill server.");
+            return say("Sorry, something went wrong on the Quill server.".into()).await;
         }
     };
+    if !matches!(route, Route::Reply(_) | Route::Ignore) {
+        radio.stop.store(false, Ordering::SeqCst);
+    }
+    let result = match route {
+        Route::Ignore => Ok(()),
+        Route::Reply(text) => {
+            say(text).await;
+            Ok(())
+        }
+        Route::More { user_id } => more(s, courier, radio, dm.from, &user_id).await,
+        Route::Answer { user, chat_id, long } => answer(s, courier, radio, dm.from, &user, &chat_id, long).await,
+    };
+    if let Err(e) = result {
+        tracing::warn!("mesh: answering {}: {e}", hex::encode(dm.from));
+    }
+}
+
+async fn more(s: &AppState, courier: &Courier, radio: &Radio, to: KeyPrefix, user_id: &str) -> sqlx::Result<()> {
+    let Some((parts, next)) = pending(&s.db, &hex::encode(to)).await? else {
+        courier.deliver(to, "Nothing more to send. Ask away.").await;
+        return Ok(());
+    };
+    let out = Outgoing { db: &s.db, courier, to, user_id, stop: &radio.stop };
+    send_parts(&out, &parts, next, AUTO_PARTS).await.map(drop)
+}
+
+async fn answer(s: &AppState, courier: &Courier, radio: &Radio, to: KeyPrefix, user: &User, chat_id: &str, long: bool) -> sqlx::Result<()> {
     // Say so when the model is busy, so they know the message arrived.
     if s.slots.busy() >= s.slots.total() {
         let ahead = s.slots.waiting();
         let note = if ahead == 0 { "Queued, you're next.".to_string() } else { format!("Queued, {ahead} ahead of you.") };
-        send(outbox, dm.from, &note);
+        courier.deliver(to, &note).await;
     }
-    let reply = match crate::routes::generate_for_mesh(s, &user, &chat_id).await {
-        Ok(r) if !r.trim().is_empty() => shape::fit(s, &r).await,
-        Ok(_) => "Sorry, I couldn't come up with an answer. Try asking another way.".into(),
+    let (size, allowance) = if long { (Mesh::Long, LONG_PARTS) } else { (Mesh::Short, AUTO_PARTS) };
+    let parts = match crate::routes::generate_for_mesh(s, user, chat_id, size).await {
+        Ok(r) => {
+            let cut = r.len() >= crate::routes::mesh_stop_bytes(size);
+            shape::prepare(s, &r, allowance, cut).await
+        }
         Err(e) => {
             tracing::warn!("mesh: answering {}: {e}", user.username);
-            "Sorry, Quill couldn't answer just now. Try again in a bit.".into()
+            courier.deliver(to, "Sorry, Quill couldn't answer just now. Try again in a bit.").await;
+            return Ok(());
         }
     };
-    send(outbox, dm.from, &reply);
+    if parts.is_empty() {
+        courier.deliver(to, "Sorry, I couldn't come up with an answer. Try asking another way.").await;
+        return Ok(());
+    }
+    let out = Outgoing { db: &s.db, courier, to, user_id: &user.id, stop: &radio.stop };
+    send_parts(&out, &parts, 0, allowance).await.map(drop)
 }
 
 #[cfg(test)]
@@ -259,7 +468,7 @@ mod tests {
         // A code works once.
         assert!(codes.redeem(&code).is_none());
 
-        let Route::Answer { user, chat_id } = route(&db, &codes, &dm(RADIO, "  Where's the spare key?  ")).await.unwrap() else { panic!() };
+        let Route::Answer { user, chat_id, .. } = route(&db, &codes, &dm(RADIO, "  Where's the spare key?  ")).await.unwrap() else { panic!() };
         assert_eq!(user.id, mom.id);
         let msgs = store::messages(&db, &chat_id).await.unwrap();
         assert_eq!((msgs.len(), msgs[0].content.as_str()), (1, "Where's the spare key?"));
@@ -311,6 +520,127 @@ mod tests {
         }
         let good = codes.issue(&mom.id);
         assert!(matches!(route(&db, &codes, &dm(STRANGER, &good)).await.unwrap(), Route::Ignore));
+    }
+
+    async fn linked(db: &SqlitePool, dir: &std::path::Path, name: &str) -> User {
+        let u = user(db, dir, name, Role::Parent).await;
+        sqlx::query("INSERT INTO mesh_links (key_prefix, user_id, linked_at) VALUES (?, ?, 0)")
+            .bind(hex::encode(RADIO))
+            .bind(&u.id)
+            .execute(db)
+            .await
+            .unwrap();
+        u
+    }
+
+    #[tokio::test]
+    async fn more_stop_and_long() {
+        let db = db::open_memory().await;
+        let dir = tempfile::tempdir().unwrap();
+        let mom = linked(&db, dir.path(), "Mom").await;
+        let codes = LinkCodes::default();
+        let key = hex::encode(RADIO);
+        let parts: Vec<String> = vec!["a".into(), "b".into(), "c".into()];
+
+        assert!(matches!(route(&db, &codes, &dm(RADIO, "more")).await.unwrap(), Route::More { user_id } if user_id == mom.id));
+        hold(&db, &key, &parts, 1).await.unwrap();
+        assert_eq!(pending(&db, &key).await.unwrap(), Some((parts.clone(), 1)));
+        assert!(matches!(route(&db, &codes, &dm(RADIO, "STOP")).await.unwrap(), Route::Reply(_)));
+        assert_eq!(pending(&db, &key).await.unwrap(), None);
+
+        // A new question drops what was held back from the last answer.
+        hold(&db, &key, &parts, 1).await.unwrap();
+        let Route::Answer { long, .. } = route(&db, &codes, &dm(RADIO, "Next question")).await.unwrap() else { panic!() };
+        assert!(!long);
+        assert_eq!(pending(&db, &key).await.unwrap(), None);
+
+        // LONG on its own is for the next answer only.
+        assert!(matches!(route(&db, &codes, &dm(RADIO, "Long")).await.unwrap(), Route::Reply(t) if t.contains("6 parts")));
+        let Route::Answer { long, .. } = route(&db, &codes, &dm(RADIO, "Tell me about tides")).await.unwrap() else { panic!() };
+        assert!(long);
+        let Route::Answer { long, .. } = route(&db, &codes, &dm(RADIO, "And the moon?")).await.unwrap() else { panic!() };
+        assert!(!long);
+
+        // "LONG <question>" in one go; the question is saved without the word.
+        let Route::Answer { long, chat_id, .. } = route(&db, &codes, &dm(RADIO, "LONG how do tides work")).await.unwrap() else { panic!() };
+        assert!(long);
+        let msgs = store::messages(&db, &chat_id).await.unwrap();
+        assert_eq!(msgs.last().unwrap().content, "how do tides work");
+
+        // Expired parts are gone.
+        hold(&db, &key, &parts, 0).await.unwrap();
+        sqlx::query("UPDATE mesh_pending SET expires_at = 1").execute(&db).await.unwrap();
+        assert_eq!(pending(&db, &key).await.unwrap(), None);
+    }
+
+    fn five_parts() -> Vec<String> {
+        (1..=5).map(|i| format!("Part {i}.")).collect()
+    }
+
+    #[tokio::test]
+    async fn sends_three_parts_then_the_rest_on_more() {
+        let db = db::open_memory().await;
+        let dir = tempfile::tempdir().unwrap();
+        let mom = linked(&db, dir.path(), "Mom").await;
+        let (courier, sent) = super::super::courier::fake_radio(|_, _| true);
+        let stop = AtomicBool::new(false);
+        let out = Outgoing { db: &db, courier: &courier, to: RADIO, user_id: &mom.id, stop: &stop };
+        let parts = five_parts();
+
+        assert_eq!(send_parts(&out, &parts, 0, AUTO_PARTS).await.unwrap(), 3);
+        let texts = |log: &[(u8, String)]| log.iter().map(|(_, t)| t.clone()).collect::<Vec<_>>();
+        assert_eq!(texts(&sent.lock().unwrap()), vec!["1/5 Part 1.", "2/5 Part 2.", "3/5 Part 3. (MORE)"]);
+        let (held, next) = pending(&db, &hex::encode(RADIO)).await.unwrap().unwrap();
+        assert_eq!((held, next), (parts.clone(), 3));
+
+        assert_eq!(send_parts(&out, &parts, next, AUTO_PARTS).await.unwrap(), 2);
+        assert_eq!(texts(&sent.lock().unwrap())[3..], ["4/5 Part 4.", "5/5 Part 5."]);
+        assert_eq!(pending(&db, &hex::encode(RADIO)).await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn a_lost_part_or_stop_holds_the_rest() {
+        let db = db::open_memory().await;
+        let dir = tempfile::tempdir().unwrap();
+        let mom = linked(&db, dir.path(), "Mom").await;
+        let (courier, sent) = super::super::courier::fake_radio(|_, text| !text.starts_with("2/5"));
+        let stop = AtomicBool::new(false);
+        let out = Outgoing { db: &db, courier: &courier, to: RADIO, user_id: &mom.id, stop: &stop };
+        let parts = five_parts();
+
+        assert_eq!(send_parts(&out, &parts, 0, AUTO_PARTS).await.unwrap(), 1);
+        let attempts: Vec<u8> = sent.lock().unwrap().iter().filter(|(_, t)| t.starts_with("2/5")).map(|(a, _)| *a).collect();
+        assert_eq!(attempts, vec![0, 1, 2], "two retries, then give up");
+        assert_eq!(pending(&db, &hex::encode(RADIO)).await.unwrap().map(|p| p.1), Some(1), "MORE resumes at the lost part");
+
+        stop.store(true, Ordering::SeqCst);
+        let before = sent.lock().unwrap().len();
+        assert_eq!(send_parts(&out, &parts, 1, AUTO_PARTS).await.unwrap(), 0);
+        assert_eq!(sent.lock().unwrap().len(), before);
+    }
+
+    #[tokio::test]
+    async fn the_daily_cap_holds_parts_and_says_so_once() {
+        let db = db::open_memory().await;
+        let dir = tempfile::tempdir().unwrap();
+        let mom = linked(&db, dir.path(), "Mom").await;
+        sqlx::query("INSERT INTO mesh_daily (user_id, day, parts) VALUES (?, ?, ?)")
+            .bind(&mom.id)
+            .bind(now().div_euclid(86_400))
+            .bind(DAILY_PARTS - 1)
+            .execute(&db)
+            .await
+            .unwrap();
+        let (courier, sent) = super::super::courier::fake_radio(|_, _| true);
+        let stop = AtomicBool::new(false);
+        let out = Outgoing { db: &db, courier: &courier, to: RADIO, user_id: &mom.id, stop: &stop };
+        let parts = five_parts();
+
+        assert_eq!(send_parts(&out, &parts, 0, AUTO_PARTS).await.unwrap(), 1);
+        assert_eq!(send_parts(&out, &parts, 1, AUTO_PARTS).await.unwrap(), 0);
+        let log: Vec<String> = sent.lock().unwrap().iter().map(|(_, t)| t.clone()).collect();
+        assert_eq!(log, vec!["1/5 Part 1.".to_string(), LIMIT_NOTE.to_string()]);
+        assert_eq!(pending(&db, &hex::encode(RADIO)).await.unwrap().map(|p| p.1), Some(1));
     }
 
     #[test]

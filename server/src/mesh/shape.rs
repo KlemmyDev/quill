@@ -1,15 +1,17 @@
-//! Making a model reply fit one MeshCore message: plain text, at most
-//! [`MAX_TEXT`] bytes. The mesh prompt asks for short answers; this enforces it.
+//! Making a model reply fit MeshCore messages: plain text, at most
+//! [`MAX_TEXT`] bytes each. The mesh prompt asks for short answers; this enforces it.
 //!
 //! 1. Clean it up: drop Markdown, links and emoji, use plain punctuation.
-//! 2. Still too long: ask the model once to say it shorter.
-//! 3. Still too long: cut at the last sentence (or word) that fits.
+//! 2. More parts than the person allows: ask the model once to say it shorter.
+//! 3. Split what's left at sentences into numbered parts.
 
 use super::radio::MAX_TEXT;
 use crate::{llm::{self, ChatMessage}, slots::Holder, state::AppState, store};
 
 /// What the shortening step aims for, leaving room under the hard limit.
 const TARGET: usize = 140;
+/// The shortening step stops reading the model past this many bytes.
+const SHORTEN_LIMIT: usize = TARGET * 3;
 
 /// Plain text a radio can carry: no Markdown, links, emoji or typographic
 /// punctuation, all on one line. Accented letters stay.
@@ -120,42 +122,111 @@ fn is_emoji(c: char) -> bool {
     )
 }
 
-/// Cuts to at most `max` bytes, at the end of the last sentence that fits,
-/// else at a word, marking the cut with "...".
-pub fn clip_sentence(text: &str, max: usize) -> String {
-    if text.len() <= max {
-        return text.to_string();
-    }
-    let window = super::radio::clip(text, max);
-    let sentence_end = window
-        .char_indices()
-        .rev()
-        .find(|&(i, c)| matches!(c, '.' | '!' | '?') && window[i + 1..].starts_with(' '))
-        .map(|(i, _)| i + 1);
-    // A sentence that keeps at least a third of the room is a good place to stop.
-    if let Some(end) = sentence_end.filter(|&e| e >= max / 3) {
-        return window[..end].to_string();
-    }
-    let room = super::radio::clip(text, max - 3);
-    let cut = room.rfind(' ').filter(|&i| i >= max / 3).unwrap_or(room.len());
-    format!("{}...", room[..cut].trim_end_matches([',', ';', ':', ' ']))
+/// Shown after the last part sent when more are held back for MORE.
+pub const MORE_TAG: &str = " (MORE)";
+
+fn digits(n: usize) -> usize {
+    n.to_string().len()
 }
 
-/// The reply as it goes over the air.
-pub async fn fit(s: &AppState, reply: &str) -> String {
-    let clean = sanitize(reply);
-    if clean.len() <= MAX_TEXT {
-        return clean;
+/// Splits an answer into radio messages. One that fits goes as it is;
+/// otherwise each piece leaves room for its "2/3 " marker and a " (MORE)".
+pub fn split(text: &str) -> Vec<String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Vec::new();
     }
-    let shorter = match shorten(s, &clean).await {
-        Ok(t) => sanitize(&t),
-        Err(e) => {
-            tracing::warn!("mesh: couldn't shorten a reply: {e}");
-            String::new()
+    if text.len() <= MAX_TEXT {
+        return vec![text.to_string()];
+    }
+    // The marker grows with the count ("10/12 "), so split again if it did.
+    let mut width = 1;
+    loop {
+        let parts = split_into(text, MAX_TEXT - (2 * width + 2) - MORE_TAG.len());
+        if digits(parts.len()) <= width {
+            return parts;
         }
-    };
-    let best = if !shorter.is_empty() && shorter.len() < clean.len() { shorter } else { clean };
-    clip_sentence(&best, MAX_TEXT)
+        width = digits(parts.len());
+    }
+}
+
+/// Pieces of at most `budget` bytes, broken at a sentence end, else after a
+/// comma or semicolon, else at a space; never inside a character. A break
+/// has to keep at least a third of the room, so pieces don't come out tiny.
+fn split_into(text: &str, budget: usize) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = text;
+    while rest.len() > budget {
+        let window = super::radio::clip(rest, budget);
+        let min = budget / 3;
+        let after = |marks: &[char]| {
+            window
+                .char_indices()
+                .rev()
+                .map(|(i, c)| (i + c.len_utf8(), c))
+                .find(|&(end, c)| marks.contains(&c) && rest[end..].starts_with(' '))
+                .map(|(end, _)| end)
+                .filter(|&end| end >= min)
+        };
+        let cut = after(&['.', '!', '?'])
+            .or_else(|| after(&[',', ';', ':']))
+            .or_else(|| window.rfind(' ').filter(|&i| i >= min))
+            .unwrap_or(window.len());
+        out.push(rest[..cut].trim_end().to_string());
+        rest = rest[cut..].trim_start();
+    }
+    if !rest.is_empty() {
+        out.push(rest.to_string());
+    }
+    out
+}
+
+/// Part `i` as it goes over the air: numbered when there's more than one,
+/// with " (MORE)" when it's the last one sent for now.
+pub fn part_text(parts: &[String], i: usize, more: bool) -> String {
+    if parts.len() == 1 {
+        return parts[0].clone();
+    }
+    let tag = if more { MORE_TAG } else { "" };
+    format!("{}/{} {}{tag}", i + 1, parts.len(), parts[i])
+}
+
+/// Drops a sentence the model didn't get to finish, when there's a finished one before it.
+pub fn drop_unfinished(text: &str) -> &str {
+    let text = text.trim_end();
+    if text.ends_with(['.', '!', '?', '"', ')']) {
+        return text;
+    }
+    let end = text
+        .char_indices()
+        .rev()
+        .find(|&(i, c)| matches!(c, '.' | '!' | '?') && text[i + 1..].starts_with(' '))
+        .map(|(i, _)| i + 1);
+    end.map_or(text, |e| &text[..e])
+}
+
+/// The reply as radio messages. If it needs more than `allowance` of them,
+/// the model gets one go at saying it shorter, and the shorter version wins.
+/// `cut`: the model was stopped early, so its last sentence may be unfinished.
+pub async fn prepare(s: &AppState, reply: &str, allowance: usize, cut: bool) -> Vec<String> {
+    let clean = sanitize(reply);
+    let clean = if cut { drop_unfinished(&clean).to_string() } else { clean };
+    let parts = split(&clean);
+    if parts.len() <= allowance {
+        return parts;
+    }
+    match shorten(s, &clean).await {
+        // A rewrite that ran into the length limit was cut off, not shortened.
+        Ok(t) if t.len() > SHORTEN_LIMIT => tracing::info!("mesh: the shorter version ran long; keeping the original"),
+        Ok(t) => {
+            let shorter = sanitize(&t);
+            if !shorter.is_empty() && shorter.len() < clean.len() {
+                return split(&shorter);
+            }
+        }
+        Err(e) => tracing::warn!("mesh: couldn't shorten a reply: {e}"),
+    }
+    parts
 }
 
 async fn shorten(s: &AppState, text: &str) -> Result<String, crate::error::AppError> {
@@ -172,7 +243,7 @@ async fn shorten(s: &AppState, text: &str) -> Result<String, crate::error::AppEr
         },
         ChatMessage { role: "user".into(), content: text.to_string() },
     ];
-    llm::complete(&s.http, &model.base_url, &model.api_key, &model.model, messages, TARGET * 3).await
+    llm::complete(&s.http, &model.base_url, &model.api_key, &model.model, messages, SHORTEN_LIMIT).await
 }
 
 #[cfg(test)]
@@ -198,20 +269,46 @@ mod tests {
     }
 
     #[test]
-    fn clips_at_a_sentence_or_word() {
-        let s = "The trail is open. Bring water and a jacket because it gets cold after dark.";
-        assert_eq!(clip_sentence(s, 40), "The trail is open.");
-        let one = "Bring water and a jacket because it gets cold after dark tonight";
-        let c = clip_sentence(one, 30);
-        assert!(c.len() <= 30 && c.ends_with("...") && c.starts_with("Bring water"));
-        assert_eq!(c, "Bring water and a jacket...");
-        assert_eq!(clip_sentence("short", 30), "short");
+    fn drops_only_an_unfinished_last_sentence() {
+        assert_eq!(drop_unfinished("It's cold. Bring a coat and"), "It's cold.");
+        assert_eq!(drop_unfinished("It's cold. Bring a coat."), "It's cold. Bring a coat.");
+        assert_eq!(drop_unfinished("no sentence end at all"), "no sentence end at all");
+        assert_eq!(drop_unfinished("Pi is 3.14 and"), "Pi is 3.14 and");
     }
 
     #[test]
-    fn clip_never_splits_characters_or_overflows() {
-        let s = "é".repeat(200);
-        let c = clip_sentence(&s, MAX_TEXT);
-        assert!(c.len() <= MAX_TEXT && c.ends_with("..."));
+    fn short_answers_go_whole_and_long_ones_split_at_sentences() {
+        assert_eq!(split("  The gate is locked.  "), vec!["The gate is locked."]);
+        assert!(split("   ").is_empty());
+
+        let long = "The trail is open until sunset. Bring water and a warm jacket, because it gets cold after dark. \
+                    Parking is free on weekdays but fills early. The upper loop is closed for repairs until March. \
+                    Dogs must stay on a leash.";
+        let parts = split(long);
+        assert!(parts.len() >= 2);
+        for p in &parts {
+            assert!(p.len() + "9/9 ".len() + MORE_TAG.len() <= MAX_TEXT, "{p}");
+            assert!(p.ends_with('.'), "breaks at a sentence: {p}");
+        }
+        assert_eq!(parts.join(" "), long.split_whitespace().collect::<Vec<_>>().join(" "));
+
+        let sent: Vec<String> = (0..parts.len()).map(|i| part_text(&parts, i, i == 0)).collect();
+        assert!(sent[0].starts_with(&format!("1/{} The trail", parts.len())) && sent[0].ends_with(" (MORE)"));
+        assert!(sent.iter().all(|t| t.len() <= MAX_TEXT));
+        assert_eq!(part_text(&["Hi".into()], 0, true), "Hi");
+    }
+
+    #[test]
+    fn splits_without_sentences_or_spaces_and_never_mid_character() {
+        let words = "word ".repeat(80);
+        assert!(split(&words).iter().all(|p| !p.starts_with(' ') && !p.ends_with(' ') && p.split(' ').all(|w| w == "word")));
+        let accents = "é".repeat(300);
+        let parts = split(&accents);
+        assert_eq!(parts.concat(), accents);
+        assert!(parts.iter().all(|p| p.len() <= MAX_TEXT - 4 - MORE_TAG.len()));
+        // Ten or more parts: the marker is wider, and still everything fits.
+        let many = split(&"Sentence number one. ".repeat(80));
+        assert!(many.len() >= 10);
+        assert!((0..many.len()).all(|i| part_text(&many, i, true).len() <= MAX_TEXT));
     }
 }
