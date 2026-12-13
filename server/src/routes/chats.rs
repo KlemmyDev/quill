@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 
-use crate::compact;
+use crate::{artifacts, compact};
 use crate::{
     auth::ReadyUser,
     error::{AppError, AppResult},
@@ -134,6 +134,9 @@ pub struct SendBody {
     files: Vec<String>,
     #[serde(default)]
     effort: llm::Effort,
+    /// "Make an artifact" was on.
+    #[serde(default)]
+    artifact: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -198,7 +201,7 @@ pub async fn send(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id)
     } else {
         None
     };
-    Ok(reply_stream(s, who.user, chat.id, Some(user_msg), title, b.effort))
+    Ok(reply_stream(s, who.user, chat.id, Some(user_msg), title, Opts { effort: b.effort, artifact: b.artifact }))
 }
 
 /// "Try again": drop the last reply and generate a new one.
@@ -211,10 +214,17 @@ pub async fn retry(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id
     if msgs.last().map(|m| m.role.as_str()) != Some("user") {
         return Err(AppError::bad("nothing_to_retry", "There's no message to answer."));
     }
-    Ok(reply_stream(s, who.user, chat.id, None, None, effort))
+    Ok(reply_stream(s, who.user, chat.id, None, None, Opts { effort, artifact: false }))
 }
 
-fn reply_stream(s: AppState, user: User, chat_id: String, user_msg: Option<Message>, title: Option<String>, effort: llm::Effort) -> EventStream {
+/// Per-reply choices from the message box.
+#[derive(Clone, Copy)]
+struct Opts {
+    effort: llm::Effort,
+    artifact: bool,
+}
+
+fn reply_stream(s: AppState, user: User, chat_id: String, user_msg: Option<Message>, title: Option<String>, opts: Opts) -> EventStream {
     let (tx, rx) = mpsc::channel::<Event>(256);
     tokio::spawn(async move {
         if let Some(m) = user_msg {
@@ -223,7 +233,7 @@ fn reply_stream(s: AppState, user: User, chat_id: String, user_msg: Option<Messa
         if let Some(t) = title {
             let _ = tx.send(ev("title", &json!({ "title": t }))).await;
         }
-        if let Err(e) = generate(&s, &user, &chat_id, &tx, effort).await {
+        if let Err(e) = generate(&s, &user, &chat_id, &tx, opts).await {
             let _ = tx.send(ev("error", &json!({ "message": e.to_string() }))).await;
         }
     });
@@ -411,6 +421,17 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
             parts.push(Part { kind: "note", id: Some(n.id.clone()), label: n.title.clone(), role: None, tokens: 0, kept: true, folded: false, preview: Some(preview_of(&n.text)), chars: share.max(1) });
         }
     }
+    // Artifacts go back to the model in full (newest version only).
+    let mut pairs: Vec<(String, String)> = msgs.iter().map(|m| (m.role.clone(), m.content.clone())).collect();
+    artifacts::expand_for_model(&s.db, &user.id, &mut pairs).await?;
+    for ((_, c), (m, parts)) in pairs.into_iter().zip(msgs.iter_mut().zip(msg_parts.iter_mut())) {
+        if c.len() > m.content.len() {
+            if let Some(p) = parts.last_mut() {
+                p.chars += c.len() - m.content.len();
+            }
+        }
+        m.content = c;
+    }
     let full_tokens = ((system.len() + msgs.iter().map(|m| m.content.len()).sum::<usize>()).div_ceil(CHARS_PER_TOKEN)) as i64;
     if let Some(slot) = per_slot {
         // Keep the newest messages that fit alongside the instructions and
@@ -440,7 +461,8 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
     Ok(Prompt { full_tokens, msgs, parts, used })
 }
 
-async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Event>, effort: llm::Effort) -> Result<(), AppError> {
+async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Event>, opts: Opts) -> Result<(), AppError> {
+    let effort = opts.effort;
     let model = store::model_settings(&s.db, &s.cfg).await?;
     let per_slot = s.per_slot(&model).await.map(|v| v as usize);
 
@@ -449,6 +471,12 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     if let (Some(n), Some(sys)) = (effort.nudge(), msgs.first_mut()) {
         sys.content.push_str("\n\n");
         sys.content.push_str(n);
+    }
+    if opts.artifact {
+        if let Some(sys) = msgs.first_mut() {
+            sys.content.push_str("\n\n");
+            sys.content.push_str(prompts::MAKE_ARTIFACT);
+        }
     }
     // What the person typed (not the files with it): memory learns from this.
     let latest = history.iter().rev().find(|m| m.role == "user").map(|m| m.content.clone()).unwrap_or_default();
@@ -507,14 +535,14 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
             return Err(e);
         }
         // Keep what arrived before the failure.
-        save_reply(s, chat_id, &text, &reasoning, "error", usage, used_json.as_deref()).await?;
+        save_reply(s, &user.id, chat_id, &text, &reasoning, "error", usage, used_json.as_deref()).await?;
         return Err(e);
     }
     let status = if stopped { "stopped" } else { "done" };
-    let saved = save_reply(s, chat_id, &text, &reasoning, status, usage, used_json.as_deref()).await?;
+    let saved = save_reply(s, &user.id, chat_id, &text, &reasoning, status, usage, used_json.as_deref()).await?;
     if !stopped {
         // Learn from this exchange in the background, once the slot is free.
-        tokio::spawn(memory::learn(s.clone(), user.clone(), latest, text.clone(), saved.id.clone()));
+        tokio::spawn(memory::learn(s.clone(), user.clone(), latest, saved.content.clone(), saved.id.clone()));
         // Getting full: sum up the older part so the chat can keep going.
         let reply_tokens = text.len().div_ceil(CHARS_PER_TOKEN) as i64;
         let used_tokens = usage.map(|(p, c)| p + c).unwrap_or(0).max(full_tokens + reply_tokens);
@@ -529,8 +557,9 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     Ok(())
 }
 
-async fn save_reply(s: &AppState, chat_id: &str, text: &str, reasoning: &str, status: &str, usage: Option<(i64, i64)>, memories: Option<&str>) -> Result<Message, AppError> {
-    Ok(store::add_message(&s.db, NewMessage {
+#[allow(clippy::too_many_arguments)]
+async fn save_reply(s: &AppState, user_id: &str, chat_id: &str, text: &str, reasoning: &str, status: &str, usage: Option<(i64, i64)>, memories: Option<&str>) -> Result<Message, AppError> {
+    let mut saved = store::add_message(&s.db, NewMessage {
         chat_id,
         role: "assistant",
         content: text,
@@ -540,7 +569,15 @@ async fn save_reply(s: &AppState, chat_id: &str, text: &str, reasoning: &str, st
         memories,
         attachments: None,
     })
-    .await?)
+    .await?;
+    // Artifacts in the reply become saved, versioned pages; the message keeps
+    // a marker where each one was.
+    if !artifacts::find_blocks(text).is_empty() {
+        let content = artifacts::save_from_reply(&s.db, user_id, chat_id, Some(&saved.id), text).await?;
+        sqlx::query("UPDATE messages SET content = ? WHERE id = ?").bind(&content).bind(&saved.id).execute(&s.db).await?;
+        saved.content = content;
+    }
+    Ok(saved)
 }
 
 /// "New chat with a summary": the model sums up this chat, and a new chat

@@ -17,6 +17,8 @@ import { Route as SignoutRouteImport } from './routes/signout'
 import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as AppChatRouteImport } from './routes/_app/chat'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppArtifactsIndexRouteImport } from './routes/_app/artifacts/index'
+import { Route as AppArtifactsArtifactIdRouteImport } from './routes/_app/artifacts/$artifactId'
 import { Route as AppChatIndexRouteImport } from './routes/_app/chat/index'
 import { Route as AppChatChatIdRouteImport } from './routes/_app/chat/$chatId'
 import { Route as AppSettingsAccountRouteImport } from './routes/_app/settings/account'
@@ -63,6 +65,16 @@ const AppChatRoute = AppChatRouteImport.update({
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppArtifactsIndexRoute = AppArtifactsIndexRouteImport.update({
+  id: '/artifacts/',
+  path: '/artifacts/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppArtifactsArtifactIdRoute = AppArtifactsArtifactIdRouteImport.update({
+  id: '/artifacts/$artifactId',
+  path: '/artifacts/$artifactId',
   getParentRoute: () => AppRoute,
 } as any)
 const AppChatIndexRoute = AppChatIndexRouteImport.update({
@@ -114,6 +126,7 @@ export interface FileRoutesByFullPath {
   '/welcome': typeof WelcomeRoute
   '/chat': typeof AppChatRouteWithChildren
   '/settings': typeof AppSettingsRouteWithChildren
+  '/artifacts/$artifactId': typeof AppArtifactsArtifactIdRoute
   '/chat/$chatId': typeof AppChatChatIdRoute
   '/settings/account': typeof AppSettingsAccountRoute
   '/settings/family': typeof AppSettingsFamilyRoute
@@ -121,6 +134,7 @@ export interface FileRoutesByFullPath {
   '/settings/model': typeof AppSettingsModelRoute
   '/settings/status': typeof AppSettingsStatusRoute
   '/settings/updates': typeof AppSettingsUpdatesRoute
+  '/artifacts/': typeof AppArtifactsIndexRoute
   '/chat/': typeof AppChatIndexRoute
 }
 export interface FileRoutesByTo {
@@ -130,6 +144,7 @@ export interface FileRoutesByTo {
   '/signout': typeof SignoutRoute
   '/welcome': typeof WelcomeRoute
   '/settings': typeof AppSettingsRouteWithChildren
+  '/artifacts/$artifactId': typeof AppArtifactsArtifactIdRoute
   '/chat/$chatId': typeof AppChatChatIdRoute
   '/settings/account': typeof AppSettingsAccountRoute
   '/settings/family': typeof AppSettingsFamilyRoute
@@ -137,6 +152,7 @@ export interface FileRoutesByTo {
   '/settings/model': typeof AppSettingsModelRoute
   '/settings/status': typeof AppSettingsStatusRoute
   '/settings/updates': typeof AppSettingsUpdatesRoute
+  '/artifacts': typeof AppArtifactsIndexRoute
   '/chat': typeof AppChatIndexRoute
 }
 export interface FileRoutesById {
@@ -149,6 +165,7 @@ export interface FileRoutesById {
   '/welcome': typeof WelcomeRoute
   '/_app/chat': typeof AppChatRouteWithChildren
   '/_app/settings': typeof AppSettingsRouteWithChildren
+  '/_app/artifacts/$artifactId': typeof AppArtifactsArtifactIdRoute
   '/_app/chat/$chatId': typeof AppChatChatIdRoute
   '/_app/settings/account': typeof AppSettingsAccountRoute
   '/_app/settings/family': typeof AppSettingsFamilyRoute
@@ -156,6 +173,7 @@ export interface FileRoutesById {
   '/_app/settings/model': typeof AppSettingsModelRoute
   '/_app/settings/status': typeof AppSettingsStatusRoute
   '/_app/settings/updates': typeof AppSettingsUpdatesRoute
+  '/_app/artifacts/': typeof AppArtifactsIndexRoute
   '/_app/chat/': typeof AppChatIndexRoute
 }
 export interface FileRouteTypes {
@@ -168,6 +186,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/chat'
     | '/settings'
+    | '/artifacts/$artifactId'
     | '/chat/$chatId'
     | '/settings/account'
     | '/settings/family'
@@ -175,6 +194,7 @@ export interface FileRouteTypes {
     | '/settings/model'
     | '/settings/status'
     | '/settings/updates'
+    | '/artifacts/'
     | '/chat/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -184,6 +204,7 @@ export interface FileRouteTypes {
     | '/signout'
     | '/welcome'
     | '/settings'
+    | '/artifacts/$artifactId'
     | '/chat/$chatId'
     | '/settings/account'
     | '/settings/family'
@@ -191,6 +212,7 @@ export interface FileRouteTypes {
     | '/settings/model'
     | '/settings/status'
     | '/settings/updates'
+    | '/artifacts'
     | '/chat'
   id:
     | '__root__'
@@ -202,6 +224,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/_app/chat'
     | '/_app/settings'
+    | '/_app/artifacts/$artifactId'
     | '/_app/chat/$chatId'
     | '/_app/settings/account'
     | '/_app/settings/family'
@@ -209,6 +232,7 @@ export interface FileRouteTypes {
     | '/_app/settings/model'
     | '/_app/settings/status'
     | '/_app/settings/updates'
+    | '/_app/artifacts/'
     | '/_app/chat/'
   fileRoutesById: FileRoutesById
 }
@@ -277,6 +301,20 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/artifacts/': {
+      id: '/_app/artifacts/'
+      path: '/artifacts'
+      fullPath: '/artifacts/'
+      preLoaderRoute: typeof AppArtifactsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/artifacts/$artifactId': {
+      id: '/_app/artifacts/$artifactId'
+      path: '/artifacts/$artifactId'
+      fullPath: '/artifacts/$artifactId'
+      preLoaderRoute: typeof AppArtifactsArtifactIdRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/chat/': {
@@ -376,11 +414,15 @@ const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
 interface AppRouteChildren {
   AppChatRoute: typeof AppChatRouteWithChildren
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
+  AppArtifactsArtifactIdRoute: typeof AppArtifactsArtifactIdRoute
+  AppArtifactsIndexRoute: typeof AppArtifactsIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppChatRoute: AppChatRouteWithChildren,
   AppSettingsRoute: AppSettingsRouteWithChildren,
+  AppArtifactsArtifactIdRoute: AppArtifactsArtifactIdRoute,
+  AppArtifactsIndexRoute: AppArtifactsIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

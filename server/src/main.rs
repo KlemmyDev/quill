@@ -4,6 +4,7 @@
 //! per-person data folders, and streams replies from llama.cpp's
 //! OpenAI-compatible API to the browser over server-sent events.
 
+mod artifacts;
 mod auth;
 mod compact;
 mod config;

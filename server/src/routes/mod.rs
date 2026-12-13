@@ -7,6 +7,7 @@ use tower_http::trace::TraceLayer;
 
 use crate::state::AppState;
 
+mod artifacts;
 mod auth;
 mod chats;
 mod files;
@@ -60,6 +61,9 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/updates/install", post(updates::install))
         .route("/admin/updates/rollback", post(updates::rollback))
         // chats
+        .route("/artifacts", get(artifacts::list))
+        .route("/artifacts/{id}", get(artifacts::get).patch(artifacts::update).delete(artifacts::delete))
+        .route("/artifacts/{id}/v/{v}/frame", get(artifacts::frame))
         .route("/chats", get(chats::list).post(chats::create))
         .route("/chats/{id}", get(chats::get).patch(chats::update).delete(chats::delete))
         .route("/chats/{id}/messages", post(chats::send))

@@ -23,6 +23,29 @@ REPLY = (
 )
 
 
+QUIZ = """<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{font-family:system-ui,sans-serif;background:#fdf6ee;margin:0;display:grid;place-items:center;min-height:100vh}
+.card{background:#fff;border-radius:24px;padding:32px;max-width:420px;width:90%;box-shadow:0 10px 30px rgba(0,0,0,.08);text-align:center}
+h1{margin:0 0 6px;font-size:28px}.word{font-size:40px;letter-spacing:.2em;margin:18px 0;color:#e07a2e}
+input{font-size:22px;padding:12px;border-radius:12px;border:2px solid #eee;width:80%;text-align:center}
+button{margin-top:14px;font-size:18px;padding:12px 26px;border:0;border-radius:999px;background:#1f1f1c;color:#fff}
+.msg{min-height:28px;margin-top:12px;font-size:18px}
+</style></head><body><div class="card"><h1>Spelling quiz</h1><div id="n"></div>
+<div class="word" id="w"></div><input id="a" placeholder="Type the word" autocomplete="off"><br>
+<button id="go">Check</button><div class="msg" id="m"></div></div>
+<script>
+const words=WORDS;let i=0,score=0;
+function show(){document.getElementById('n').textContent='Word '+(i+1)+' of '+words.length;
+const w=words[i];document.getElementById('w').textContent=w[0]+' _ '.repeat(w.length-1);document.getElementById('a').value='';}
+document.getElementById('go').onclick=()=>{const ok=document.getElementById('a').value.trim().toLowerCase()===words[i].toLowerCase();
+if(ok)score++;document.getElementById('m').textContent=ok?'Yes! 🎉':'It was '+words[i];i++;
+if(i<words.length)setTimeout(show,900);else document.getElementById('w').textContent=score+' / '+words.length;};
+show();
+</script></body></html>"""
+
+
 def handler(args):
     FAILS = {"left": args.fail_first}
 
@@ -90,6 +113,9 @@ def handler(args):
                                                      "keywords": ["soccer", "emma", "tuesday", "thursday"],
                                                      "text": "Emma has soccer practice on Tuesdays and Thursdays at 5pm."}]} if soccer
                                   else {"actions": []})
+            elif "quiz" in last.lower():
+                harder = "harder" in last.lower()
+                text = ("Here's a spelling quiz to practise with!\n\n<artifact title=\"Spelling quiz\" type=\"html\">\n" + QUIZ.replace("WORDS", '["because","friend","people","thought","beautiful","different","Wednesday","answer"]' if harder else '["because","friend","people","thought"]') + "\n</artifact>\n\nTap Check after each word.")
             elif "dinner" in last.lower():
                 text = REPLY
             else:

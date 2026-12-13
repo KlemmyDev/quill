@@ -9,7 +9,9 @@ import {
 	type Message,
 	usedMemories,
 } from "#/lib/api";
+import { liveSegments, segments } from "#/lib/artifacts";
 import type { LiveReply } from "#/lib/streams";
+import { RichText } from "./Artifacts";
 import { MemoryChips } from "./MemoryChips";
 import { attachmentDetail, C, FileChip, Icon } from "./shell";
 
@@ -169,7 +171,7 @@ export function AssistantMessage({
 		<div data-mid={m.id} style={{ fontSize: 16, lineHeight: 1.6 }}>
 			<MemoryChips used={usedMemories(m)} where="top" />
 			{m.reasoning && <Thought text={m.reasoning} />}
-			{m.content && <Markdown text={m.content} />}
+			{m.content && <RichText parts={segments(m.content)} />}
 			<MemoryChips learned={learnedMemories(m)} where="bottom" />
 			{m.status === "stopped" && (
 				<p style={{ margin: "8px 0 0", fontSize: 13, color: C.quiet }}>
@@ -184,8 +186,15 @@ export function AssistantMessage({
 			<div
 				style={{ display: "flex", gap: 2, marginTop: 10, alignItems: "center" }}
 			>
-				<CopyButton text={m.content} />
-				{m.content && <ReadAloud id={m.id} text={m.content} />}
+				<CopyButton
+					text={m.content.replace(/\[\[artifact:[^\]]+\]\]/g, "").trim()}
+				/>
+				{m.content && (
+					<ReadAloud
+						id={m.id}
+						text={m.content.replace(/\[\[artifact:[^\]]+\]\]/g, "")}
+					/>
+				)}
 				{onRetry && (
 					<IconButton label="Try again" onClick={onRetry}>
 						{Icon.retry({ size: 16, color: C.quiet, width: 2 })}
@@ -461,7 +470,7 @@ export function LiveMessage({
 			{reply.reasoning && <Thought text={reply.reasoning} live={!reply.text} />}
 			{reply.text ? (
 				<div className="caret">
-					<Markdown text={reply.text} />
+					<RichText parts={liveSegments(reply.text)} />
 				</div>
 			) : (
 				!reply.reasoning && <Dots />

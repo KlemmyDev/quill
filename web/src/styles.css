@@ -402,3 +402,27 @@ button:not(:disabled):not(.q-row):active { transform: scale(.97); }
 .q-effort-opt.q-row:active { background: #e9e9e4; }
 @media (prefers-reduced-motion: reduce) { .q-effort-opt .q-effort-tile { transition: background-color var(--q-fast) ease; } .q-effort-opt:hover .q-effort-tile { transform: none; } }
 
+/* ---------- Artifacts ---------- */
+.q-art-dock { animation: q-art-dock-in .32s var(--q-ease) both; }
+.q-art-dock[data-state="closed"] { animation: q-art-dock-out .24s var(--q-ease) both; }
+@keyframes q-art-dock-in { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes q-art-dock-out { to { opacity: 0; transform: translateX(28px); } }
+.q-art-sheet { animation: q-art-sheet-in .34s var(--q-ease) both; }
+.q-art-sheet[data-state="closed"] { animation: q-art-sheet-out .24s var(--q-ease) both; }
+@keyframes q-art-sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes q-art-sheet-out { to { transform: translateY(100%); } }
+.q-art-card { transition: transform .18s var(--q-ease), box-shadow .18s var(--q-ease), border-color .18s; }
+@media (hover: hover) { .q-art-card:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(20,20,30,.08) !important; } }
+.q-art-spark { animation: q-art-pulse 1.4s ease-in-out infinite; }
+@keyframes q-art-pulse { 50% { transform: scale(1.06); filter: saturate(1.3); } }
+.q-lib-tile > a { transition: transform .2s var(--q-ease), box-shadow .2s var(--q-ease); }
+@media (hover: hover) { .q-lib-tile > a:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(20,20,30,.09); } }
+@media (max-width: 640px) {
+	.q-lib { padding: 8px 16px 48px !important; }
+	.q-lib h1 { font-size: 36px !important; }
+	.q-lib-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 12px !important; }
+	.q-chip-row { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.q-art-dock, .q-art-dock[data-state="closed"], .q-art-sheet, .q-art-sheet[data-state="closed"], .q-art-spark { animation: none !important; }
+}

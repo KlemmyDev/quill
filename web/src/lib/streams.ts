@@ -7,6 +7,7 @@ import {
 	streamReply,
 	type UsedMemory,
 } from "./api";
+import { openArtifact, segments, takeMakeArtifact } from "./artifacts";
 import { getEffort } from "./effort";
 
 /**
@@ -112,6 +113,7 @@ export async function startReply(
 	// when nothing was written yet: a half-written reply is never thrown away.
 	let ask = content;
 	const effort = getEffort();
+	const artifact = content !== null && takeMakeArtifact();
 	try {
 		for (let attempt = 0; ; attempt++) {
 			let saved = false;
@@ -121,7 +123,7 @@ export async function startReply(
 					ask === null
 						? `/chats/${chatId}/retry?effort=${effort}`
 						: `/chats/${chatId}/messages`,
-					ask === null ? undefined : { content: ask, files, effort },
+					ask === null ? undefined : { content: ask, files, effort, artifact },
 					(e) => {
 						switch (e.type) {
 							case "user_message":
@@ -163,6 +165,18 @@ export async function startReply(
 							}
 							case "done":
 								appendMessage(e.message);
+								// A new artifact (or version) opens beside the chat straight away.
+								{
+									const made = segments(e.message.content).filter(
+										(p) => p.type === "artifact",
+									);
+									const newest = made.at(-1);
+									if (newest?.type === "artifact") {
+										void qc.invalidateQueries({ queryKey: ["artifact"] });
+										void qc.invalidateQueries({ queryKey: ["artifacts"] });
+										openArtifact(newest.id, newest.version);
+									}
+								}
 								// Quill may save a memory note once the reply is in: look again
 								// shortly so "Saved to memory" appears on this reply.
 								for (const ms of [4000, 12000])

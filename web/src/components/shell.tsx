@@ -5,6 +5,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, type Attachment, api, fileKind, fileSize } from "#/lib/api";
+import { setMakeArtifact } from "#/lib/artifacts";
 import { useEscape, usePresence } from "#/lib/motion";
 import { EffortPicker } from "./EffortPicker";
 
@@ -261,7 +262,7 @@ export function Rail({
 	user,
 	showCode,
 }: {
-	active: "chats" | "settings";
+	active: "chats" | "artifacts" | "settings";
 	user: { display_name: string; color: string };
 	showCode: boolean;
 }) {
@@ -306,13 +307,17 @@ export function Rail({
 				</span>
 				Chats
 			</Link>
-			<span
-				style={{ ...item(false), opacity: 0.45 }}
-				title="Artifacts arrive in phase 2"
+			<Link
+				to="/artifacts"
+				aria-current={active === "artifacts" ? "page" : undefined}
+				className={cls}
+				style={item(active === "artifacts")}
 			>
-				<span style={box(false)}>{Icon.grid({ color: C.faint })}</span>
+				<span style={box(active === "artifacts")}>
+					{Icon.grid({ color: active === "artifacts" ? "#fff" : C.faint })}
+				</span>
 				Artifacts
-			</span>
+			</Link>
 			{showCode && (
 				<span
 					style={{ ...item(false), opacity: 0.45 }}
@@ -719,10 +724,9 @@ export function PhoneMenu({
 			>
 				{Icon.chat({ size: 20, color: "#fff" })}Chats
 			</Link>
-			<span style={{ ...row, color: C.faint }} aria-disabled="true">
-				{Icon.grid({ size: 20, color: C.faint })}Artifacts
-				<span style={soonTag}>Coming soon</span>
-			</span>
+			<Link to="/artifacts" className="q-dark-row" style={row}>
+				{Icon.grid({ size: 20, color: "#fff" })}Artifacts
+			</Link>
 			{showCode && (
 				<span style={{ ...row, color: C.faint }} aria-disabled="true">
 					{Icon.code({ size: 20, color: C.faint })}Code
@@ -998,10 +1002,13 @@ export function Composer({
 		}
 	}, [initialText]);
 
+	const [makeArt, setMakeArt] = useState(false);
 	function send() {
 		const t = text.trim();
 		const ready = pending.flatMap((p) => (p.file ? [p.file] : []));
 		if ((!t && ready.length === 0) || busy || uploading) return;
+		setMakeArtifact(makeArt);
+		setMakeArt(false);
 		onSend(t, ready);
 		setText("");
 		setPending([]);
@@ -1139,24 +1146,34 @@ export function Composer({
 				</button>
 				<button
 					type="button"
-					disabled
+					className="q-btn"
 					aria-label="Make an artifact"
-					title="Artifacts arrive in phase 2"
+					aria-pressed={makeArt}
+					title="Ask Quill to make a page you can use: a quiz, game, chart or plan"
+					onClick={() => {
+						setMakeArt((v) => !v);
+						ref.current?.focus();
+					}}
 					style={{
-						...soon,
 						display: "flex",
 						alignItems: "center",
 						gap: 6,
-						border: `1px solid ${C.line}`,
-						background: "#fff",
+						border: `1px solid ${makeArt ? "#e07a2e" : C.line}`,
+						background: makeArt ? "#fdf1e7" : "#fff",
 						borderRadius: 999,
 						padding: "0 12px",
 						minHeight: 36,
 						fontSize: 14,
-						color: C.ink,
+						color: makeArt ? "#a8501a" : C.ink,
+						cursor: "pointer",
+						transition: "background .2s, border-color .2s, color .2s",
 					}}
 				>
-					{Icon.grid({ size: 15, width: 2 })}
+					{Icon.grid({
+						size: 15,
+						width: 2,
+						color: makeArt ? "#c2611f" : undefined,
+					})}
 					<span className="q-hide-phone">Make an artifact</span>
 				</button>
 				<EffortPicker />

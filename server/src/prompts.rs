@@ -3,6 +3,21 @@
 
 use crate::store::{HomeworkStyle, Role, User};
 
+/// How to make artifacts. Short and concrete so smaller models follow it.
+const ARTIFACTS: &str = "\n\nWhen the person asks you to make something to use or look at (a quiz, game, \
+    flashcards, worksheet, chart, checklist, timer, printable plan), make it an artifact. \
+    Write one short sentence, then the artifact, then at most one short sentence:\n\
+    <artifact title=\"Short title\" type=\"html\">\n<!doctype html>\n...a complete page...\n</artifact>\n\
+    Rules for artifacts: one self-contained HTML file with inline <style> and <script>; no links to \
+    other sites, no external scripts, fonts or images (it runs with no internet); friendly design \
+    with large, readable text that works on phones and tablets; it must work when opened. \
+    Use type=\"markdown\" instead for a plain document like a plan or letter. Never put an artifact \
+    inside a code block. To change an artifact, write the whole artifact again with the same title. \
+    For ordinary questions, just answer: don't make an artifact.";
+
+/// Added when the person pressed "Make an artifact".
+pub const MAKE_ARTIFACT: &str = "The person wants an artifact for this: make one.";
+
 pub fn system_prompt(user: &User, today: &str, about: Option<&str>) -> String {
     let mut p = format!(
         "You are Quill, the family's own AI assistant. You run on the family's home \
@@ -13,6 +28,7 @@ pub fn system_prompt(user: &User, today: &str, about: Option<&str>) -> String {
          If you are not sure of a fact, say so rather than guess.",
         name = user.display_name,
     );
+    p.push_str(ARTIFACTS);
     if user.role == Role::Kid {
         let age = user.age.map(|a| format!(" who is {a} years old")).unwrap_or_default();
         p.push_str(&format!(

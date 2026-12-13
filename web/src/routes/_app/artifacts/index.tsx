@@ -1,0 +1,563 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { BackToChats, KIND_TONE, KindIcon, when } from "#/components/Artifacts";
+import { ConfirmDialog, PromptDialog } from "#/components/Dialog";
+import { C, Icon } from "#/components/shell";
+import {
+	type Artifact,
+	type ArtifactKind,
+	artifactsApi,
+	frameDoc,
+	KIND_LABEL,
+} from "#/lib/artifacts";
+
+export const Route = createFileRoute("/_app/artifacts/")({
+	component: Library,
+});
+
+const FILTERS: { key: "all" | ArtifactKind; label: string }[] = [
+	{ key: "all", label: "All" },
+	{ key: "html", label: "Interactive" },
+	{ key: "markdown", label: "Documents" },
+	{ key: "svg", label: "Pictures" },
+];
+
+function Library() {
+	const q = useQuery({ queryKey: ["artifacts"], queryFn: artifactsApi.list });
+	const [filter, setFilter] = useState<"all" | ArtifactKind>("all");
+	const [search, setSearch] = useState("");
+	const all = q.data?.artifacts ?? [];
+	const shown = useMemo(() => {
+		const s = search.trim().toLowerCase();
+		return all.filter(
+			(a) =>
+				(filter === "all" || a.kind === filter) &&
+				(!s || a.title.toLowerCase().includes(s)),
+		);
+	}, [all, filter, search]);
+	return (
+		<main
+			className="q-page-in"
+			style={{ flex: 1, minWidth: 0, overflowY: "auto", background: C.paper }}
+		>
+			<div
+				className="q-show-phone"
+				style={{
+					alignItems: "center",
+					padding: "0 8px",
+					paddingTop: "env(safe-area-inset-top)",
+					minHeight: 52,
+				}}
+			>
+				<BackToChats />
+			</div>
+			<div
+				className="q-lib"
+				style={{ maxWidth: 1180, margin: "0 auto", padding: "36px 32px 64px" }}
+			>
+				<header
+					style={{
+						display: "flex",
+						alignItems: "flex-end",
+						justifyContent: "space-between",
+						gap: 16,
+						flexWrap: "wrap",
+					}}
+				>
+					<div>
+						<h1
+							style={{
+								fontFamily: C.serif,
+								fontWeight: 400,
+								fontSize: 44,
+								lineHeight: 1.05,
+								margin: 0,
+								letterSpacing: "-0.01em",
+							}}
+						>
+							My artifacts
+						</h1>
+						<p style={{ margin: "6px 0 0", color: C.quiet, fontSize: 15 }}>
+							Everything Quill has made for you. Private to you, saved at home.
+						</p>
+					</div>
+					<Link
+						to="/chat"
+						search={{ new: true }}
+						className="q-btn"
+						style={{
+							display: "inline-flex",
+							alignItems: "center",
+							gap: 8,
+							background: C.ink,
+							color: "#fff",
+							textDecoration: "none",
+							borderRadius: 999,
+							padding: "10px 16px",
+							fontSize: 14.5,
+							fontWeight: 600,
+						}}
+					>
+						{Icon.plus({ size: 15, width: 2.2, color: "#fff" })}Make something
+						new
+					</Link>
+				</header>
+				<div
+					style={{
+						display: "flex",
+						gap: 10,
+						alignItems: "center",
+						margin: "26px 0 20px",
+						flexWrap: "wrap",
+					}}
+				>
+					<label
+						style={{
+							display: "flex",
+							alignItems: "center",
+							gap: 8,
+							background: "#fff",
+							border: `1px solid ${C.line}`,
+							borderRadius: 999,
+							padding: "0 14px",
+							minHeight: 40,
+							flex: "1 1 220px",
+							maxWidth: 340,
+						}}
+					>
+						{Icon.search({ size: 15, color: C.quiet })}
+						<input
+							value={search}
+							onChange={(e) => setSearch(e.target.value)}
+							placeholder="Search artifacts"
+							aria-label="Search artifacts"
+							style={{
+								border: 0,
+								outline: "none",
+								font: "inherit",
+								fontSize: 16,
+								flex: 1,
+								minWidth: 0,
+								background: "transparent",
+							}}
+						/>
+					</label>
+					<div
+						className="q-chip-row"
+						style={{ display: "flex", gap: 6, overflowX: "auto" }}
+					>
+						{FILTERS.map((f) => {
+							const n =
+								f.key === "all"
+									? all.length
+									: all.filter((a) => a.kind === f.key).length;
+							const on = filter === f.key;
+							return (
+								<button
+									key={f.key}
+									type="button"
+									aria-pressed={on}
+									onClick={() => setFilter(f.key)}
+									className="q-btn"
+									style={{
+										border: `1px solid ${on ? C.ink : C.line}`,
+										background: on ? C.ink : "#fff",
+										color: on ? "#fff" : C.ink,
+										borderRadius: 999,
+										padding: "0 14px",
+										minHeight: 36,
+										fontSize: 14,
+										font: "inherit",
+										cursor: "pointer",
+										whiteSpace: "nowrap",
+									}}
+								>
+									{f.label}
+									<span
+										style={{
+											opacity: 0.55,
+											marginLeft: 6,
+											fontVariantNumeric: "tabular-nums",
+										}}
+									>
+										{n}
+									</span>
+								</button>
+							);
+						})}
+					</div>
+				</div>
+				{q.isLoading ? (
+					<div style={{ color: C.quiet, padding: 24 }}>Loading…</div>
+				) : all.length === 0 ? (
+					<Empty />
+				) : shown.length === 0 ? (
+					<div
+						style={{ color: C.quiet, padding: "40px 0", textAlign: "center" }}
+					>
+						Nothing matches that.
+					</div>
+				) : (
+					<div
+						className="q-lib-grid"
+						style={{
+							display: "grid",
+							gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
+							gap: 18,
+						}}
+					>
+						{shown.map((a, i) => (
+							<Tile key={a.id} a={a} delay={Math.min(i, 12) * 30} />
+						))}
+					</div>
+				)}
+			</div>
+		</main>
+	);
+}
+
+function Empty() {
+	return (
+		<div
+			className="q-rise"
+			style={{
+				textAlign: "center",
+				padding: "64px 24px",
+				background: "#fff",
+				border: `1px dashed ${C.line}`,
+				borderRadius: 24,
+			}}
+		>
+			<div
+				style={{
+					display: "flex",
+					justifyContent: "center",
+					gap: 10,
+					marginBottom: 18,
+				}}
+			>
+				<KindIcon kind="html" />
+				<KindIcon kind="markdown" />
+				<KindIcon kind="svg" />
+			</div>
+			<h2
+				style={{
+					fontFamily: C.serif,
+					fontWeight: 400,
+					fontSize: 28,
+					margin: 0,
+				}}
+			>
+				Nothing here yet
+			</h2>
+			<p
+				style={{
+					color: C.quiet,
+					maxWidth: 420,
+					margin: "8px auto 20px",
+					lineHeight: 1.5,
+				}}
+			>
+				Ask Quill for a quiz, a game, a chart or a printable plan, or press{" "}
+				<b style={{ color: C.ink }}>Make an artifact</b> in the message box.
+				It'll land here.
+			</p>
+			<Link
+				to="/chat"
+				search={{ new: true }}
+				className="q-btn"
+				style={{
+					display: "inline-flex",
+					background: C.ink,
+					color: "#fff",
+					textDecoration: "none",
+					borderRadius: 999,
+					padding: "10px 18px",
+					fontWeight: 600,
+					fontSize: 14.5,
+				}}
+			>
+				Start a chat
+			</Link>
+		</div>
+	);
+}
+
+function Thumb({ a }: { a: Artifact }) {
+	const tone = KIND_TONE[a.kind];
+	const d = useQuery({
+		queryKey: ["artifact", a.id],
+		queryFn: () => artifactsApi.get(a.id),
+		enabled: a.kind !== "markdown",
+		staleTime: 60_000,
+	});
+	if (a.kind === "markdown") {
+		return (
+			<div
+				style={{
+					position: "absolute",
+					inset: 0,
+					background: tone.bg,
+					padding: "18px 18px 0",
+				}}
+			>
+				<div
+					style={{
+						background: "#fff",
+						borderRadius: "10px 10px 0 0",
+						height: "100%",
+						padding: "14px 16px",
+						boxShadow: "0 2px 8px rgba(20,40,80,.08)",
+					}}
+				>
+					<div
+						style={{
+							height: 9,
+							width: "62%",
+							borderRadius: 4,
+							background: "#d5e2f4",
+							marginBottom: 10,
+						}}
+					/>
+					{[90, 80, 86, 70, 78].map((w) => (
+						<div
+							key={w}
+							style={{
+								height: 6,
+								width: `${w}%`,
+								borderRadius: 3,
+								background: "#ebf0f7",
+								marginBottom: 7,
+							}}
+						/>
+					))}
+				</div>
+			</div>
+		);
+	}
+	// A live, shrunken copy of the page. It can't be clicked or reach anything.
+	const doc = d.data?.history.at(-1)?.content;
+	if (!doc || !d.data)
+		return (
+			<div style={{ position: "absolute", inset: 0, background: tone.bg }} />
+		);
+	return (
+		<div
+			style={{
+				position: "absolute",
+				inset: 0,
+				background: tone.bg,
+				overflow: "hidden",
+			}}
+		>
+			<iframe
+				title={`Preview of ${a.title}`}
+				aria-hidden="true"
+				tabIndex={-1}
+				loading="lazy"
+				srcDoc={frameDoc(d.data.kind, doc)}
+				sandbox="allow-scripts"
+				referrerPolicy="no-referrer"
+				style={{
+					border: 0,
+					width: "400%",
+					height: "400%",
+					transform: "scale(.25)",
+					transformOrigin: "0 0",
+					pointerEvents: "none",
+					background: "#fff",
+				}}
+			/>
+		</div>
+	);
+}
+
+function Tile({ a, delay }: { a: Artifact; delay: number }) {
+	const qc = useQueryClient();
+	const [menu, setMenu] = useState(false);
+	const [renaming, setRenaming] = useState(false);
+	const [deleting, setDeleting] = useState(false);
+	const refresh = () => void qc.invalidateQueries({ queryKey: ["artifacts"] });
+	return (
+		<div
+			className="q-rise q-lib-tile"
+			style={{ position: "relative", animationDelay: `${delay}ms` }}
+		>
+			<Link
+				to="/artifacts/$artifactId"
+				params={{ artifactId: a.id }}
+				style={{
+					display: "block",
+					textDecoration: "none",
+					color: C.ink,
+					background: "#fff",
+					border: `1px solid ${C.line}`,
+					borderRadius: 20,
+					overflow: "hidden",
+				}}
+			>
+				<div
+					style={{
+						position: "relative",
+						aspectRatio: "4 / 3",
+						borderBottom: `1px solid ${C.line}`,
+					}}
+				>
+					<Thumb a={a} />
+				</div>
+				<div
+					style={{
+						display: "flex",
+						gap: 10,
+						alignItems: "center",
+						padding: "12px 14px",
+					}}
+				>
+					<span className="q-hide-phone">
+						<KindIcon kind={a.kind} size={12} />
+					</span>
+					<div style={{ minWidth: 0, flex: 1 }}>
+						<div
+							style={{
+								fontWeight: 600,
+								fontSize: 15,
+								whiteSpace: "nowrap",
+								overflow: "hidden",
+								textOverflow: "ellipsis",
+							}}
+						>
+							{a.title}
+						</div>
+						<div
+							style={{
+								fontSize: 12.5,
+								color: C.quiet,
+								marginTop: 1,
+								whiteSpace: "nowrap",
+								overflow: "hidden",
+								textOverflow: "ellipsis",
+							}}
+						>
+							{when(a.updated_at)}
+							{a.versions > 1 ? ` · v${a.versions}` : ""}
+							<span className="q-hide-phone"> · {KIND_LABEL[a.kind]}</span>
+						</div>
+					</div>
+				</div>
+			</Link>
+			<button
+				type="button"
+				aria-label={`Options for ${a.title}`}
+				aria-expanded={menu}
+				className="q-btn"
+				onClick={() => setMenu((m) => !m)}
+				style={{
+					position: "absolute",
+					right: 8,
+					top: 8,
+					width: 32,
+					height: 32,
+					borderRadius: "50%",
+					border: 0,
+					background: "rgba(255,255,255,.92)",
+					boxShadow: "0 1px 4px rgba(20,20,30,.12)",
+					display: "grid",
+					placeItems: "center",
+					cursor: "pointer",
+				}}
+			>
+				{Icon.more({ size: 16, color: C.quiet })}
+			</button>
+			{menu && (
+				<>
+					<button
+						type="button"
+						aria-label="Close menu"
+						onClick={() => setMenu(false)}
+						style={{
+							position: "fixed",
+							inset: 0,
+							border: 0,
+							background: "transparent",
+							zIndex: 20,
+						}}
+					/>
+					<div
+						role="menu"
+						className="q-pop"
+						data-state="open"
+						style={{
+							position: "absolute",
+							right: 8,
+							top: 46,
+							zIndex: 21,
+							background: "#fff",
+							border: `1px solid ${C.line}`,
+							borderRadius: 14,
+							padding: 5,
+							minWidth: 160,
+							boxShadow: "0 12px 32px rgba(20,20,30,.14)",
+						}}
+					>
+						{(
+							[
+								["Rename", () => setRenaming(true)],
+								["Delete", () => setDeleting(true)],
+							] as const
+						).map(([label, fn]) => (
+							<button
+								key={label}
+								type="button"
+								role="menuitem"
+								className="q-row"
+								onClick={() => {
+									setMenu(false);
+									fn();
+								}}
+								style={{
+									display: "block",
+									width: "100%",
+									textAlign: "left",
+									border: 0,
+									background: "none",
+									padding: "9px 12px",
+									borderRadius: 9,
+									font: "inherit",
+									fontSize: 14,
+									cursor: "pointer",
+									color: label === "Delete" ? "#b42318" : C.ink,
+								}}
+							>
+								{label}
+							</button>
+						))}
+					</div>
+				</>
+			)}
+			<PromptDialog
+				open={renaming}
+				onClose={() => setRenaming(false)}
+				title="Rename artifact"
+				label="Name"
+				initial={a.title}
+				onSave={async (t) => {
+					await artifactsApi.rename(a.id, t);
+					refresh();
+				}}
+			/>
+			<ConfirmDialog
+				open={deleting}
+				onClose={() => setDeleting(false)}
+				title={`Delete “${a.title}”?`}
+				body="All its versions go too. The chat it was made in stays."
+				confirm="Delete"
+				danger
+				onConfirm={async () => {
+					await artifactsApi.remove(a.id);
+					refresh();
+				}}
+			/>
+		</div>
+	);
+}

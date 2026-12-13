@@ -35,7 +35,13 @@ function AppShell() {
 			}}
 		>
 			<Rail
-				active={pathname.startsWith("/settings") ? "settings" : "chats"}
+				active={
+					pathname.startsWith("/settings")
+						? "settings"
+						: pathname.startsWith("/artifacts")
+							? "artifacts"
+							: "chats"
+				}
 				user={me}
 				showCode={me.role !== "kid"}
 			/>

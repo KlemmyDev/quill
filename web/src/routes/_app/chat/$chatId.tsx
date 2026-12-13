@@ -8,6 +8,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { ArtifactPanel } from "#/components/Artifacts";
 import { ContextViewer } from "#/components/ContextViewer";
 import {
 	AssistantMessage,
@@ -163,285 +164,288 @@ function ChatPage() {
 	}
 
 	return (
-		<main
-			style={{
-				flex: 1,
-				minWidth: 0,
-				minHeight: 0,
-				display: "flex",
-				flexDirection: "column",
-				background: "#fff",
-			}}
-		>
-			<ChatHeader />
-			<div
-				ref={scroller}
-				onScroll={(e) => {
-					const el = e.currentTarget;
-					const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-					stick.current = near;
-					const far = el.scrollHeight - el.scrollTop - el.clientHeight > 320;
-					if (far !== away) setAway(far);
-				}}
-				className="q-thread"
-				style={{ flex: 1, overflowY: "auto", padding: "12px 40px 24px" }}
-			>
-				<div
-					style={{
-						maxWidth: 720,
-						margin: "0 auto",
-						display: "flex",
-						flexDirection: "column",
-						gap: 20,
-					}}
-				>
-					{isPending && <p style={{ color: C.quiet }}>Opening…</p>}
-					{me.role === "kid" && (
-						<div
-							style={{
-								alignSelf: "center",
-								fontSize: 13,
-								color: C.quiet,
-								background: C.paper,
-								border: `1px solid ${C.line}`,
-								borderRadius: 999,
-								padding: "6px 12px",
-							}}
-						>
-							Mom and Dad can read along with your chats.
-						</div>
-					)}
-					{messages.map((m, i) =>
-						compactionOf(m) ? null : m.role === "system" ? (
-							<CarriedSummary key={m.id} m={m} />
-						) : m.role === "user" ? (
-							<Fragment key={m.id}>
-								<UserBubble m={m} animate={isNew(m.id)} />
-								{compaction?.c?.through === m.id && (
-									<SummedUp m={compaction.m} count={compaction.c.count} />
-								)}
-							</Fragment>
-						) : m.role === "assistant" ? (
-							<Fragment key={m.id}>
-								<AssistantMessage
-									m={m}
-									onRetry={
-										m.id === lastAssistant?.id && !busy
-											? () => startReply(qc, chatId, null)
-											: undefined
-									}
-									followUps={
-										m.id === lastAssistant?.id &&
-										!busy &&
-										!reply &&
-										messages[messages.length - 1]?.id === m.id
-											? suggestFollowUps(
-													m.content,
-													lastAsk(messages, i),
-													me.role === "kid",
-												)
-											: undefined
-									}
-									onFollowUp={(ask) => {
-										stick.current = true;
-										void startReply(qc, chatId, ask);
-									}}
-								/>
-								{compaction?.c?.through === m.id && (
-									<SummedUp m={compaction.m} count={compaction.c.count} />
-								)}
-							</Fragment>
-						) : null,
-					)}
-					{reply && (
-						<LiveMessage
-							reply={reply}
-							onRetry={() => {
-								clearError(chatId);
-								void startReply(qc, chatId, null);
-							}}
-						/>
-					)}
-				</div>
-			</div>
-			<div
+		<div style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex" }}>
+			<main
 				style={{
-					padding: "0 40px 14px",
-					paddingBottom: "max(14px, env(safe-area-inset-bottom))",
+					flex: 1,
+					minWidth: 0,
+					minHeight: 0,
+					display: "flex",
+					flexDirection: "column",
+					background: "#fff",
 				}}
-				className="q-dock"
 			>
+				<ChatHeader />
 				<div
-					style={{
-						maxWidth: 720,
-						margin: "0 auto",
-						display: "flex",
-						flexDirection: "column",
-						gap: 10,
+					ref={scroller}
+					onScroll={(e) => {
+						const el = e.currentTarget;
+						const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+						stick.current = near;
+						const far = el.scrollHeight - el.scrollTop - el.clientHeight > 320;
+						if (far !== away) setAway(far);
 					}}
+					className="q-thread"
+					style={{ flex: 1, overflowY: "auto", padding: "12px 40px 24px" }}
 				>
-					{showLong && (
-						<div
-							className="q-rise"
-							style={{
-								display: "flex",
-								gap: 14,
-								alignItems: "center",
-								background: "#fdf6ea",
-								borderRadius: 16,
-								padding: "14px 16px",
-								flexWrap: "wrap",
-							}}
-						>
-							<span
+					<div
+						style={{
+							maxWidth: 720,
+							margin: "0 auto",
+							display: "flex",
+							flexDirection: "column",
+							gap: 20,
+						}}
+					>
+						{isPending && <p style={{ color: C.quiet }}>Opening…</p>}
+						{me.role === "kid" && (
+							<div
 								style={{
-									width: 34,
-									height: 34,
-									borderRadius: "50%",
-									background: "#fff",
-									display: "grid",
-									placeItems: "center",
-									flex: "none",
+									alignSelf: "center",
+									fontSize: 13,
+									color: C.quiet,
+									background: C.paper,
+									border: `1px solid ${C.line}`,
+									borderRadius: 999,
+									padding: "6px 12px",
 								}}
 							>
-								{Icon.book({ size: 18, color: "#8a5a0b", width: 1.9 })}
-							</span>
-							<span style={{ flex: 1, minWidth: 220, lineHeight: 1.45 }}>
-								<b style={{ fontWeight: 600, fontSize: 15 }}>
-									This chat is getting long
-								</b>
-								<br />
-								<span style={{ fontSize: 14, color: C.ink3 }}>
-									{sumError ??
-										"Quill can only hold so much of one chat in mind, so it may start to forget the beginning."}
-								</span>
-							</span>
-							<button
-								type="button"
-								onClick={summarize}
-								disabled={summing}
-								style={{
-									border: 0,
-									background: C.ink,
-									color: "#fff",
-									borderRadius: 10,
-									padding: "0 14px",
-									minHeight: 40,
-									fontSize: 14,
-									fontWeight: 600,
-									whiteSpace: "nowrap",
-									cursor: summing ? "wait" : "pointer",
-									opacity: summing ? 0.7 : 1,
-								}}
-							>
-								{summing ? "Summing up…" : "New chat with a summary"}
-							</button>
-							<button
-								type="button"
-								data-context-ring
-								onClick={() => setShowContext(true)}
-								style={{
-									border: 0,
-									background: "none",
-									fontSize: 14,
-									fontWeight: 600,
-									color: C.ink3,
-									minHeight: 40,
-									padding: "0 6px",
-									cursor: "pointer",
-									textDecoration: "underline",
-									textUnderlineOffset: 3,
-								}}
-							>
-								See what's using it
-							</button>
-							<button
-								type="button"
-								onClick={() => setDismissed(chatId)}
-								style={{
-									border: 0,
-									background: "none",
-									fontSize: 14,
-									fontWeight: 600,
-									color: C.ink,
-									minHeight: 40,
-									padding: "0 6px",
-									cursor: "pointer",
-								}}
-							>
-								Keep going
-							</button>
-						</div>
-					)}
-					{status && (
-						<div
-							style={{
-								display: "flex",
-								alignItems: "center",
-								gap: 8,
-								fontSize: 13,
-								color: C.quiet,
-							}}
-						>
-							<span
-								style={{
-									width: 7,
-									height: 7,
-									borderRadius: "50%",
-									background: status.color,
+								Mom and Dad can read along with your chats.
+							</div>
+						)}
+						{messages.map((m, i) =>
+							compactionOf(m) ? null : m.role === "system" ? (
+								<CarriedSummary key={m.id} m={m} />
+							) : m.role === "user" ? (
+								<Fragment key={m.id}>
+									<UserBubble m={m} animate={isNew(m.id)} />
+									{compaction?.c?.through === m.id && (
+										<SummedUp m={compaction.m} count={compaction.c.count} />
+									)}
+								</Fragment>
+							) : m.role === "assistant" ? (
+								<Fragment key={m.id}>
+									<AssistantMessage
+										m={m}
+										onRetry={
+											m.id === lastAssistant?.id && !busy
+												? () => startReply(qc, chatId, null)
+												: undefined
+										}
+										followUps={
+											m.id === lastAssistant?.id &&
+											!busy &&
+											!reply &&
+											messages[messages.length - 1]?.id === m.id
+												? suggestFollowUps(
+														m.content,
+														lastAsk(messages, i),
+														me.role === "kid",
+													)
+												: undefined
+										}
+										onFollowUp={(ask) => {
+											stick.current = true;
+											void startReply(qc, chatId, ask);
+										}}
+									/>
+									{compaction?.c?.through === m.id && (
+										<SummedUp m={compaction.m} count={compaction.c.count} />
+									)}
+								</Fragment>
+							) : null,
+						)}
+						{reply && (
+							<LiveMessage
+								reply={reply}
+								onRetry={() => {
+									clearError(chatId);
+									void startReply(qc, chatId, null);
 								}}
 							/>
-							{status.text}
-						</div>
-					)}
-					<div style={{ position: "relative" }}>
-						<LatestButton
-							show={away}
-							onClick={() => {
-								const el = scroller.current;
-								if (!el) return;
-								stick.current = true;
-								el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-							}}
-						/>
-						<ContextViewer
-							chatId={chatId}
-							version={ctxVersion}
-							open={showContext}
-							onClose={closeContext}
-							onSummarize={summarize}
-							onJump={() => {
-								stick.current = false;
-							}}
-							summing={summing}
-						/>
-						<Composer
-							key={chatId}
-							busy={busy}
-							context={context}
-							onContext={() => setShowContext((v) => !v)}
-							contextOpen={showContext}
-							placeholder={
-								me.role === "kid" ? "Ask Quill a question" : "Message Quill"
-							}
-							onSend={(t, files) => {
-								stick.current = true;
-								clearError(chatId);
-								void startReply(
-									qc,
-									chatId,
-									t,
-									files.map((f) => f.id),
-								);
-							}}
-							onStop={() => stopReply(chatId)}
-							autoFocus
-						/>
-						<Disclaimer />
+						)}
 					</div>
 				</div>
-			</div>
-		</main>
+				<div
+					style={{
+						padding: "0 40px 14px",
+						paddingBottom: "max(14px, env(safe-area-inset-bottom))",
+					}}
+					className="q-dock"
+				>
+					<div
+						style={{
+							maxWidth: 720,
+							margin: "0 auto",
+							display: "flex",
+							flexDirection: "column",
+							gap: 10,
+						}}
+					>
+						{showLong && (
+							<div
+								className="q-rise"
+								style={{
+									display: "flex",
+									gap: 14,
+									alignItems: "center",
+									background: "#fdf6ea",
+									borderRadius: 16,
+									padding: "14px 16px",
+									flexWrap: "wrap",
+								}}
+							>
+								<span
+									style={{
+										width: 34,
+										height: 34,
+										borderRadius: "50%",
+										background: "#fff",
+										display: "grid",
+										placeItems: "center",
+										flex: "none",
+									}}
+								>
+									{Icon.book({ size: 18, color: "#8a5a0b", width: 1.9 })}
+								</span>
+								<span style={{ flex: 1, minWidth: 220, lineHeight: 1.45 }}>
+									<b style={{ fontWeight: 600, fontSize: 15 }}>
+										This chat is getting long
+									</b>
+									<br />
+									<span style={{ fontSize: 14, color: C.ink3 }}>
+										{sumError ??
+											"Quill can only hold so much of one chat in mind, so it may start to forget the beginning."}
+									</span>
+								</span>
+								<button
+									type="button"
+									onClick={summarize}
+									disabled={summing}
+									style={{
+										border: 0,
+										background: C.ink,
+										color: "#fff",
+										borderRadius: 10,
+										padding: "0 14px",
+										minHeight: 40,
+										fontSize: 14,
+										fontWeight: 600,
+										whiteSpace: "nowrap",
+										cursor: summing ? "wait" : "pointer",
+										opacity: summing ? 0.7 : 1,
+									}}
+								>
+									{summing ? "Summing up…" : "New chat with a summary"}
+								</button>
+								<button
+									type="button"
+									data-context-ring
+									onClick={() => setShowContext(true)}
+									style={{
+										border: 0,
+										background: "none",
+										fontSize: 14,
+										fontWeight: 600,
+										color: C.ink3,
+										minHeight: 40,
+										padding: "0 6px",
+										cursor: "pointer",
+										textDecoration: "underline",
+										textUnderlineOffset: 3,
+									}}
+								>
+									See what's using it
+								</button>
+								<button
+									type="button"
+									onClick={() => setDismissed(chatId)}
+									style={{
+										border: 0,
+										background: "none",
+										fontSize: 14,
+										fontWeight: 600,
+										color: C.ink,
+										minHeight: 40,
+										padding: "0 6px",
+										cursor: "pointer",
+									}}
+								>
+									Keep going
+								</button>
+							</div>
+						)}
+						{status && (
+							<div
+								style={{
+									display: "flex",
+									alignItems: "center",
+									gap: 8,
+									fontSize: 13,
+									color: C.quiet,
+								}}
+							>
+								<span
+									style={{
+										width: 7,
+										height: 7,
+										borderRadius: "50%",
+										background: status.color,
+									}}
+								/>
+								{status.text}
+							</div>
+						)}
+						<div style={{ position: "relative" }}>
+							<LatestButton
+								show={away}
+								onClick={() => {
+									const el = scroller.current;
+									if (!el) return;
+									stick.current = true;
+									el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+								}}
+							/>
+							<ContextViewer
+								chatId={chatId}
+								version={ctxVersion}
+								open={showContext}
+								onClose={closeContext}
+								onSummarize={summarize}
+								onJump={() => {
+									stick.current = false;
+								}}
+								summing={summing}
+							/>
+							<Composer
+								key={chatId}
+								busy={busy}
+								context={context}
+								onContext={() => setShowContext((v) => !v)}
+								contextOpen={showContext}
+								placeholder={
+									me.role === "kid" ? "Ask Quill a question" : "Message Quill"
+								}
+								onSend={(t, files) => {
+									stick.current = true;
+									clearError(chatId);
+									void startReply(
+										qc,
+										chatId,
+										t,
+										files.map((f) => f.id),
+									);
+								}}
+								onStop={() => stopReply(chatId)}
+								autoFocus
+							/>
+							<Disclaimer />
+						</div>
+					</div>
+				</div>
+			</main>
+			<ArtifactPanel />
+		</div>
 	);
 }
 
