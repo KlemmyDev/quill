@@ -42,6 +42,8 @@ const lastContext = new Map<string, { used: number; size: number | null }>();
  * time, so live counts land close to the real one instead of jumping at the end.
  */
 const scale = new Map<string, number>();
+/** The latest from any chat: same model, so a fair first guess for a new one. */
+let lastScale = 1;
 
 /** Rough tokens of the reply written so far (its thinking included). */
 export function writtenTokens(reply: LiveReply) {
@@ -50,7 +52,7 @@ export function writtenTokens(reply: LiveReply) {
 
 /** Multiply Quill's rough token counts by this to match the model's for a chat. */
 export function contextScale(chatId: string) {
-	return scale.get(chatId) ?? 1;
+	return scale.get(chatId) ?? lastScale;
 }
 const listeners = new Set<() => void>();
 let version = 0;
@@ -177,6 +179,12 @@ export async function startReply(
 								patch(chatId, { memories: e.memories });
 								break;
 							case "start":
+								// The server's measure of how far rough counts are off for
+								// this chat (after a reload, this is all there is).
+								if (typeof e.scale === "number" && e.scale > 0) {
+									lastScale = e.scale;
+									scale.set(chatId, e.scale);
+								}
 								patch(chatId, {
 									phase: "thinking",
 									prompt: typeof e.prompt === "number" ? e.prompt : undefined,
@@ -226,11 +234,13 @@ export async function startReply(
 										cur?.prompt !== undefined
 											? cur.prompt + writtenTokens(cur)
 											: 0;
-									if (rough > 0 && e.context.used > 0)
-										scale.set(
-											chatId,
-											Math.min(2.5, Math.max(0.4, e.context.used / rough)),
+									if (rough > 0 && e.context.used > 0) {
+										lastScale = Math.min(
+											2.5,
+											Math.max(0.4, e.context.used / rough),
 										);
+										scale.set(chatId, lastScale);
+									}
 								}
 								live.delete(chatId);
 								emit();

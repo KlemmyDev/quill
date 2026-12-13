@@ -78,30 +78,38 @@ pub async fn context(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(
 
     // The estimate is rough (characters / 3). When the model has counted the
     // last reply itself, scale every part so the total matches its count.
-    let last = history.iter().rev().find(|m| m.role == "assistant" && m.tokens.is_some());
-    let measured = last.and_then(|m| m.tokens);
-    if let (Some(real), Some(last)) = (measured, last) {
-        // Parts the model had when it counted: everything up to that reply.
-        let upto = parts.iter().rposition(|p| p.id.as_deref() == Some(last.id.as_str())).unwrap_or(parts.len().saturating_sub(1));
-        let upto = upto.min(parts.len().saturating_sub(1));
-        // The count may predate a settings change, so compare it both with
-        // what fits now and with everything, and trust the closer match.
-        let kept_est: i64 = parts[..=upto].iter().filter(|p| p.kept).map(|p| p.tokens).sum();
-        let all_est: i64 = parts[..=upto].iter().map(|p| p.tokens).sum();
-        let ratio = |est: i64| if est > 0 { real as f64 / est as f64 } else { f64::MAX };
-        let (a, b) = (ratio(kept_est), ratio(all_est));
-        let best = if (a.ln()).abs() <= (b.ln()).abs() { a } else { b };
-        if best.is_finite() && best != f64::MAX {
-            let factor = best.clamp(0.5, 2.0);
-            for p in &mut parts {
-                p.tokens = ((p.tokens as f64) * factor).round().max(1.0) as i64;
-            }
+    let measured = history.iter().rev().find(|m| m.role == "assistant" && m.tokens.is_some()).and_then(|m| m.tokens);
+    if let Some(factor) = measured_factor(&history, &parts) {
+        for p in &mut parts {
+            p.tokens = ((p.tokens as f64) * factor).round().max(1.0) as i64;
         }
     }
     let turns: Vec<i64> = parts.iter().filter(|p| p.kind == "message" || p.kind == "file").map(|p| p.tokens).collect();
     let users = parts.iter().filter(|p| p.role.as_deref() == Some("user")).count() as i64;
     let per_turn = (users > 0).then(|| turns.iter().sum::<i64>() / users);
     Ok(Json(ContextView { size: per_slot.map(|v| v as i64), measured, reply_room: REPLY_ROOM as i64, parts, per_turn }))
+}
+
+/// How far Quill's rough token estimate is from the model's own count, from
+/// the last reply the model counted. Multiply estimates by this to match it.
+fn measured_factor(history: &[Message], parts: &[Part]) -> Option<f64> {
+    let last = history.iter().rev().find(|m| m.role == "assistant" && m.tokens.is_some())?;
+    let real = last.tokens?;
+    if parts.is_empty() {
+        return None;
+    }
+    // Parts the model had when it counted: everything up to that reply.
+    let upto = parts.iter().rposition(|p| p.id.as_deref() == Some(last.id.as_str())).unwrap_or(parts.len() - 1);
+    // The count may predate a settings change, so compare it both with
+    // what fits now and with everything, and trust the closer match.
+    let kept_est: i64 = parts[..=upto].iter().filter(|p| p.kept).map(|p| p.tokens).sum();
+    let all_est: i64 = parts[..=upto].iter().map(|p| p.tokens).sum();
+    if kept_est <= 0 || all_est <= 0 {
+        return None;
+    }
+    let (a, b) = (real as f64 / kept_est as f64, real as f64 / all_est as f64);
+    let best = if a.ln().abs() <= b.ln().abs() { a } else { b };
+    best.is_finite().then(|| best.clamp(0.5, 2.0))
 }
 
 #[derive(Deserialize)]
@@ -467,7 +475,7 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     let per_slot = s.per_slot(&model).await.map(|v| v as usize);
 
     let history = store::messages(&s.db, chat_id).await?;
-    let Prompt { mut msgs, used, full_tokens, .. } = build_prompt(s, user, &history, per_slot).await?;
+    let Prompt { mut msgs, used, full_tokens, parts } = build_prompt(s, user, &history, per_slot).await?;
     if let (Some(n), Some(sys)) = (effort.nudge(), msgs.first_mut()) {
         sys.content.push_str("\n\n");
         sys.content.push_str(n);
@@ -496,7 +504,10 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     }
     // How much this reply starts with, so the ring can fill as it writes.
     let prompt_tokens = msgs.iter().map(|m| m.content.len()).sum::<usize>().div_ceil(CHARS_PER_TOKEN);
-    let _ = tx.send(ev("start", &json!({ "prompt": prompt_tokens, "size": per_slot }))).await;
+    // "scale" turns Quill's rough counts into the model's (see measured_factor),
+    // so the live count lands where the model's own count will.
+    let scale = measured_factor(&history, &parts);
+    let _ = tx.send(ev("start", &json!({ "prompt": prompt_tokens, "size": per_slot, "scale": scale }))).await;
 
     let (dtx, mut drx) = mpsc::channel::<Delta>(256);
     let http = s.http.clone();

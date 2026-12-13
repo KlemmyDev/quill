@@ -470,7 +470,13 @@ export type StreamEvent =
 	| { type: "title"; title: string }
 	| { type: "queued"; place: number }
 	| { type: "waking" }
-	| { type: "start"; prompt?: number; size?: number | null }
+	| {
+			type: "start";
+			prompt?: number;
+			size?: number | null;
+			/** Multiply rough counts by this to match the model's, once it has counted. */
+			scale?: number | null;
+	  }
 	| { type: "memories"; memories: UsedMemory[] }
 	| { type: "reasoning"; text: string }
 	| { type: "delta"; text: string }
