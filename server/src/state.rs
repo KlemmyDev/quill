@@ -6,7 +6,7 @@ use std::{
 
 use sqlx::SqlitePool;
 
-use crate::{config::Config, slots::Slots, store};
+use crate::{config::Config, slots::Slots, store, updates};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -15,6 +15,7 @@ pub struct AppState {
     pub http: reqwest::Client,
     pub slots: Arc<Slots>,
     pub login_limiter: Arc<LoginLimiter>,
+    pub updates: Arc<updates::Cache>,
 }
 
 impl AppState {
@@ -31,6 +32,7 @@ impl AppState {
             db,
             http,
             login_limiter: Arc::new(LoginLimiter::default()),
+            updates: Arc::new(updates::Cache::default()),
         })
     }
 }

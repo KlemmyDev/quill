@@ -207,3 +207,16 @@ button:not(:disabled):not(.q-row):active { transform: scale(.97); }
   }
   ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 }
+
+/* ---------- Updates page ---------- */
+@keyframes q-pulse { 0% { box-shadow: 0 0 0 0 rgba(226,85,45,.45); } 70% { box-shadow: 0 0 0 10px rgba(226,85,45,0); } 100% { box-shadow: 0 0 0 0 rgba(226,85,45,0); } }
+.q-pulse { animation: q-pulse 1.8s var(--q-ease, ease-out) infinite; }
+@keyframes q-flow { from { background-position: 0 0; } to { background-position: 28px 0; } }
+.q-flow { background-image: repeating-linear-gradient(90deg, rgba(226,85,45,.9) 0 10px, rgba(226,85,45,.25) 10px 14px); background-size: 28px 100%; animation: q-flow .9s linear infinite; }
+.q-fill { transition: width .6s var(--q-ease, ease); }
+@keyframes q-pop-check { 0% { transform: scale(.4); opacity: 0; } 60% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+.q-pop-check { animation: q-pop-check .5s var(--q-spring, ease-out) both; }
+.q-log { scrollbar-width: thin; scrollbar-color: #3a3b42 transparent; }
+@media (prefers-reduced-motion: reduce) {
+  .q-pulse, .q-flow, .q-pop-check { animation: none; }
+}

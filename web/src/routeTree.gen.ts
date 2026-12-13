@@ -24,6 +24,7 @@ import { Route as AppSettingsFamilyRouteImport } from './routes/_app/settings/fa
 import { Route as AppSettingsMemoryRouteImport } from './routes/_app/settings/memory'
 import { Route as AppSettingsModelRouteImport } from './routes/_app/settings/model'
 import { Route as AppSettingsStatusRouteImport } from './routes/_app/settings/status'
+import { Route as AppSettingsUpdatesRouteImport } from './routes/_app/settings/updates'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -99,6 +100,11 @@ const AppSettingsStatusRoute = AppSettingsStatusRouteImport.update({
   path: '/status',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsUpdatesRoute = AppSettingsUpdatesRouteImport.update({
+  id: '/updates',
+  path: '/updates',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -114,6 +120,7 @@ export interface FileRoutesByFullPath {
   '/settings/memory': typeof AppSettingsMemoryRoute
   '/settings/model': typeof AppSettingsModelRoute
   '/settings/status': typeof AppSettingsStatusRoute
+  '/settings/updates': typeof AppSettingsUpdatesRoute
   '/chat/': typeof AppChatIndexRoute
 }
 export interface FileRoutesByTo {
@@ -129,6 +136,7 @@ export interface FileRoutesByTo {
   '/settings/memory': typeof AppSettingsMemoryRoute
   '/settings/model': typeof AppSettingsModelRoute
   '/settings/status': typeof AppSettingsStatusRoute
+  '/settings/updates': typeof AppSettingsUpdatesRoute
   '/chat': typeof AppChatIndexRoute
 }
 export interface FileRoutesById {
@@ -147,6 +155,7 @@ export interface FileRoutesById {
   '/_app/settings/memory': typeof AppSettingsMemoryRoute
   '/_app/settings/model': typeof AppSettingsModelRoute
   '/_app/settings/status': typeof AppSettingsStatusRoute
+  '/_app/settings/updates': typeof AppSettingsUpdatesRoute
   '/_app/chat/': typeof AppChatIndexRoute
 }
 export interface FileRouteTypes {
@@ -165,6 +174,7 @@ export interface FileRouteTypes {
     | '/settings/memory'
     | '/settings/model'
     | '/settings/status'
+    | '/settings/updates'
     | '/chat/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -180,6 +190,7 @@ export interface FileRouteTypes {
     | '/settings/memory'
     | '/settings/model'
     | '/settings/status'
+    | '/settings/updates'
     | '/chat'
   id:
     | '__root__'
@@ -197,6 +208,7 @@ export interface FileRouteTypes {
     | '/_app/settings/memory'
     | '/_app/settings/model'
     | '/_app/settings/status'
+    | '/_app/settings/updates'
     | '/_app/chat/'
   fileRoutesById: FileRoutesById
 }
@@ -316,6 +328,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsStatusRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/updates': {
+      id: '/_app/settings/updates'
+      path: '/updates'
+      fullPath: '/settings/updates'
+      preLoaderRoute: typeof AppSettingsUpdatesRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
   }
 }
 
@@ -338,6 +357,7 @@ interface AppSettingsRouteChildren {
   AppSettingsMemoryRoute: typeof AppSettingsMemoryRoute
   AppSettingsModelRoute: typeof AppSettingsModelRoute
   AppSettingsStatusRoute: typeof AppSettingsStatusRoute
+  AppSettingsUpdatesRoute: typeof AppSettingsUpdatesRoute
 }
 
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
@@ -346,6 +366,7 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsMemoryRoute: AppSettingsMemoryRoute,
   AppSettingsModelRoute: AppSettingsModelRoute,
   AppSettingsStatusRoute: AppSettingsStatusRoute,
+  AppSettingsUpdatesRoute: AppSettingsUpdatesRoute,
 }
 
 const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(

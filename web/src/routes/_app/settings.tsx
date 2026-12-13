@@ -42,7 +42,10 @@ function SettingsLayout() {
 			? [{ to: "/settings/status" as To, label: "Is Quill working?" }]
 			: []),
 		...(me.role === "admin"
-			? [{ to: "/settings/model" as To, label: "Model and server" }]
+			? [
+					{ to: "/settings/model" as To, label: "Model and server" },
+					{ to: "/settings/updates" as To, label: "Updates" },
+				]
 			: []),
 	];
 	const note =

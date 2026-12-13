@@ -17,6 +17,7 @@ mod routes;
 mod slots;
 mod state;
 mod store;
+mod updates;
 mod util;
 mod web;
 
@@ -52,6 +53,7 @@ async fn main() -> anyhow::Result<()> {
             tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
         }
     });
+    tokio::spawn(routes::updates_auto_loop(state.clone()));
     let app = routes::router(state.clone()).merge(web::router(&cfg));
 
     let listener = tokio::net::TcpListener::bind(cfg.bind)

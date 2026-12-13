@@ -174,8 +174,13 @@ case "$MODE" in
   uninstall)
     echo "This removes Quill's service and programs ($BASE). Your data in $DATA and settings in $ETC stay."
     confirm "Uninstall Quill?" || { echo "Nothing changed."; exit 0; }
-    if [ "$HAVE_SYSTEMD" -eq 1 ]; then systemctl disable --now "$SERVICE" 2>/dev/null || true; rm -f "/etc/systemd/system/$SERVICE.service"; systemctl daemon-reload; fi
+    if [ "$HAVE_SYSTEMD" -eq 1 ]; then
+      systemctl disable --now "$SERVICE" quill-updater.path 2>/dev/null || true
+      rm -f "/etc/systemd/system/$SERVICE.service" /etc/systemd/system/quill-updater.path /etc/systemd/system/quill-updater.service
+      systemctl daemon-reload
+    fi
     rm -f /usr/local/bin/quill-update
+    rm -rf /usr/local/lib/quill
     cd /
     rm -rf "$BASE"
     say "Quill is uninstalled. To remove the data too: rm -rf $DATA $ETC"
@@ -276,14 +281,20 @@ REL="$BASE/releases/$COMMIT"
 rm -rf "$REL.tmp" && mkdir -p "$REL.tmp"
 cp "$CARGO_TARGET_DIR/release/quill" "$REL.tmp/quill"
 cp -r web/dist/client "$REL.tmp/web"
+# What this build is, for the Updates page.
+printf '{"commit": "%s", "title": "%s", "date": %s, "describe": "%s"}\n' \
+  "$COMMIT" \
+  "$(git log -1 --format=%s | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g')" \
+  "$(git log -1 --format=%ct)" \
+  "$(git describe --tags --always 2>/dev/null || echo "$COMMIT")" >"$REL.tmp/version.json"
 rm -rf "$REL" && mv "$REL.tmp" "$REL"
 
 # --- First-time setup: account, folders, settings, service ----------------------
 if ! id "$SVC_USER" >/dev/null 2>&1; then
   useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin "$SVC_USER"
 fi
-mkdir -p "$DATA/backups" "$ETC"
-chown "$SVC_USER:$SVC_USER" "$DATA" "$DATA/backups"
+mkdir -p "$DATA/backups" "$DATA/update" "$ETC"
+chown "$SVC_USER:$SVC_USER" "$DATA" "$DATA/backups" "$DATA/update"
 chmod 750 "$DATA"
 
 # The model's API key: from a file (so it never sits in a command line) or the
@@ -354,6 +365,37 @@ fi
 
 printf '#!/bin/sh\nexec bash %s/install.sh "$@"\n' "$SRC" >/usr/local/bin/quill-update
 chmod +x /usr/local/bin/quill-update
+
+# The updater: lets an admin install updates from Quill's Updates page.
+# Quill only drops a request file; this root path unit runs the update.
+# (install replaces the file rather than writing into it, so a running copy
+# is never changed under itself.)
+install -D -m 755 "$SRC/scripts/quill-updater.sh" /usr/local/lib/quill/quill-updater.sh
+if [ "$HAVE_SYSTEMD" -eq 1 ]; then
+  cat >/etc/systemd/system/quill-updater.path <<EOF
+[Unit]
+Description=Watch for Quill update requests from the admin
+
+[Path]
+PathExists=$DATA/update/request
+Unit=quill-updater.service
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  cat >/etc/systemd/system/quill-updater.service <<EOF
+[Unit]
+Description=Install a Quill update the admin asked for
+
+[Service]
+Type=oneshot
+Environment=QUILL_DATA_DIR=$DATA QUILL_DIR=$BASE QUILL_SVC_USER=$SVC_USER
+ExecStart=/usr/local/lib/quill/quill-updater.sh
+TimeoutStartSec=2h
+EOF
+  systemctl daemon-reload
+  systemctl enable --now quill-updater.path >/dev/null 2>&1 || warn "Couldn't start the updater, so updates from the app won't work. Try: systemctl enable --now quill-updater.path"
+fi
 
 # --- Switch over, with a way back --------------------------------------------------
 OLD="$(current_commit)"

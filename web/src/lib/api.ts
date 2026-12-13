@@ -161,6 +161,74 @@ export interface SaveModelSettings {
 	api_key?: string;
 }
 
+export interface Version {
+	commit: string;
+	title: string;
+	date: number | null;
+	describe: string | null;
+}
+
+export interface Change {
+	sha: string;
+	title: string;
+	body: string;
+	date: number | null;
+	author: string;
+}
+
+export interface UpdateCheck {
+	channel: "main" | "stable";
+	checked_at: number;
+	latest: Version | null;
+	tag: string | null;
+	ahead: number;
+	move: "update" | "none" | "older" | "diverged" | "";
+	changes: Change[];
+	error: string | null;
+}
+
+export type InstallState =
+	| "idle"
+	| "requested"
+	| "running"
+	| "done"
+	| "failed"
+	| "expired";
+
+export interface UpdateStatus {
+	repo: string;
+	current: Version | null;
+	previous: Version | null;
+	channel: "main" | "stable";
+	check: UpdateCheck | null;
+	auto_check: boolean;
+	install: {
+		ready: boolean;
+		why: string | null;
+		state: InstallState;
+		action: "update" | "rollback" | null;
+		requested_at: number | null;
+		started_at: number | null;
+		finished_at: number | null;
+		from: string | null;
+		to: string | null;
+		stage: "fetch" | "tools" | "build" | "backup" | "restart" | "done" | null;
+		log: string[];
+		error: string | null;
+	};
+	history: {
+		action: "update" | "rollback";
+		ok: boolean;
+		from: string;
+		to: string;
+		to_title: string;
+		started_at: number | null;
+		finished_at: number | null;
+		by: string;
+		error: string | null;
+	}[];
+}
+
 export interface Status {
 	model_ok: boolean;
 	slots_total: number;
@@ -277,6 +345,19 @@ export const api = {
 
 	status: () => request<Status>("GET", "/status"),
 	modelSettings: () => request<ModelSettings>("GET", "/admin/model"),
+	updates: (channel?: string) =>
+		request<UpdateStatus>(
+			"GET",
+			`/admin/updates${channel ? `?channel=${channel}` : ""}`,
+		),
+	checkUpdates: (channel: string) =>
+		request<UpdateStatus>("POST", `/admin/updates/check?channel=${channel}`),
+	installUpdate: (channel: string) =>
+		request<UpdateStatus>("POST", "/admin/updates/install", { channel }),
+	rollbackUpdate: () =>
+		request<UpdateStatus>("POST", "/admin/updates/rollback"),
+	saveUpdatePrefs: (auto_check: boolean) =>
+		request<UpdateStatus>("PUT", "/admin/updates", { auto_check }),
 	saveModelSettings: (b: SaveModelSettings) =>
 		request<ModelSettings>("PUT", "/admin/model", b),
 	/** Leave `api_key` out to test with the saved key. */

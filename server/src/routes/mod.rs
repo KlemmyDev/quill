@@ -14,7 +14,10 @@ mod limits;
 mod memory;
 mod model;
 mod setup;
+mod updates;
 mod users;
+
+pub use updates::auto_loop as updates_auto_loop;
 
 pub fn router(state: AppState) -> Router {
     let api = Router::new()
@@ -52,6 +55,10 @@ pub fn router(state: AppState) -> Router {
         .route("/status", get(model::status))
         .route("/admin/model", get(model::get_settings).put(model::save_settings))
         .route("/admin/model/test", post(model::test))
+        .route("/admin/updates", get(updates::status).put(updates::save_prefs))
+        .route("/admin/updates/check", post(updates::check))
+        .route("/admin/updates/install", post(updates::install))
+        .route("/admin/updates/rollback", post(updates::rollback))
         // chats
         .route("/chats", get(chats::list).post(chats::create))
         .route("/chats/{id}", get(chats::get).patch(chats::update).delete(chats::delete))

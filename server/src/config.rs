@@ -19,6 +19,13 @@ pub struct Config {
     pub default_model_url: String,
     /// API key for that address, if llama-server uses `--api-key`.
     pub default_model_api_key: String,
+    /// GitHub repository updates come from.
+    pub repo: String,
+    /// install.sh's folder (/opt/quill). Unset: worked out from the binary's path.
+    pub install_dir: Option<PathBuf>,
+    /// The root updater's systemd path unit; its presence means updates can
+    /// be installed from the app.
+    pub updater_unit: PathBuf,
 }
 
 impl Config {
@@ -36,6 +43,9 @@ impl Config {
             ),
             default_model_url: env("QUILL_MODEL_URL", "http://127.0.0.1:8080"),
             default_model_api_key: env("QUILL_MODEL_API_KEY", "").trim().to_string(),
+            repo: env("QUILL_REPO", "KlemmyDev/quill"),
+            install_dir: std::env::var("QUILL_INSTALL_DIR").ok().filter(|s| !s.is_empty()).map(PathBuf::from),
+            updater_unit: PathBuf::from(env("QUILL_UPDATER_UNIT", "/etc/systemd/system/quill-updater.path")),
         }))
     }
 }

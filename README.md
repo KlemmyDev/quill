@@ -48,6 +48,12 @@ the admin account.
 | Disk | 16 GB (build tools about 4 GB, plus the family's chats and files) |
 | Network | DHCP on `vmbr0`, port 8787. A static IP keeps the address the same on every iPad. |
 
+Admins can also update from Quill itself: **Settings → Updates** shows what's
+new on GitHub, installs it with one click (with a live progress view), and can
+go back to the previous version. Quill asks a small root service
+(`quill-updater.path`, set up by the installer) to do the work, since Quill
+itself runs without root.
+
 Later, from the Proxmox host (130 is the container ID the installer printed):
 
 ```bash
