@@ -112,7 +112,7 @@ def handler(args):
                 for i, w in enumerate(words):
                     send({"choices": [{"delta": {"content": w + (" " if i < len(words) - 1 else "")}}]})
                     time.sleep(args.delay)
-                send({"choices": [], "usage": {"prompt_tokens": 400, "completion_tokens": len(words)}})
+                send({"choices": [], "usage": {"prompt_tokens": sum(len(m.get("content") or "") for m in req.get("messages", [])) // 3, "completion_tokens": len(words)}})
                 self.wfile.write(b"data: [DONE]\n\n")
             except (BrokenPipeError, ConnectionResetError):
                 pass  # client stopped

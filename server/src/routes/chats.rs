@@ -14,6 +14,7 @@ use serde_json::{json, Value};
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 
+use crate::compact;
 use crate::{
     auth::ReadyUser,
     error::{AppError, AppResult},
@@ -246,6 +247,9 @@ pub struct Part {
     tokens: i64,
     /// false: too old to fit, so the model no longer sees it.
     kept: bool,
+    /// Not sent word for word because a running summary covers it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    folded: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     preview: Option<String>,
     #[serde(skip)]
@@ -254,6 +258,8 @@ pub struct Part {
 
 /// Everything sent to the model for the next reply, and how it breaks down.
 struct Prompt {
+    /// Tokens the whole chat would take before older messages are trimmed.
+    full_tokens: i64,
     msgs: Vec<ChatMessage>,
     parts: Vec<Part>,
     used: Vec<Value>,
@@ -280,7 +286,28 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
     let mut msgs: Vec<ChatMessage> = vec![];
     // Per message: its own part plus the parts of its files, in order.
     let mut msg_parts: Vec<Vec<Part>> = vec![];
-    for m in history.iter().filter(|m| m.role != "system" && !(m.role == "assistant" && m.content.is_empty())) {
+    // Messages a running summary already covers are sent as that summary.
+    let compacted = compact::latest(history);
+    let skip_through = compacted.as_ref().map(|c| c.through as isize).unwrap_or(-1);
+    let mut folded_parts: Vec<Part> = vec![];
+    for (idx, m) in history.iter().enumerate() {
+        if m.role == "system" || (m.role == "assistant" && m.content.is_empty()) {
+            continue;
+        }
+        if (idx as isize) <= skip_through {
+            folded_parts.push(Part {
+                kind: "message",
+                id: Some(m.id.clone()),
+                label: if m.role == "user" { user.display_name.clone() } else { "Quill".into() },
+                role: Some(m.role.clone()),
+                tokens: 0,
+                kept: false,
+                folded: true,
+                preview: Some(preview_of(&m.content)),
+                chars: m.content.len().max(1),
+            });
+            continue;
+        }
         let mut content = m.content.clone();
         let mut parts = vec![];
         let ids: Vec<String> = m
@@ -293,7 +320,7 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
             let found = files::by_ids(&s.db, &ids).await?;
             let blocks: Vec<String> = found.iter().map(|f| files::for_prompt(f, file_chars)).collect();
             for (f, b) in found.iter().zip(&blocks) {
-                parts.push(Part { kind: "file", id: Some(m.id.clone()), label: f.name.clone(), role: None, tokens: 0, kept: true, preview: None, chars: b.len() });
+                parts.push(Part { kind: "file", id: Some(m.id.clone()), label: f.name.clone(), role: None, tokens: 0, kept: true, folded: false, preview: None, chars: b.len() });
             }
             let ask = if content.is_empty() { "Here is a file. Tell me what it is and what's important in it.".to_string() } else { content.clone() };
             content = format!("{}\n\n{ask}", blocks.join("\n\n"));
@@ -305,18 +332,24 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
             role: Some(m.role.clone()),
             tokens: 0,
             kept: true,
+            folded: false,
             preview: Some(preview_of(&m.content)),
             chars: m.content.len().max(1),
         });
         msgs.push(ChatMessage { role: m.role.clone(), content });
         msg_parts.push(parts);
     }
-    let carried = history.iter().find(|m| m.role == "system").map(|m| m.content.clone());
+    // A summary carried over from an earlier chat; a running summary folds it in.
+    let carried = if compacted.is_some() {
+        None
+    } else {
+        history.iter().find(|m| m.role == "system" && !compact::is_summary(m)).map(|m| m.content.clone())
+    };
     let about = store::get_setting(&s.db, &format!("about:{}", user.id)).await.ok().flatten();
     let today = today_string();
     let base_len = prompts::system_prompt(user, &today, None).len();
     let mut system = prompts::system_prompt(user, &today, about.as_deref());
-    let mut parts = vec![Part { kind: "instructions", id: None, label: "Quill's instructions".into(), role: None, tokens: 0, kept: true, preview: None, chars: base_len }];
+    let mut parts = vec![Part { kind: "instructions", id: None, label: "Quill's instructions".into(), role: None, tokens: 0, kept: true, folded: false, preview: None, chars: base_len }];
     if system.len() > base_len {
         parts.push(Part {
             kind: "about",
@@ -324,7 +357,7 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
             label: "About you".into(),
             role: None,
             tokens: 0,
-            kept: true,
+            kept: true, folded: false,
             preview: about.as_deref().map(preview_of),
             chars: system.len() - base_len,
         });
@@ -333,7 +366,23 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
         let before = system.len();
         system.push_str("\n\nThis chat carries on from an earlier one. What was said there, in short:\n");
         system.push_str(&summary);
-        parts.push(Part { kind: "summary", id: None, label: "Summary of the earlier chat".into(), role: None, tokens: 0, kept: true, preview: Some(preview_of(&summary)), chars: system.len() - before });
+        parts.push(Part { kind: "summary", id: None, label: "Summary of the earlier chat".into(), role: None, tokens: 0, kept: true, folded: false, preview: Some(preview_of(&summary)), chars: system.len() - before });
+    }
+    if let Some(c) = &compacted {
+        let before = system.len();
+        system.push_str("\n\nThis is a long chat. What was said earlier in it, in short (the newest messages follow in full):\n");
+        system.push_str(c.summary);
+        parts.push(Part {
+            kind: "summary",
+            id: None,
+            label: format!("Summary of {} earlier messages", c.count),
+            role: None,
+            tokens: 0,
+            kept: true,
+            folded: false,
+            preview: Some(preview_of(c.summary)),
+            chars: system.len() - before,
+        });
     }
 
     // Pick the memory notes that fit this request.
@@ -350,9 +399,10 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
         let total: usize = picked.iter().map(|n| n.text.len() + n.title.len()).sum::<usize>().max(1);
         for n in &picked {
             let share = (block.len() * (n.text.len() + n.title.len())) / total;
-            parts.push(Part { kind: "note", id: Some(n.id.clone()), label: n.title.clone(), role: None, tokens: 0, kept: true, preview: Some(preview_of(&n.text)), chars: share.max(1) });
+            parts.push(Part { kind: "note", id: Some(n.id.clone()), label: n.title.clone(), role: None, tokens: 0, kept: true, folded: false, preview: Some(preview_of(&n.text)), chars: share.max(1) });
         }
     }
+    let full_tokens = ((system.len() + msgs.iter().map(|m| m.content.len()).sum::<usize>()).div_ceil(CHARS_PER_TOKEN)) as i64;
     if let Some(slot) = per_slot {
         // Keep the newest messages that fit alongside the instructions and
         // notes, leaving room for the reply.
@@ -373,11 +423,12 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
         }
     }
     msgs.insert(0, ChatMessage { role: "system".into(), content: system });
+    parts.extend(folded_parts);
     parts.extend(msg_parts.into_iter().flatten());
     for p in &mut parts {
         p.tokens = p.chars.div_ceil(CHARS_PER_TOKEN) as i64;
     }
-    Ok(Prompt { msgs, parts, used })
+    Ok(Prompt { full_tokens, msgs, parts, used })
 }
 
 async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Event>) -> Result<(), AppError> {
@@ -385,7 +436,7 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     let per_slot = s.per_slot(&model).await.map(|v| v as usize);
 
     let history = store::messages(&s.db, chat_id).await?;
-    let Prompt { msgs, used, .. } = build_prompt(s, user, &history, per_slot).await?;
+    let Prompt { msgs, used, full_tokens, .. } = build_prompt(s, user, &history, per_slot).await?;
     // What the person typed (not the files with it): memory learns from this.
     let latest = history.iter().rev().find(|m| m.role == "user").map(|m| m.content.clone()).unwrap_or_default();
     if !used.is_empty() {
@@ -451,6 +502,10 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     if !stopped {
         // Learn from this exchange in the background, once the slot is free.
         tokio::spawn(memory::learn(s.clone(), user.clone(), latest, text.clone()));
+        // Getting full: sum up the older part so the chat can keep going.
+        let reply_tokens = text.len().div_ceil(CHARS_PER_TOKEN) as i64;
+        let used_tokens = usage.map(|(p, c)| p + c).unwrap_or(0).max(full_tokens + reply_tokens);
+        tokio::spawn(compact::maybe(s.clone(), user.clone(), chat_id.to_string(), per_slot, used_tokens));
     }
     let _ = tx
         .send(ev("done", &json!({

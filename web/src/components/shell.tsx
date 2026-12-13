@@ -1278,8 +1278,8 @@ function ContextRing({
 		<>
 			<svg
 				className="q-ring"
-				width="22"
-				height="22"
+				width="18"
+				height="18"
 				viewBox="0 0 22 22"
 				aria-hidden="true"
 				style={{ flex: "none", transform: "rotate(-90deg)" }}
@@ -1304,21 +1304,33 @@ function ContextRing({
 					style={{ transition: "stroke-dasharray .6s var(--q-ease)" }}
 				/>
 			</svg>
-			<span style={{ whiteSpace: "nowrap" }}>
-				{pct}%<span className="q-hide-phone"> full</span>
+			<span
+				style={{
+					whiteSpace: "nowrap",
+					fontVariantNumeric: "tabular-nums",
+					letterSpacing: "0.01em",
+				}}
+			>
+				<span style={{ color: warn ? "#b45309" : C.ink3, fontWeight: 600 }}>
+					{pct}%
+				</span>
+				<span className="q-hide-phone" style={{ fontWeight: 450 }}>
+					{" "}
+					full
+				</span>
 			</span>
 		</>
 	);
 	const style: CSSProperties = {
 		display: "flex",
 		alignItems: "center",
-		gap: 6,
+		gap: 5,
 		borderRadius: 999,
 		padding: "0 10px 0 7px",
 		minHeight: 36,
-		fontSize: 13,
-		fontWeight: 600,
-		color: warn ? "#b45309" : C.quiet,
+		fontSize: 12,
+		fontWeight: 450,
+		color: warn ? "#b45309" : C.faint,
 	};
 	if (!onClick)
 		return (
@@ -1341,8 +1353,8 @@ function ContextRing({
 				background: open ? C.wash : "none",
 				cursor: "pointer",
 				font: "inherit",
-				fontSize: 13,
-				fontWeight: 600,
+				fontSize: 12,
+				fontWeight: 450,
 			}}
 		>
 			{inner}

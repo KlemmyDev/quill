@@ -58,7 +58,10 @@ export function suggestFollowUps(
 	}
 	if (hasCode)
 		add("Explain the code", "Explain how that code works, step by step.");
-	if (hasList && /\b(steps?|first|then|days?|week|monday|morning)\b/i.test(about))
+	if (
+		hasList &&
+		/\b(steps?|first|then|days?|week|monday|morning)\b/i.test(about)
+	)
 		add("Make a checklist", "Turn that into a checklist I can tick off.");
 	if (
 		(hasTable || (hasList && listItems >= 3)) &&

@@ -5,6 +5,7 @@
 //! OpenAI-compatible API to the browser over server-sent events.
 
 mod auth;
+mod compact;
 mod config;
 mod db;
 mod error;

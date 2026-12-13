@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
+	Fragment,
 	useCallback,
 	useEffect,
 	useLayoutEffect,
@@ -13,10 +14,11 @@ import {
 	CarriedSummary,
 	LiveMessage,
 	liveStatus,
+	Markdown,
 	UserBubble,
 } from "#/components/Messages";
 import { C, ChatHeader, Composer, Disclaimer, Icon } from "#/components/shell";
-import { ApiError, api } from "#/lib/api";
+import { ApiError, api, compactionOf } from "#/lib/api";
 import { suggestFollowUps } from "#/lib/followups";
 import { usePresence } from "#/lib/motion";
 import { useMe } from "#/lib/session";
@@ -97,7 +99,13 @@ function ChatPage() {
 			: estimated);
 	const pct =
 		context?.size && context.size > 0 ? context.used / context.size : 0;
-	const showLong = pct >= 0.8 && !busy && dismissed !== chatId;
+	// Long chats sum themselves up as they go; this only shows if that
+	// couldn't keep up (big files, or the summary failed).
+	const showLong = pct >= 0.9 && !busy && dismissed !== chatId;
+	const compaction = messages
+		.map((m) => ({ m, c: compactionOf(m) }))
+		.filter((x) => x.c)
+		.at(-1);
 
 	if (error) {
 		return (
@@ -204,36 +212,45 @@ function ChatPage() {
 						</div>
 					)}
 					{messages.map((m, i) =>
-						m.role === "system" ? (
+						compactionOf(m) ? null : m.role === "system" ? (
 							<CarriedSummary key={m.id} m={m} />
 						) : m.role === "user" ? (
-							<UserBubble key={m.id} m={m} animate={isNew(m.id)} />
+							<Fragment key={m.id}>
+								<UserBubble m={m} animate={isNew(m.id)} />
+								{compaction?.c?.through === m.id && (
+									<SummedUp m={compaction.m} count={compaction.c.count} />
+								)}
+							</Fragment>
 						) : m.role === "assistant" ? (
-							<AssistantMessage
-								key={m.id}
-								m={m}
-								onRetry={
-									m.id === lastAssistant?.id && !busy
-										? () => startReply(qc, chatId, null)
-										: undefined
-								}
-								followUps={
-									m.id === lastAssistant?.id &&
-									!busy &&
-									!reply &&
-									messages[messages.length - 1]?.id === m.id
-										? suggestFollowUps(
-												m.content,
-												lastAsk(messages, i),
-												me.role === "kid",
-											)
-										: undefined
-								}
-								onFollowUp={(ask) => {
-									stick.current = true;
-									void startReply(qc, chatId, ask);
-								}}
-							/>
+							<Fragment key={m.id}>
+								<AssistantMessage
+									m={m}
+									onRetry={
+										m.id === lastAssistant?.id && !busy
+											? () => startReply(qc, chatId, null)
+											: undefined
+									}
+									followUps={
+										m.id === lastAssistant?.id &&
+										!busy &&
+										!reply &&
+										messages[messages.length - 1]?.id === m.id
+											? suggestFollowUps(
+													m.content,
+													lastAsk(messages, i),
+													me.role === "kid",
+												)
+											: undefined
+									}
+									onFollowUp={(ask) => {
+										stick.current = true;
+										void startReply(qc, chatId, ask);
+									}}
+								/>
+								{compaction?.c?.through === m.id && (
+									<SummedUp m={compaction.m} count={compaction.c.count} />
+								)}
+							</Fragment>
 						) : null,
 					)}
 					{reply && (
@@ -436,6 +453,64 @@ function lastAsk(
 	for (let j = before - 1; j >= 0; j--)
 		if (messages[j].role === "user") return messages[j].content;
 	return "";
+}
+
+/** Where Quill summed up the earlier part of a long chat. */
+function SummedUp({ m, count }: { m: { content: string }; count: number }) {
+	const [open, setOpen] = useState(false);
+	return (
+		<div
+			className="q-rise"
+			style={{ margin: "6px 0" }}
+			title="Quill summed these up so this chat can keep going"
+		>
+			<button
+				type="button"
+				onClick={() => setOpen(!open)}
+				aria-expanded={open}
+				style={{
+					display: "flex",
+					alignItems: "center",
+					gap: 12,
+					width: "100%",
+					border: 0,
+					background: "none",
+					padding: "4px 0",
+					color: C.quiet,
+					fontSize: 13,
+					cursor: "pointer",
+				}}
+			>
+				<span style={{ flex: 1, height: 1, background: C.line }} />
+				<span style={{ display: "flex", alignItems: "center", gap: 7 }}>
+					{Icon.book({ size: 14, color: C.quiet, width: 1.9 })}
+					<span style={{ whiteSpace: "nowrap" }}>
+						{count} earlier messages summed up
+					</span>
+					<span style={{ color: C.ink, fontWeight: 600 }}>
+						{open ? "Hide" : "Show"}
+					</span>
+				</span>
+				<span style={{ flex: 1, height: 1, background: C.line }} />
+			</button>
+			<div className="q-collapse" data-open={open}>
+				<div style={{ overflow: "hidden" }}>
+					<div
+						style={{
+							marginTop: 8,
+							padding: "12px 16px",
+							borderRadius: 14,
+							background: C.paper,
+							fontSize: 14,
+							color: C.ink3,
+						}}
+					>
+						<Markdown text={m.content} />
+					</div>
+				</div>
+			</div>
+		</div>
+	);
 }
 
 function LatestButton({

@@ -62,7 +62,21 @@ export function carriedFrom(
 ): { from: string; title: string } | null {
 	if (m.role !== "system" || !m.attachments) return null;
 	try {
-		return JSON.parse(m.attachments);
+		const v = JSON.parse(m.attachments);
+		return v?.kind === "compaction" ? null : v;
+	} catch {
+		return null;
+	}
+}
+
+/** A running summary Quill wrote to keep a long chat going. */
+export function compactionOf(
+	m: Message,
+): { through: string; count: number } | null {
+	if (m.role !== "system" || !m.attachments) return null;
+	try {
+		const v = JSON.parse(m.attachments);
+		return v?.kind === "compaction" ? v : null;
 	} catch {
 		return null;
 	}
@@ -534,6 +548,8 @@ export type ContextPart = {
 	tokens: number;
 	/** false: too old to fit, so the model no longer sees it. */
 	kept: boolean;
+	/** Not sent word for word: a running summary covers it. */
+	folded?: boolean;
 	preview?: string;
 };
 

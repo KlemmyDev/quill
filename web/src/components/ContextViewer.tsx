@@ -12,7 +12,7 @@ import { useMe } from "#/lib/session";
 // what each piece is. Opens from the ring in the message box.
 
 type Group = {
-	key: "setup" | "notes" | "files" | "messages";
+	key: "setup" | "summary" | "notes" | "files" | "messages";
 	name: string;
 	color: string;
 	help: string;
@@ -24,6 +24,12 @@ const GROUPS: Group[] = [
 		name: "Instructions",
 		color: "#9a9a94",
 		help: "How Quill should behave, plus anything you've told it about you.",
+	},
+	{
+		key: "summary",
+		name: "Summary",
+		color: "#c48a2c",
+		help: "The gist of earlier messages, so a long chat can keep going.",
 	},
 	{
 		key: "notes",
@@ -47,6 +53,7 @@ const GROUPS: Group[] = [
 
 function groupOf(p: ContextPart): Group["key"] {
 	if (p.kind === "note") return "notes";
+	if (p.kind === "summary") return "summary";
 	if (p.kind === "file") return "files";
 	if (p.kind === "message") return "messages";
 	return "setup";
@@ -206,12 +213,13 @@ function Body({
 	const size = data.size ?? 0;
 	const pct = size ? Math.min(100, Math.round((used / size) * 100)) : null;
 	const totals = useMemo(() => {
-		const t = { setup: 0, notes: 0, files: 0, messages: 0 };
+		const t = { setup: 0, summary: 0, notes: 0, files: 0, messages: 0 };
 		for (const p of kept) t[groupOf(p)] += p.tokens;
 		return t;
 	}, [kept]);
+	const summed = data.parts.filter((p) => p.folded).length;
 	const forgotten = data.parts.filter(
-		(p) => !p.kept && p.kind === "message",
+		(p) => !p.kept && !p.folded && p.kind === "message",
 	).length;
 	const free = size ? Math.max(0, size - used - data.reply_room) : 0;
 	const turnsLeft =
@@ -440,13 +448,15 @@ function Body({
 					})}
 				</span>
 				<span>
-					{forgotten > 0
-						? `The oldest ${forgotten === 1 ? "message no longer fits" : `${forgotten} messages no longer fit`}, so Quill can't see ${forgotten === 1 ? "it" : "them"} now. A new chat with a summary keeps the important parts.`
-						: turnsLeft !== null
-							? turnsLeft <= 0
-								? "This chat is full. Quill will start forgetting the oldest messages."
-								: `Room for about ${turnsLeft} more back-and-forth${turnsLeft === 1 ? "" : "s"} like the ones so far. After that, Quill starts forgetting the oldest messages.`
-							: "When it fills up, Quill starts to forget the oldest messages."}
+					{summed > 0 && forgotten === 0
+						? `Quill summed up the first ${summed} messages to keep this chat going, so it remembers the important parts without them taking up room. ${turnsLeft !== null && turnsLeft > 0 ? `Room for about ${turnsLeft} more back-and-forth${turnsLeft === 1 ? "" : "s"} before it sums up again.` : "It sums up again as needed."}`
+						: forgotten > 0
+							? `The oldest ${forgotten === 1 ? "message no longer fits" : `${forgotten} messages no longer fit`}, so Quill can't see ${forgotten === 1 ? "it" : "them"} now. A new chat with a summary keeps the important parts.`
+							: turnsLeft !== null
+								? turnsLeft <= 0
+									? "This chat is full. Quill will start forgetting the oldest messages."
+									: `Room for about ${turnsLeft} more back-and-forth${turnsLeft === 1 ? "" : "s"} like the ones so far. After that, Quill starts forgetting the oldest messages.`
+								: "When it fills up, Quill starts to forget the oldest messages."}
 				</span>
 			</div>
 
@@ -487,7 +497,7 @@ function Body({
 }
 
 function countLabel(key: Group["key"], n: number) {
-	if (key === "setup") return "";
+	if (key === "setup" || key === "summary") return "";
 	if (key === "notes") return n === 0 ? "none picked" : `${n}`;
 	return `${n}`;
 }
@@ -504,7 +514,8 @@ function ChatMap({
 	const [tip, setTip] = useState<{ p: ContextPart; x: number } | null>(null);
 	const row = useRef<HTMLDivElement>(null);
 	if (msgs.length === 0) return null;
-	const gone = msgs.filter((p) => !p.kept).length;
+	const gone = msgs.filter((p) => !p.kept && !p.folded).length;
+	const folded = msgs.filter((p) => p.folded).length;
 
 	function jump(id?: string) {
 		if (!id) return;
@@ -533,7 +544,7 @@ function ChatMap({
 					marginBottom: 6,
 				}}
 			>
-				<span>{gone ? "Forgotten" : "Oldest"}</span>
+				<span>{gone ? "Forgotten" : folded ? "Summed up" : "Oldest"}</span>
 				<span>This chat, message by message</span>
 				<span>Newest</span>
 			</div>
@@ -555,7 +566,7 @@ function ChatMap({
 							key={`${p.id}-${p.kind}-${i}`}
 							type="button"
 							className="q-tile"
-							aria-label={`${p.label}: ${fmt(p.tokens)} tokens${p.kept ? "" : ", forgotten"}. Show it`}
+							aria-label={`${p.label}: ${fmt(p.tokens)} tokens${p.kept ? "" : p.folded ? ", summed up" : ", forgotten"}. Show it`}
 							onPointerEnter={(e) => {
 								const r = row.current?.getBoundingClientRect();
 								const b = e.currentTarget.getBoundingClientRect();
@@ -578,10 +589,13 @@ function ChatMap({
 								cursor: "pointer",
 								background: p.kept
 									? color
-									: `repeating-linear-gradient(135deg, ${color}55 0 3px, transparent 3px 6px)`,
-								outline: p.kept ? undefined : `1px dashed ${color}88`,
+									: p.folded
+										? `${color}40`
+										: `repeating-linear-gradient(135deg, ${color}55 0 3px, transparent 3px 6px)`,
+								outline:
+									p.kept || p.folded ? undefined : `1px dashed ${color}88`,
 								outlineOffset: -1,
-								opacity: p.kept ? 1 : 0.7,
+								opacity: p.kept ? 1 : p.folded ? 0.85 : 0.7,
 								animation: `q-scale-in .35s var(--q-ease) ${Math.min(i, 30) * 15}ms both`,
 							}}
 						/>
@@ -602,6 +616,7 @@ function ChatMap({
 				<Key color="#c9c4bb">You</Key>
 				<Key color={C.ink}>Quill</Key>
 				{msgs.some((p) => p.kind === "file") && <Key color="#2f6fde">File</Key>}
+				{folded > 0 && <Key color="#c9c4bb66">Summed up</Key>}
 				{gone > 0 && (
 					<Key
 						color="transparent"
@@ -669,10 +684,16 @@ function Tip({
 			{tip.p.preview && (
 				<div style={{ opacity: 0.8, marginTop: 3 }}>{tip.p.preview}</div>
 			)}
-			{!tip.p.kept && (
-				<div style={{ color: "#f5c46b", marginTop: 4 }}>
-					Too old to fit. Quill can't see this now.
+			{tip.p.folded ? (
+				<div style={{ color: "#a7c7f0", marginTop: 4 }}>
+					Summed up. Quill remembers the gist.
 				</div>
+			) : (
+				!tip.p.kept && (
+					<div style={{ color: "#f5c46b", marginTop: 4 }}>
+						Too old to fit. Quill can't see this now.
+					</div>
+				)
 			)}
 		</div>
 	);
