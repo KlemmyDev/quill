@@ -507,12 +507,15 @@ export function Panel({
 	children,
 	footer,
 	width = 236,
+	brand = false,
 }: {
 	title: string;
 	action?: ReactNode;
 	children: ReactNode;
 	footer?: ReactNode;
 	width?: number;
+	/** Show the Quill wordmark above the title. */
+	brand?: boolean;
 }) {
 	return (
 		<aside
@@ -528,6 +531,11 @@ export function Panel({
 				minHeight: 0,
 			}}
 		>
+			{brand && (
+				<div className="q-panel-brand">
+					<Wordmark size={19} mark={22} gap={9} />
+				</div>
+			)}
 			<div
 				style={{
 					display: "flex",

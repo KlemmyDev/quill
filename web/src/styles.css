@@ -102,7 +102,7 @@ body {
   .q-side-card { width: auto !important; }
   /* A page that is one big card on desktop drops the frame on phones,
      so its content gets the full width instead of a card inside a margin. */
-  .q-sheet { border: 0 !important; background: transparent !important; padding: 0 !important; border-radius: 0 !important; }
+  .q-unframe { border: 0 !important; background: transparent !important; padding: 0 !important; border-radius: 0 !important; }
   .q-card-pad { padding: 20px 18px !important; }
 }
 
@@ -166,8 +166,18 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 .q-pop[data-state="open"] { opacity: 1; transform: none; }
 
 /* Backdrops. */
+/* The Quill wordmark at the top of the chats panel, set apart by a hairline.
+   Only where the rail (which carries the feather) is hidden: phones. */
+@media (min-width: 641px) { .q-panel-brand { display: none !important; } }
+.q-panel-brand { display: flex; align-items: center; padding: 6px 10px 18px; margin: 0 0 16px; border-bottom: 1px solid var(--q-c-ecece8); }
+
+/* Bottom sheets (phones): slide up from the bottom edge, and back down. */
+.q-sheet { transition: transform var(--q-slow) var(--q-ease); }
+.q-sheet[data-state="closed"] { transform: translateY(105%); transition-timing-function: var(--q-ease-in); transition-duration: 180ms; }
+.q-sheet[data-state="open"] { transform: none; }
+@media (prefers-reduced-motion: reduce) { .q-sheet { transition: none; } }
 .q-fade { transition: opacity var(--q-mid) ease; }
-.q-fade[data-state="closed"] { opacity: 0; }
+.q-fade[data-state="closed"] { opacity: 0; transition-duration: 150ms; } /* done before any unmount (160ms+) */
 .q-fade[data-state="open"] { opacity: 1; }
 
 /* Dialogs rise into place. */
@@ -276,7 +286,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 .q-chip:active { transform: scale(.97); }
 /* Jump to the newest message. */
 .q-latest { transition: opacity var(--q-mid) ease, transform var(--q-mid) var(--q-ease); }
-.q-latest[data-state="closed"] { opacity: 0; transform: translate(-50%, 8px) scale(.92); pointer-events: none; }
+.q-latest[data-state="closed"] { opacity: 0; transform: translate(-50%, 8px) scale(.92); pointer-events: none; transition-duration: 180ms; }
 .q-latest[data-state="open"] { opacity: 1; transform: translate(-50%, 0); }
 @media (prefers-reduced-motion: reduce) { .q-bars i { animation: none; transform: scaleY(.7); } }
 
@@ -310,7 +320,9 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
   /* The memory view becomes a sheet from the bottom of the screen. */
   .q-ctx-pop { position: fixed !important; left: 0 !important; right: 0 !important; bottom: 0 !important; top: auto !important; width: auto !important; max-height: 86dvh !important; border-radius: 22px 22px 0 0 !important; padding-bottom: max(18px, env(safe-area-inset-bottom)) !important; transform-origin: bottom center !important; z-index: 60 !important; }
   .q-ctx-pop { box-shadow: 0 0 0 100vmax rgba(23,24,29,.28), 0 -12px 40px -20px rgba(0,0,0,.3) !important; border-left: 0 !important; border-right: 0 !important; border-bottom: 0 !important; }
-  .q-ctx-pop[data-state="closed"] { transform: translateY(24px) !important; }
+  /* Slides the whole way up from the bottom edge and back down, its backdrop fading with it. */
+  .q-ctx-pop { transition: transform var(--q-slow) var(--q-ease), box-shadow var(--q-slow) ease !important; }
+  .q-ctx-pop[data-state="closed"] { transform: translateY(100%) !important; opacity: 1 !important; box-shadow: 0 0 0 100vmax rgba(23,24,29,0), 0 -12px 40px -20px rgba(0,0,0,0) !important; transition-duration: 180ms !important; transition-timing-function: var(--q-ease-in), ease !important; }
   /* iOS zooms into any field under 16px; keep every one at 16px or more. */
   input, textarea, select { font-size: max(16px, 1em); }
 }
@@ -468,6 +480,9 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 }
 .q-action-sheet[data-state="open"] .q-action-scrim { opacity: 1; }
 .q-action-sheet[data-state="open"] .q-action-panel { transform: none; }
+/* A quicker, accelerating exit that finishes before the sheet unmounts (260ms). */
+.q-action-sheet[data-state="closed"] .q-action-panel { transition-duration: 220ms; transition-timing-function: var(--q-ease-in); }
+.q-action-sheet[data-state="closed"] .q-action-scrim { transition-duration: 200ms; }
 .q-action-grip { width: 36px; height: 5px; border-radius: 3px; background: var(--q-c-dcdcd6); margin: 0 auto 10px; }
 .q-action-title { font-size: 13px; color: var(--color-quiet); text-align: center; padding: 0 24px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .q-action-group { background: var(--q-c-f6f6f3); border-radius: 16px; overflow: hidden; }
@@ -496,6 +511,9 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 /* Memory chips: a soft glow when Quill has just saved something. */
 @media (max-width: 640px) {
 	.q-mem-pop { position: fixed !important; left: 12px !important; right: 12px !important; top: auto !important; bottom: max(12px, env(safe-area-inset-bottom)) !important; width: auto !important; z-index: 60 !important; transform-origin: bottom center !important; }
+	/* Rises from the bottom edge like the other phone sheets. */
+	.q-mem-pop { transition: transform var(--q-slow) var(--q-ease) !important; }
+	.q-mem-pop[data-state="closed"] { transform: translateY(calc(100% + 24px)) !important; opacity: 1 !important; transition-duration: 160ms !important; transition-timing-function: var(--q-ease-in) !important; }
 }
 
 /* ---------- Memory aura ----------

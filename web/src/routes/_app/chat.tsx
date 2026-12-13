@@ -203,6 +203,7 @@ function ChatsPanel({
 
 	return (
 		<Panel
+			brand
 			title="Chats"
 			action={
 				<span style={{ display: "flex", gap: 6 }}>

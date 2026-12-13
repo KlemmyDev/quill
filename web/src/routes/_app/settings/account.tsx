@@ -141,7 +141,7 @@ function Account() {
 			className="q-pad"
 		>
 			<div
-				className="q-sheet"
+				className="q-unframe"
 				style={{
 					maxWidth: 860,
 					background: "var(--q-c-ffffff)",
