@@ -104,6 +104,7 @@ pub async fn get_project(State(s): State<AppState>, ReadyUser(who): ReadyUser, P
         "allow": Project::list(&p.allow_cmds),
         "deny": Project::list(&p.deny_cmds),
         "hidden": hidden,
+        "connectors": Project::list(&p.connectors),
         "notes": notes,
         "files": files,
         "head": head.trim(),
@@ -120,6 +121,7 @@ pub struct EditProject {
     allow: Option<Vec<String>>,
     deny: Option<Vec<String>>,
     hidden: Option<Vec<String>>,
+    connectors: Option<Vec<String>>,
 }
 
 fn clean(v: Vec<String>) -> String {
@@ -131,12 +133,21 @@ pub async fn edit_project(State(s): State<AppState>, ReadyUser(who): ReadyUser, 
     grown_up(&who)?;
     let p = code::project(&s.db, &who.user.id, &id).await?;
     let name = b.name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or(p.name.clone());
-    sqlx::query("UPDATE code_projects SET name = ?, description = ?, allow_cmds = ?, deny_cmds = ?, hidden = ?, updated_at = ? WHERE id = ?")
+    // Only connectors this person may actually use.
+    let connectors = match b.connectors {
+        Some(want) => {
+            let usable: Vec<String> = crate::connectors::usable(&s.db, &who.user).await?.into_iter().map(|c| c.id).collect();
+            clean(want.into_iter().filter(|id| usable.contains(id)).collect())
+        }
+        None => p.connectors.clone(),
+    };
+    sqlx::query("UPDATE code_projects SET name = ?, description = ?, allow_cmds = ?, deny_cmds = ?, hidden = ?, connectors = ?, updated_at = ? WHERE id = ?")
         .bind(name.chars().take(60).collect::<String>())
         .bind(b.description.map(|d| d.trim().to_string()).unwrap_or(p.description.clone()))
         .bind(b.allow.map(clean).unwrap_or(p.allow_cmds.clone()))
         .bind(b.deny.map(clean).unwrap_or(p.deny_cmds.clone()))
         .bind(b.hidden.map(clean).unwrap_or(p.hidden.clone()))
+        .bind(&connectors)
         .bind(now())
         .bind(&p.id)
         .execute(&s.db)

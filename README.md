@@ -194,6 +194,11 @@ owner's folder (`users/<name>/code/<project>/repo`).
   always blocked, and private files (`.env`, `.ssh/`, `*.key` by default) can't
   be opened. Commands run as the Quill user inside the container, with a
   3-minute limit. They are not network-isolated: the container is the sandbox.
+- **Connectors work in tasks too.** Switch them on per project under the
+  project's rules. Each tool keeps its Allow / Ask / Off setting: Ask tools
+  stop the task with a "Quill wants to use …" card, and while planning only
+  Look tools are offered. Calls show in "What Quill did" and in the
+  connector's activity log.
 - **Two tasks work at once**, and each model step takes a chat slot only while
   it runs, so family chats stay quick.
 - Whenever Quill needs you (a plan, a command, a question) it saves where it

@@ -28,8 +28,10 @@ use sqlx::SqlitePool;
 use tokio::{process::Command, sync::Semaphore};
 
 use crate::{
+    connectors,
     error::{AppError, AppResult},
     llm::{self, ToolCall},
+    routes::chat_tools::Live,
     state::AppState,
     store,
     util::now,
@@ -72,6 +74,7 @@ pub struct Project {
     pub allow_cmds: String,
     pub deny_cmds: String,
     pub hidden: String,
+    pub connectors: String,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -491,7 +494,7 @@ fn tools(planning: bool) -> Value {
     Value::Array(t)
 }
 
-async fn system_prompt(wt: &Path, p: &Project, planning: bool, rules: &[String]) -> String {
+async fn system_prompt(wt: &Path, p: &Project, planning: bool, rules: &[String], conns: &[String]) -> String {
     let notes = tokio::fs::read_to_string(wt.join("QUILL.md")).await.unwrap_or_default();
     let files = list_files(wt, "", rules).await;
     let mut s = format!(
@@ -511,6 +514,14 @@ async fn system_prompt(wt: &Path, p: &Project, planning: bool, rules: &[String])
     }
     if !notes.trim().is_empty() {
         s.push_str(&format!("Project notes (QUILL.md):\n{}\n\n", cap(&notes, 6000)));
+    }
+    if !conns.is_empty() {
+        s.push_str(&format!(
+            "You can also use tools from these connectors: {}. Use them when the task needs information from \
+             those systems instead of guessing, and never put their keys or tokens into the project's files. \
+             Some of them check with the person first; if one is turned down, carry on without it.\n\n",
+            conns.join(", ")
+        ));
     }
     s.push_str(&format!("Files:\n{}", cap(&files, 4000)));
     s
@@ -566,14 +577,19 @@ async fn run(s: &AppState, task_id: &str, user: &store::User, resume: Resume) ->
     let rules = Project::list(&p.hidden);
     let mut allow = Project::list(&p.allow_cmds);
     let deny = Project::list(&p.deny_cmds);
+    let all_live = crate::routes::chat_tools::live_for(s, user, &Project::list(&p.connectors)).await?;
 
     let planning = match resume {
         Resume::StartPlan => false,
         _ => t.status == "planning" || (t.plan_first && t.plan.is_none() && matches!(resume, Resume::Fresh)),
     };
+    // While planning, only connector tools that look (never change anything).
+    let live: Vec<&Live> = all_live.iter().filter(|l| !planning || l.tool.group == "look").collect();
+    let mut conn_names: Vec<String> = live.iter().map(|l| l.connector.name.clone()).collect();
+    conn_names.dedup();
     let mut convo: Vec<Value> = serde_json::from_str(&t.convo).unwrap_or_default();
     if convo.is_empty() {
-        convo.push(json!({ "role": "system", "content": system_prompt(&wt, &p, planning, &rules).await }));
+        convo.push(json!({ "role": "system", "content": system_prompt(&wt, &p, planning, &rules, &conn_names).await }));
         convo.push(json!({ "role": "user", "content": t.prompt }));
     }
     set_status(&s.db, task_id, if planning { "planning" } else { "working" }).await;
@@ -582,7 +598,7 @@ async fn run(s: &AppState, task_id: &str, user: &store::User, resume: Resume) ->
     match resume {
         Resume::Fresh | Resume::Continue => {}
         Resume::StartPlan => {
-            convo[0] = json!({ "role": "system", "content": system_prompt(&wt, &p, false, &rules).await });
+            convo[0] = json!({ "role": "system", "content": system_prompt(&wt, &p, false, &rules, &conn_names).await });
             convo.push(json!({ "role": "user", "content": "The plan looks good. Go ahead and do it now." }));
             event(&s.db, task_id, "note", json!({ "text": "Plan approved" })).await;
         }
@@ -593,7 +609,27 @@ async fn run(s: &AppState, task_id: &str, user: &store::User, resume: Resume) ->
         Resume::Approve { allow: yes, always } => {
             let call: Option<ToolCall> = t.pending.as_deref().and_then(|j| serde_json::from_str(j).ok());
             sqlx::query("UPDATE code_tasks SET pending = NULL WHERE id = ?").bind(task_id).execute(&s.db).await?;
-            if let Some(call) = call {
+            if let Some(l) = call.as_ref().and_then(|c| all_live.iter().find(|l| l.llm_name == c.name)) {
+                let call = call.clone().unwrap();
+                let summary = connectors::summary(&l.tool.name, &call.args);
+                let result = if yes {
+                    if always && l.connector.user_id == user.id {
+                        let mut policy = l.connector.policy();
+                        policy.insert(l.tool.name.clone(), "allow".into());
+                        let _ = sqlx::query("UPDATE connectors SET policy = ? WHERE id = ?")
+                            .bind(serde_json::to_string(&policy).unwrap())
+                            .bind(&l.connector.id)
+                            .execute(&s.db)
+                            .await;
+                    }
+                    run_connector(s, user, task_id, l, &call, true).await
+                } else {
+                    connectors::log(&s.db, &l.connector, &user.id, &l.tool.name, &summary, "denied", None).await;
+                    event(&s.db, task_id, "note", json!({ "text": format!("You said no to {}: {summary}", l.connector.name) })).await;
+                    "The person said no, so this wasn't run. Carry on without it.".into()
+                };
+                convo.push(json!({ "role": "tool", "tool_call_id": call.id, "name": call.name, "content": result }));
+            } else if let Some(call) = call {
                 let cmd = call.args["command"].as_str().unwrap_or("").to_string();
                 let result = if yes {
                     if always {
@@ -617,7 +653,10 @@ async fn run(s: &AppState, task_id: &str, user: &store::User, resume: Resume) ->
         }
     }
 
-    let tools_v = tools(planning);
+    let mut tools_v = tools(planning);
+    if let (Some(list), Value::Array(extra)) = (tools_v.as_array_mut(), crate::routes::chat_tools::tool_specs_ref(&live)) {
+        list.extend(extra);
+    }
     let mut steps = t.steps;
     let mut warned = false;
     loop {
@@ -686,6 +725,31 @@ async fn run(s: &AppState, task_id: &str, user: &store::User, resume: Resume) ->
             return finish(s, task_id, &wt, &base, &convo, steps, &t.title, &turn.content).await;
         }
         for call in turn.calls {
+            if let Some(l) = live.iter().find(|l| l.llm_name == call.name) {
+                if l.rule == "ask" {
+                    let card = json!({
+                        "connector": l.connector.name, "kind": l.connector.kind, "tool": l.tool.name,
+                        "description": l.tool.description, "group": l.tool.group,
+                        "summary": connectors::summary(&l.tool.name, &call.args),
+                        "can_always": l.connector.user_id == user.id,
+                    });
+                    // The card rides along with the waiting call, so the page can show it.
+                    let mut pending = serde_json::to_value(&call).unwrap_or(json!({}));
+                    pending["connector"] = card.clone();
+                    sqlx::query("UPDATE code_tasks SET pending = ? WHERE id = ?")
+                        .bind(pending.to_string())
+                        .bind(task_id)
+                        .execute(&s.db)
+                        .await?;
+                    save(&s.db, task_id, &convo, steps).await;
+                    event(&s.db, task_id, "approval", card).await;
+                    set_status(&s.db, task_id, "needs_you").await;
+                    return Ok(());
+                }
+                let out = run_connector(s, user, task_id, l, &call, false).await;
+                convo.push(json!({ "role": "tool", "tool_call_id": call.id, "name": call.name, "content": out }));
+                continue;
+            }
             let a = &call.args;
             let path = a["path"].as_str().unwrap_or("");
             let (ok, out): (bool, String) = match call.name.as_str() {
@@ -780,6 +844,23 @@ async fn run(s: &AppState, task_id: &str, user: &store::User, resume: Resume) ->
         }
         save(&s.db, task_id, &convo, steps).await;
     }
+}
+
+/// Run one connector tool for a task, record it in the step list and the
+/// connector's activity log, and return what the model should see.
+async fn run_connector(s: &AppState, user: &store::User, task_id: &str, l: &Live, call: &ToolCall, approved: bool) -> String {
+    let summary = connectors::summary(&l.tool.name, &call.args);
+    let (ok, out) = match connectors::call(&s.http, &l.connector, &l.tool.name, &call.args).await {
+        Ok(text) => (true, if text.is_empty() { "Done.".to_string() } else { text }),
+        Err(e) => (false, format!("That didn't work: {e}")),
+    };
+    let outcome = if !ok { "failed" } else if approved { "allowed" } else { "ran" };
+    connectors::log(&s.db, &l.connector, &user.id, &l.tool.name, &summary, outcome, None).await;
+    event(&s.db, task_id, "tool", json!({
+        "name": "connector", "connector": l.connector.name, "kind": l.connector.kind, "tool": l.tool.name,
+        "args": { "summary": summary }, "ok": ok, "output": cap(&out, 1200), "approved": approved,
+    })).await;
+    out
 }
 
 /// Arguments worth showing in the step list (not whole file contents).

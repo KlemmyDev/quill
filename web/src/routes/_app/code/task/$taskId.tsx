@@ -10,6 +10,7 @@ import {
 	StatusPill,
 	Steps,
 } from "#/components/Code";
+import { ConnIcon } from "#/components/Connectors";
 import { ConfirmDialog } from "#/components/Dialog";
 import { C } from "#/components/shell";
 import { ACTIVE, codeApi, type TaskDetail } from "#/lib/code";
@@ -345,6 +346,77 @@ function Now({
 		}
 		case "needs_you": {
 			const cmd = d.pending?.args?.command ?? "";
+			const conn = d.pending?.connector;
+			if (conn) {
+				const danger = conn.group === "danger";
+				return (
+					<Card
+						tone={danger ? "var(--q-c-fdecec)" : "var(--q-c-fdf0e3)"}
+						edge={danger ? "var(--q-c-f3c7c3)" : "var(--q-c-f6d6b4)"}
+						title={`Quill wants to use ${conn.connector}`}
+						sub={conn.description}
+					>
+						<div
+							style={{
+								display: "flex",
+								alignItems: "center",
+								gap: 12,
+								padding: "12px 14px",
+								background: "var(--q-c-ffffff)",
+								border: `1px solid ${C.line}`,
+								borderRadius: 12,
+							}}
+						>
+							<ConnIcon kind={conn.kind} name={conn.connector} size={32} />
+							<span style={{ fontWeight: 600, fontSize: 15, color: C.ink }}>
+								{conn.summary || conn.tool}
+							</span>
+						</div>
+						<div
+							style={{
+								display: "flex",
+								gap: 8,
+								flexWrap: "wrap",
+								marginTop: 14,
+							}}
+						>
+							<button
+								type="button"
+								className="q-btn"
+								disabled={busy}
+								onClick={() => act(() => codeApi.approve(t.id, true))}
+								style={dark}
+							>
+								Allow once
+							</button>
+							{conn.can_always && !danger && (
+								<button
+									type="button"
+									className="q-btn"
+									disabled={busy}
+									onClick={() => act(() => codeApi.approve(t.id, true, true))}
+									style={light}
+								>
+									Always allow {conn.tool.replace(/_/g, " ")}
+								</button>
+							)}
+							<button
+								type="button"
+								className="q-btn"
+								disabled={busy}
+								onClick={() => act(() => codeApi.approve(t.id, false))}
+								style={{
+									...pill,
+									background: "transparent",
+									color: "var(--q-c-b42318)",
+								}}
+							>
+								Deny
+							</button>
+						</div>
+					</Card>
+				);
+			}
 			return (
 				<Card
 					tone="var(--q-c-fdf0e3)"

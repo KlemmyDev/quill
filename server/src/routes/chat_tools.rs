@@ -34,6 +34,11 @@ pub struct Live {
 pub async fn live(s: &AppState, user: &User, chat_id: &str) -> Result<Vec<Live>, AppError> {
     let chat = store::own_chat(&s.db, &user.id, chat_id).await?;
     let on: Vec<String> = serde_json::from_str(&chat.tools).unwrap_or_default();
+    live_for(s, user, &on).await
+}
+
+/// Tools from the given connectors that this person may use (chats and code).
+pub async fn live_for(s: &AppState, user: &User, on: &[String]) -> Result<Vec<Live>, AppError> {
     if on.is_empty() {
         return Ok(vec![]);
     }
@@ -69,7 +74,22 @@ pub struct Outcome {
     pub stopped: bool,
 }
 
-fn tool_specs(live: &[Live]) -> Value {
+/// The same, for a filtered list.
+pub fn tool_specs_ref(live: &[&Live]) -> Value {
+    Value::Array(
+        live.iter()
+            .map(|l| {
+                json!({ "type": "function", "function": {
+                    "name": l.llm_name,
+                    "description": format!("[{}] {}", l.connector.name, l.tool.description),
+                    "parameters": l.tool.schema,
+                }})
+            })
+            .collect(),
+    )
+}
+
+pub fn tool_specs(live: &[Live]) -> Value {
     Value::Array(
         live.iter()
             .map(|l| {

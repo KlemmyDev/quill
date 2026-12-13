@@ -78,7 +78,20 @@ export interface TaskDetail {
 	project: { id: string; name: string; branch: string };
 	events: CodeEvent[];
 	diff: FileDiff[];
-	pending: { name: string; args: { command?: string } } | null;
+	pending: {
+		name: string;
+		args: { command?: string };
+		/** Set when the waiting step is a connector tool, not a command. */
+		connector?: {
+			connector: string;
+			kind: import("./connectors").Kind;
+			tool: string;
+			description: string;
+			group: "look" | "change" | "danger";
+			summary: string;
+			can_always: boolean;
+		};
+	} | null;
 	context_size: number | null;
 }
 
@@ -87,6 +100,7 @@ export interface ProjectDetail {
 	allow: string[];
 	deny: string[];
 	hidden: string[];
+	connectors: string[];
 	notes: string;
 	files: string[];
 	head: string;
@@ -117,6 +131,7 @@ export const codeApi = {
 			allow: string[];
 			deny: string[];
 			hidden: string[];
+			connectors: string[];
 		}>,
 	) => request<{ ok: true }>("PATCH", `/code/projects/${id}`, b),
 	deleteProject: (id: string) =>

@@ -23,7 +23,7 @@ mod llm;
 mod memory;
 mod prompts;
 mod push;
-mod routes;
+pub mod routes;
 mod routing;
 mod skills;
 mod slots;

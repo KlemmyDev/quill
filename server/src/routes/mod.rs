@@ -9,7 +9,7 @@ use crate::state::AppState;
 
 mod artifacts;
 mod auth;
-mod chat_tools;
+pub mod chat_tools;
 mod chats;
 mod files;
 mod limits;

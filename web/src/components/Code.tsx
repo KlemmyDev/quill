@@ -372,6 +372,13 @@ const TOOL_LABEL: Record<string, (a: Record<string, unknown>) => string> = {
 	run_command: (a) => `Ran ${a.command}`,
 };
 
+/** A connector step reads "Proxmox · shut down VM 112". */
+function stepLabel(name: string, data: Record<string, any>): string {
+	if (name === "connector")
+		return `${data.connector} · ${data.args?.summary || data.tool}`;
+	return (TOOL_LABEL[name] ?? (() => name))(data.args ?? {});
+}
+
 function ToolIcon({ name, ok }: { name: string; ok: boolean }) {
 	const color = ok ? C.good : "var(--q-c-b42318)";
 	const d: Record<string, string> = {
@@ -381,6 +388,7 @@ function ToolIcon({ name, ok }: { name: string; ok: boolean }) {
 		write_file: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z",
 		edit_file: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z",
 		run_command: "M4 17l6-5-6-5M12 19h8",
+		connector: "M9 2.5v4M15 2.5v4M6.5 6.5h11v4.5a5.5 5.5 0 01-11 0zM12 16.5v5",
 	};
 	return (
 		<span
@@ -527,7 +535,7 @@ export function Steps({
 						</li>
 					);
 				const name: string = e.data.name;
-				const label = (TOOL_LABEL[name] ?? (() => name))(e.data.args ?? {});
+				const label = stepLabel(name, e.data);
 				const out: string = e.data.output ?? "";
 				const isOpen = open === e.id;
 				const detail = name === "edit_file" ? editPreview(e.data.args) : out;

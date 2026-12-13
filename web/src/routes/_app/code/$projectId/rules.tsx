@@ -2,8 +2,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { dark, light } from "#/components/Code";
+import { ConnIcon } from "#/components/Connectors";
 import { C } from "#/components/shell";
 import { codeApi } from "#/lib/code";
+import { connApi } from "#/lib/connectors";
 import { CodeShell } from "../index";
 import { BackLink } from "./index";
 
@@ -22,6 +24,9 @@ function Rules() {
 	const [allow, setAllow] = useState<string[]>([]);
 	const [deny, setDeny] = useState<string[]>([]);
 	const [hidden, setHidden] = useState<string[]>([]);
+	const [conns, setConns] = useState<string[]>([]);
+	const cq = useQuery({ queryKey: ["connectors"], queryFn: connApi.list });
+	const available = [...(cq.data?.mine ?? []), ...(cq.data?.shared ?? [])];
 	const [saved, setSaved] = useState<"idle" | "saving" | "saved">("idle");
 	const [err, setErr] = useState<string | null>(null);
 	useEffect(() => {
@@ -30,12 +35,19 @@ function Rules() {
 		setAllow(q.data.allow);
 		setDeny(q.data.deny);
 		setHidden(q.data.hidden);
+		setConns(q.data.connectors ?? []);
 	}, [q.data]);
 	async function save() {
 		setSaved("saving");
 		setErr(null);
 		try {
-			await codeApi.editProject(projectId, { notes, allow, deny, hidden });
+			await codeApi.editProject(projectId, {
+				notes,
+				allow,
+				deny,
+				hidden,
+				connectors: conns,
+			});
 			await qc.invalidateQueries({ queryKey: ["code", "project", projectId] });
 			setSaved("saved");
 			setTimeout(() => setSaved("idle"), 1800);
@@ -143,6 +155,79 @@ function Rules() {
 						placeholder="rm -rf"
 						tone="var(--q-c-b42318)"
 					/>
+					<section style={box}>
+						<h2 style={h2}>Connectors</h2>
+						<p style={sub}>
+							Tasks in this project can use these. Each tool keeps its Allow,
+							Ask or Off setting, and Ask tools wait for your yes.
+						</p>
+						{available.length === 0 ? (
+							<p style={{ ...sub, margin: 0 }}>
+								No connectors yet. Add them in Settings → Connections.
+							</p>
+						) : (
+							<div style={{ display: "grid", gap: 6 }}>
+								{available.map((c) => {
+									const on = conns.includes(c.id);
+									return (
+										<label
+											key={c.id}
+											className="q-row"
+											style={{
+												display: "flex",
+												alignItems: "center",
+												gap: 10,
+												padding: "8px 10px",
+												borderRadius: 12,
+												border: `1px solid ${C.line}`,
+												cursor: "pointer",
+												opacity: c.status === "ok" ? 1 : 0.6,
+											}}
+										>
+											<ConnIcon kind={c.kind} name={c.name} size={28} />
+											<span style={{ flex: 1, minWidth: 0 }}>
+												<span
+													style={{
+														display: "block",
+														fontWeight: 600,
+														fontSize: 14,
+													}}
+												>
+													{c.name}
+												</span>
+												<span
+													style={{
+														display: "block",
+														fontSize: 12.5,
+														color: C.quiet,
+													}}
+												>
+													{c.status === "ok"
+														? c.mine
+															? c.place
+															: `${c.owner}'s · look only`
+														: "Needs attention in Connections"}
+												</span>
+											</span>
+											<input
+												type="checkbox"
+												checked={on}
+												onChange={() =>
+													setConns(
+														on
+															? conns.filter((x) => x !== c.id)
+															: [...conns, c.id],
+													)
+												}
+												aria-label={`Let tasks use ${c.name}`}
+												style={{ width: 18, height: 18 }}
+											/>
+										</label>
+									);
+								})}
+							</div>
+						)}
+					</section>
 					<ListEditor
 						title="Files Quill can't open"
 						sub="Passwords and keys stay private. End a folder with /, or use *.ext."
