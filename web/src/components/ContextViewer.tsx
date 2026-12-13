@@ -1,10 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { C, Icon } from "#/components/shell";
 import { api, type ContextPart, type ContextView } from "#/lib/api";
 import { useEscape, usePresence } from "#/lib/motion";
+import { useMe } from "#/lib/session";
 
 // What Quill has in mind for this chat, laid out so you can see it: a bar of
 // where the memory goes, a map of every message (forgotten ones faded), and
@@ -245,6 +246,8 @@ function Body({
 					{size ? `of ${fmt(size)} used · ${pct}%` : "tokens"}
 				</span>
 			</div>
+
+			{!size && <UnknownSize />}
 
 			{/* where it goes */}
 			<div
@@ -833,4 +836,109 @@ function CountUp({ value }: { value: number }) {
 		return () => cancelAnimationFrame(raf);
 	}, [value]);
 	return <>{fmt(shown)}</>;
+}
+
+/** The model didn't say how much one chat holds: explain, and let an admin set it. */
+function UnknownSize() {
+	const me = useMe();
+	const qc = useQueryClient();
+	const [value, setValue] = useState("");
+	const [saving, setSaving] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	const admin = me.role === "admin";
+
+	async function save() {
+		const n = Number.parseInt(value.replace(/[^0-9]/g, ""), 10);
+		if (!n || n < 512) {
+			setError("Enter the number llama-server was started with, like 32768.");
+			return;
+		}
+		setSaving(true);
+		setError(null);
+		try {
+			const m = await api.modelSettings();
+			await api.saveModelSettings({
+				base_url: m.base_url,
+				model: m.model,
+				parallel: m.parallel,
+				ctx_size: n,
+			});
+			await qc.invalidateQueries({ queryKey: ["context"] });
+			await qc.invalidateQueries({ queryKey: ["chat"] });
+		} catch {
+			setError("Couldn't save that. Try Settings, then Model and server.");
+		} finally {
+			setSaving(false);
+		}
+	}
+
+	return (
+		<div
+			style={{
+				marginTop: 12,
+				padding: "12px 14px",
+				borderRadius: 14,
+				background: "#fdf6ea",
+				fontSize: 13.5,
+				lineHeight: 1.5,
+				color: C.ink3,
+			}}
+		>
+			<b style={{ color: C.ink, fontWeight: 600 }}>
+				Quill doesn't know how much this model can hold.
+			</b>{" "}
+			{admin
+				? "The model server didn't say. Enter llama-server's context size (its -c or --ctx-size value) and Quill will show how full each chat is."
+				: "So it can't show how full this chat is yet. An admin can set it in Model and server."}
+			{admin && (
+				<div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+					<input
+						inputMode="numeric"
+						aria-label="Context size in tokens"
+						placeholder="e.g. 32768"
+						value={value}
+						onChange={(e) => setValue(e.target.value)}
+						onKeyDown={(e) => {
+							if (e.key === "Enter") void save();
+						}}
+						className="q-field"
+						style={{
+							flex: 1,
+							minWidth: 0,
+							border: `1px solid ${C.field}`,
+							borderRadius: 10,
+							padding: "0 12px",
+							minHeight: 38,
+							font: "inherit",
+							fontSize: 14,
+							background: "#fff",
+						}}
+					/>
+					<button
+						type="button"
+						onClick={() => void save()}
+						disabled={saving}
+						style={{
+							border: 0,
+							background: C.ink,
+							color: "#fff",
+							borderRadius: 10,
+							padding: "0 14px",
+							minHeight: 38,
+							fontSize: 14,
+							fontWeight: 600,
+							cursor: saving ? "wait" : "pointer",
+						}}
+					>
+						{saving ? "Saving…" : "Save"}
+					</button>
+				</div>
+			)}
+			{error && (
+				<div style={{ color: "#912018", marginTop: 6, fontSize: 13 }}>
+					{error}
+				</div>
+			)}
+		</div>
+	);
 }

@@ -82,7 +82,7 @@ pub async fn probe(http: &reqwest::Client, base_url: &str, api_key: &str) -> Ser
     // `/props` is llama-server specific; llama-swap may not forward it. Best effort.
     if let Ok(r) = with_key(http.get(format!("{b}/props")), api_key).timeout(Duration::from_secs(5)).send().await {
         if let Ok(v) = r.json::<Value>().await {
-            info.ctx_per_slot = v["default_generation_settings"]["n_ctx"].as_i64();
+            info.ctx_per_slot = n_ctx_in_props(&v);
             info.total_slots = v["total_slots"].as_i64();
             if let Some(t) = v["chat_template"].as_str() {
                 info.tools_ready = Some(t.contains("tools") || t.contains("tool_call"));
@@ -92,12 +92,57 @@ pub async fn probe(http: &reqwest::Client, base_url: &str, api_key: &str) -> Ser
     info
 }
 
-/// How many tokens one chat can hold, as llama-server reports it (`/props`).
+/// How many tokens one chat can hold, as llama-server reports it. Builds
+/// differ in where they put it, so look in each known place, then `/slots`.
 pub async fn ctx_per_slot(http: &reqwest::Client, base_url: &str, api_key: &str) -> Option<i64> {
     let b = base_url.trim_end_matches('/').trim_end_matches("/v1");
-    let r = with_key(http.get(format!("{b}/props")), api_key).timeout(Duration::from_secs(4)).send().await.ok()?;
-    let v = r.json::<Value>().await.ok()?;
-    v["default_generation_settings"]["n_ctx"].as_i64().filter(|n| *n > 0)
+    let get = |path: &str| with_key(http.get(format!("{b}{path}")), api_key).timeout(Duration::from_secs(4)).send();
+    match get("/props").await {
+        Ok(r) if r.status().is_success() => {
+            if let Ok(v) = r.json::<Value>().await {
+                if let Some(n) = n_ctx_in_props(&v) {
+                    return Some(n);
+                }
+                tracing::info!("model: /props has no context size; keys: {}", keys_of(&v));
+            }
+        }
+        Ok(r) => tracing::info!(status = %r.status(), "model: /props didn't answer"),
+        Err(e) => tracing::info!(error = %e, "model: /props unreachable"),
+    }
+    // Older and newer builds list each slot with its own size.
+    match get("/slots").await {
+        Ok(r) if r.status().is_success() => r.json::<Value>().await.ok().and_then(|v| n_ctx_in_slots(&v)),
+        Ok(r) => {
+            tracing::info!(status = %r.status(), "model: /slots didn't answer (start llama-server with --slots to allow it)");
+            None
+        }
+        Err(_) => None,
+    }
+}
+
+fn positive(v: &Value) -> Option<i64> {
+    v.as_i64().filter(|n| *n > 0)
+}
+
+/// Where llama-server builds have put the per-slot context size in `/props`.
+pub fn n_ctx_in_props(v: &Value) -> Option<i64> {
+    let d = &v["default_generation_settings"];
+    positive(&d["n_ctx"])
+        .or_else(|| positive(&d["params"]["n_ctx"]))
+        .or_else(|| positive(&v["n_ctx"]))
+        .or_else(|| {
+            // Some builds give the whole context and the slot count.
+            let total = positive(&v["n_ctx_total"]).or_else(|| positive(&v["ctx_size"]))?;
+            Some(total / positive(&v["total_slots"]).unwrap_or(1))
+        })
+}
+
+fn n_ctx_in_slots(v: &Value) -> Option<i64> {
+    v.as_array()?.iter().find_map(|s| positive(&s["n_ctx"]))
+}
+
+fn keys_of(v: &Value) -> String {
+    v.as_object().map(|o| o.keys().cloned().collect::<Vec<_>>().join(", ")).unwrap_or_default()
 }
 
 /// One streamed event from the model, already decoded.
@@ -235,6 +280,17 @@ fn parse_sse_line(line: &str) -> SseLine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_the_context_size_in_each_props_layout() {
+        use serde_json::json;
+        assert_eq!(n_ctx_in_props(&json!({"default_generation_settings": {"n_ctx": 32768}})), Some(32768));
+        assert_eq!(n_ctx_in_props(&json!({"default_generation_settings": {"params": {"n_ctx": 16384}}})), Some(16384));
+        assert_eq!(n_ctx_in_props(&json!({"n_ctx": 8192})), Some(8192));
+        assert_eq!(n_ctx_in_props(&json!({"n_ctx_total": 98304, "total_slots": 3})), Some(32768));
+        assert_eq!(n_ctx_in_props(&json!({"default_generation_settings": {"n_ctx": 0}})), None);
+        assert_eq!(n_ctx_in_slots(&json!([{"id": 0, "n_ctx": 4096}])), Some(4096));
+    }
 
     #[test]
     fn parses_content_reasoning_usage_and_done() {

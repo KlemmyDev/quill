@@ -51,8 +51,10 @@ def handler(args):
             elif self.path.startswith("/v1/models"):
                 self._json({"object": "list", "data": [{"id": "qwen-fake", "object": "model"}]})
             elif self.path.startswith("/props"):
+                per_slot = args.ctx // args.slots
+                gen = {"params": {"n_ctx": per_slot}} if args.props == "params" else {} if args.props == "none" else {"n_ctx": per_slot}
                 self._json({
-                    "default_generation_settings": {"n_ctx": args.ctx // args.slots},
+                    "default_generation_settings": gen,
                     "total_slots": args.slots,
                     "chat_template": "{% if tools %}...{% endif %}",
                 })
@@ -118,6 +120,8 @@ if __name__ == "__main__":
     p.add_argument("--ctx", type=int, default=98304)
     p.add_argument("--delay", type=float, default=0.04, help="seconds between words")
     p.add_argument("--api-key", default="", help="require this key, like llama-server --api-key")
+    p.add_argument("--props", default="default", choices=["default", "params", "none"],
+                   help="where /props puts the context size (builds differ)")
     a = p.parse_args()
     print(f"fake llama-server on http://127.0.0.1:{a.port}")
     ThreadingHTTPServer(("127.0.0.1", a.port), handler(a)).serve_forever()
