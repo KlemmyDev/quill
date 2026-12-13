@@ -817,3 +817,16 @@ body:has(.q-panel-sheet[data-open="true"]) .q-install-tip { display: none !impor
   .q-model-now { grid-template-columns: minmax(0, 1fr) !important; }
   .q-perf-grid { grid-template-columns: minmax(0, 1fr) !important; }
 }
+
+/* Artifact skills Quill follows, on the building card */
+.q-skill-pill {
+	font-size: 12px;
+	font-weight: 600;
+	padding: 2px 9px;
+	border-radius: 999px;
+	background: var(--q-c-fdf1e4);
+	color: var(--q-c-b25b14);
+	animation: q-skill-in 0.3s var(--q-ease) both;
+}
+@keyframes q-skill-in { from { opacity: 0; transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { .q-skill-pill { animation: none; } }

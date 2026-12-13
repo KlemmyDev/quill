@@ -512,6 +512,7 @@ export type StreamEvent =
 			scale?: number | null;
 	  }
 	| { type: "memories"; memories: UsedMemory[] }
+	| { type: "skills"; skills: string[] }
 	| { type: "reasoning"; text: string }
 	| { type: "delta"; text: string }
 	| ({ type: "step" } & import("./connectors").ToolStep)

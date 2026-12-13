@@ -475,7 +475,7 @@ export function LiveMessage({
 						<div
 							className={live.asks.length || live.pending ? undefined : "caret"}
 						>
-							<RichText parts={liveSegments(live.text)} />
+							<RichText parts={liveSegments(live.text)} skills={reply.skills} />
 						</div>
 					)}
 					{live.asks.length > 0 && <AskCard asks={live.asks} />}

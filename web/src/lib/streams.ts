@@ -28,6 +28,8 @@ export interface LiveReply {
 	text: string;
 	reasoning: string;
 	memories?: UsedMemory[];
+	/** Artifact skills Quill added for this reply. */
+	skills?: string[];
 	/** Tokens the prompt took, and how many one chat can hold (from "start"). */
 	prompt?: number;
 	size?: number | null;
@@ -181,6 +183,9 @@ export async function startReply(
 								break;
 							case "memories":
 								patch(chatId, { memories: e.memories });
+								break;
+							case "skills":
+								patch(chatId, { skills: e.skills });
 								break;
 							case "start":
 								// The server's measure of how far rough counts are off for

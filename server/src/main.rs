@@ -22,6 +22,7 @@ mod memory;
 mod prompts;
 mod push;
 mod routes;
+mod skills;
 mod slots;
 mod state;
 mod store;

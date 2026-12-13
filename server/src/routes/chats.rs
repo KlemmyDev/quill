@@ -74,7 +74,7 @@ pub async fn context(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(
     let history = store::messages(&s.db, &chat.id).await?;
     let model = store::model_settings(&s.db, &s.cfg).await?;
     let per_slot = s.per_slot(&model).await.map(|v| v as usize);
-    let Prompt { mut parts, .. } = build_prompt(&s, &who.user, &history, per_slot).await?;
+    let Prompt { mut parts, .. } = build_prompt(&s, &who.user, &history, per_slot, false).await?;
 
     // The estimate is rough (characters / 3). When the model has counted the
     // last reply itself, scale every part so the total matches its count.
@@ -298,6 +298,8 @@ struct Prompt {
     msgs: Vec<ChatMessage>,
     parts: Vec<Part>,
     used: Vec<Value>,
+    /// Titles of the artifact skills added for this request.
+    skills: Vec<String>,
 }
 
 fn preview_of(text: &str) -> String {
@@ -315,7 +317,7 @@ fn preview_of(text: &str) -> String {
 /// Room kept free for the reply itself.
 const REPLY_ROOM: usize = 1024;
 
-async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: Option<usize>) -> Result<Prompt, AppError> {
+async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: Option<usize>, force_artifact: bool) -> Result<Prompt, AppError> {
     // A file can use up to half of what fits in one chat.
     let file_chars = per_slot.map(|t| t * CHARS_PER_TOKEN / 2).unwrap_or(60_000).max(4_000);
     let mut msgs: Vec<ChatMessage> = vec![];
@@ -452,6 +454,25 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
         }
         m.content = c;
     }
+    // Design and writing skills, only when an artifact is on its way.
+    let chat_has_artifact = history.iter().any(|m| m.role == "assistant" && m.content.contains("[[artifact:"));
+    let mut skill_titles = vec![];
+    if force_artifact || crate::skills::wants_artifact(&latest, chat_has_artifact) {
+        // The artifact being changed (its title and start) helps pick the topic.
+        let context: String = msgs.iter().rev().skip(1).find(|m| m.role == "assistant").map(|m| m.content.chars().take(3000).collect()).unwrap_or_default();
+        let all = crate::skills::active(&s.db).await;
+        let chosen = crate::skills::choose(&all, &latest, &context, user.role == store::Role::Kid);
+        if !chosen.is_empty() {
+            let block = crate::skills::prompt_block(&chosen);
+            system.push_str("\n\n");
+            system.push_str(&block);
+            let total: usize = chosen.iter().map(|k| k.body.len()).sum::<usize>().max(1);
+            for k in &chosen {
+                parts.push(Part { kind: "skill", id: Some(k.id.clone()), label: k.title.clone(), role: None, tokens: 0, kept: true, folded: false, preview: Some(k.summary.clone()), chars: (block.len() * k.body.len() / total).max(1) });
+            }
+            skill_titles = chosen.into_iter().map(|k| k.title).collect();
+        }
+    }
     let full_tokens = ((system.len() + msgs.iter().map(|m| m.content.len()).sum::<usize>()).div_ceil(CHARS_PER_TOKEN)) as i64;
     if let Some(slot) = per_slot {
         // Keep the newest messages that fit alongside the instructions and
@@ -478,7 +499,7 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
     for p in &mut parts {
         p.tokens = p.chars.div_ceil(CHARS_PER_TOKEN) as i64;
     }
-    Ok(Prompt { full_tokens, msgs, parts, used })
+    Ok(Prompt { full_tokens, msgs, parts, used, skills: skill_titles })
 }
 
 async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Event>, opts: Opts) -> Result<(), AppError> {
@@ -487,7 +508,7 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     let per_slot = s.per_slot(&model).await.map(|v| v as usize);
 
     let history = store::messages(&s.db, chat_id).await?;
-    let Prompt { mut msgs, used, full_tokens, parts } = build_prompt(s, user, &history, per_slot).await?;
+    let Prompt { mut msgs, used, full_tokens, parts, skills } = build_prompt(s, user, &history, per_slot, opts.artifact).await?;
     if let (Some(n), Some(sys)) = (effort.nudge(), msgs.first_mut()) {
         sys.content.push_str("\n\n");
         sys.content.push_str(n);
@@ -502,6 +523,9 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     let latest = history.iter().rev().find(|m| m.role == "user").map(|m| m.content.clone()).unwrap_or_default();
     if !used.is_empty() {
         let _ = tx.send(ev("memories", &json!({ "memories": used }))).await;
+    }
+    if !skills.is_empty() {
+        let _ = tx.send(ev("skills", &json!({ "skills": skills }))).await;
     }
     let used_json = (!used.is_empty()).then(|| Value::Array(used).to_string());
 

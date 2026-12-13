@@ -328,6 +328,10 @@ pub async fn version(db: &SqlitePool, id: &str, v: i64) -> sqlx::Result<Option<V
 
 /// A page safe to show in the locked-down frame. Markdown is shown by the
 /// app itself, so it never comes here.
+/// Quill Kit, shared with the web app: styles and helpers every artifact gets.
+pub const KIT_CSS: &str = include_str!("../../web/src/kit/kit.css");
+pub const KIT_JS: &str = include_str!("../../web/src/kit/kit.js");
+
 pub fn frame_html(kind: &str, content: &str) -> String {
     match kind {
         "svg" => format!(
@@ -336,13 +340,17 @@ pub fn frame_html(kind: &str, content: &str) -> String {
              </head><body>{content}</body></html>"
         ),
         _ => {
-            let lower = content.trim_start().to_ascii_lowercase();
+            let kit = format!("<style>{KIT_CSS}</style><script>{KIT_JS}</script>");
+            let trimmed = content.trim_start();
+            let lower = trimmed.to_ascii_lowercase();
             if lower.starts_with("<!doctype") || lower.starts_with("<html") {
-                content.to_string()
+                // The kit goes first, so the page's own styles win.
+                let rest = if lower.starts_with("<!doctype") { &trimmed[trimmed.find('>').map_or(0, |i| i + 1)..] } else { trimmed };
+                format!("<!doctype html>{kit}{rest}")
             } else {
                 format!(
                     "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
-                     <style>body{{font-family:system-ui,-apple-system,sans-serif;margin:24px;line-height:1.5}}</style></head><body>{content}</body></html>"
+                     {kit}</head><body>{content}</body></html>"
                 )
             }
         }

@@ -7,6 +7,7 @@ const TABS = [
 	{ to: "/settings/model", label: "Overview" },
 	{ to: "/settings/model/models", label: "Models" },
 	{ to: "/settings/model/performance", label: "Performance" },
+	{ to: "/settings/model/skills", label: "Skills" },
 ] as const;
 
 type Tab = (typeof TABS)[number]["to"];

@@ -11,6 +11,8 @@ const ARTIFACTS: &str = "\n\nWhen the person asks you to make something to use o
     Rules for artifacts: one self-contained HTML file with inline <style> and <script>; no links to \
     other sites, no external scripts, fonts or images (it runs with no internet); friendly design \
     with large, readable text that works on phones and tablets; it must work when opened. \
+    Every page already has the Quill Kit (ready-made styles with k- classes, and a Kit helper); \
+    when you make one, skills added below explain how to use it. \
     Use type=\"markdown\" instead for a plain document like a plan or letter. Never put an artifact \
     inside a code block. To change an artifact, write the whole artifact again with the same title. \
     For ordinary questions, just answer: don't make an artifact.";

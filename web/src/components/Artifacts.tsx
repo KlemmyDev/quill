@@ -72,7 +72,13 @@ export function KindIcon({
 }
 
 /** A reply's text with its artifacts shown as cards. */
-export function RichText({ parts }: { parts: Segment[] }) {
+export function RichText({
+	parts,
+	skills,
+}: {
+	parts: Segment[];
+	skills?: string[];
+}) {
 	return (
 		<>
 			{parts.map((p, i) =>
@@ -86,8 +92,14 @@ export function RichText({ parts }: { parts: Segment[] }) {
 						version={p.version}
 					/>
 				) : (
-					// biome-ignore lint/suspicious/noArrayIndexKey: parts keep their order
-					<BuildingCard key={i} title={p.title} chars={p.chars} done={p.done} />
+					<BuildingCard
+						// biome-ignore lint/suspicious/noArrayIndexKey: parts keep their order
+						key={i}
+						title={p.title}
+						chars={p.chars}
+						done={p.done}
+						skills={skills}
+					/>
 				),
 			)}
 		</>
@@ -185,10 +197,12 @@ function BuildingCard({
 	title,
 	chars,
 	done,
+	skills,
 }: {
 	title: string;
 	chars: number;
 	done: boolean;
+	skills?: string[];
 }) {
 	// A rough sense of progress: most pages Quill writes are a few thousand characters.
 	const pct = done ? 100 : Math.min(92, Math.round((chars / 6000) * 100));
@@ -237,6 +251,24 @@ function BuildingCard({
 					}}
 				/>
 			</span>
+			{!!skills?.length && (
+				<span
+					style={{
+						display: "flex",
+						flexWrap: "wrap",
+						gap: 6,
+						alignItems: "center",
+					}}
+					title="Design and writing guides Quill is following for this"
+				>
+					<span style={{ fontSize: 12, color: C.quiet }}>Following</span>
+					{skills.map((s) => (
+						<span key={s} className="q-skill-pill">
+							{s}
+						</span>
+					))}
+				</span>
+			)}
 		</div>
 	);
 }

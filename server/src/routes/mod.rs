@@ -15,6 +15,7 @@ mod files;
 mod limits;
 mod memory;
 mod model;
+mod skills;
 mod push;
 mod setup;
 mod sharing;
@@ -85,6 +86,10 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/model/now", get(model::now))
         .route("/admin/model/history", get(model::history))
         .route("/admin/model/rollback", post(model::rollback))
+        .route("/admin/skills", get(skills::list).post(skills::create))
+        .route("/admin/skills/try", get(skills::try_it))
+        .route("/admin/skills/{id}", axum::routing::put(skills::update).delete(skills::remove))
+        .route("/admin/skills/{id}/on", axum::routing::put(skills::toggle))
         .route("/admin/updates", get(updates::status).put(updates::save_prefs))
         .route("/admin/updates/check", post(updates::check))
         .route("/admin/updates/install", post(updates::install))

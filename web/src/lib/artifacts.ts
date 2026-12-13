@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from "react";
+import kitCss from "#/kit/kit.css?raw";
+import kitJs from "#/kit/kit.js?raw";
 import { request } from "./api";
 
 export type ArtifactKind = "html" | "markdown" | "svg";
@@ -97,6 +99,8 @@ const FRAME_CSP =
 	"img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; " +
 	"form-action 'none'; base-uri 'none'";
 const HEAD = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}"><meta name="viewport" content="width=device-width,initial-scale=1">`;
+/** Quill Kit: styles and helpers every page gets (see src/kit). */
+const KIT = `<style>${kitCss}</style><script>${kitJs}</script>`;
 
 export function frameDoc(kind: ArtifactKind, content: string): string {
 	if (kind === "svg")
@@ -105,9 +109,9 @@ export function frameDoc(kind: ArtifactKind, content: string): string {
 	const rest = doctype ? content.slice(doctype[0].length) : content;
 	if (/^\s*<html[\s>]/i.test(rest) || /<head[\s>]/i.test(rest)) {
 		// Ours goes before anything of the page's, so it applies to every script.
-		return `<!doctype html>${HEAD}${rest}`;
+		return `<!doctype html>${HEAD}${KIT}${rest}`;
 	}
-	return `<!doctype html><html><head>${HEAD}<style>body{font-family:system-ui,-apple-system,sans-serif;margin:24px;line-height:1.5}</style></head><body>${rest}</body></html>`;
+	return `<!doctype html><html><head>${HEAD}${KIT}</head><body>${rest}</body></html>`;
 }
 
 export const KIND_LABEL: Record<ArtifactKind, string> = {

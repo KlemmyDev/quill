@@ -219,6 +219,15 @@ accounts → Reading** (by default, under 8 means "just starting").
 - Microphones need Quill on HTTPS (your nginx), as Safari only allows them on
   secure pages.
 
+## Artifact skills and the Quill Kit
+
+Smaller local models make plainer pages, so Quill helps in two ways:
+
+- **The Quill Kit** (`web/src/kit/`) is loaded into every artifact: ready-made styles (cards, big buttons, answer choices that turn green or red, progress bars, flip cards, fraction pies and bars, number lines, bar charts, checklists, print styles, six colour themes) and a small `Kit` helper (shuffle, confetti, read aloud, mark an answer). Pages that use its `k-` classes look good without writing their own CSS. A page's own styles always win.
+- **Skills** (`server/skills/*.md`) are short design and writing guides. They're only added when a message asks for an artifact (or to change one), so ordinary chats stay small. Design and writing go in every time, "For young learners" for kids, plus up to two topic skills picked by words in the request: quizzes, maths pictures, games, flashcards, printables, charts and trackers, plans and documents. That's roughly 1,000 to 1,600 extra tokens per artifact request.
+
+Admins manage them under Settings → Model and server → Skills: switch any off, add your own (a name, trigger words, and the rules), and try a request to see which skills it would bring in.
+
 ## Model and server settings
 
 Admins get three tabs under Settings → Model and server:
