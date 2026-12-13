@@ -19,6 +19,7 @@ import {
 } from "#/components/shell";
 import { api, type Chat } from "#/lib/api";
 import { useOpenArtifact } from "#/lib/artifacts";
+import { names, useReads } from "#/lib/kids";
 import { usePresence } from "#/lib/motion";
 import { useMe } from "#/lib/session";
 import { useAnyLive } from "#/lib/streams";
@@ -353,6 +354,8 @@ function ChatsPanel({
 }
 
 function ChatRow({ chat }: { chat: Chat }) {
+	const kid = useMe().role === "kid";
+	const readBy = useReads(kid)?.[chat.id];
 	const params = useParams({ strict: false }) as { chatId?: string };
 	const active = params.chatId === chat.id;
 	const busy = useAnyLive().has(chat.id);
@@ -415,6 +418,28 @@ function ChatRow({ chat }: { chat: Chat }) {
 				>
 					{chat.title}
 				</span>
+				{readBy?.length ? (
+					<span
+						role="img"
+						aria-label={`${names(readBy.map((r) => r.name))} read this`}
+						title={`${names(readBy.map((r) => r.name))} read this`}
+						style={{ alignSelf: "center", display: "grid", flex: "none" }}
+					>
+						<svg
+							width="14"
+							height="14"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke={C.quiet}
+							strokeWidth="2"
+							strokeLinecap="round"
+							aria-hidden="true"
+						>
+							<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+							<circle cx="12" cy="12" r="3" />
+						</svg>
+					</span>
+				) : null}
 				{busy ? (
 					<span
 						style={{

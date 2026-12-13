@@ -285,3 +285,27 @@ mod tests {
         assert!(Limits::default().validate().is_ok());
     }
 }
+
+/// The last 7 days, today included: seconds used and seconds allowed.
+pub async fn week(db: &SqlitePool, user_id: &str) -> (i64, i64) {
+    let tz = time_zone(db).await;
+    let today = now_in(&tz).date();
+    let l = get(db, user_id).await;
+    let (mut used, mut allowed) = (0i64, 0i64);
+    let mut day = today;
+    for _ in 0..7 {
+        used += today_row(db, user_id, &day.to_string()).await.0;
+        let w = window_for(&l, day);
+        allowed += if w.minutes > 0 {
+            w.minutes * 60
+        } else {
+            // No daily cap: the allowed hours are the limit.
+            match (parse_hm(&w.from), parse_hm(&w.until)) {
+                (Some(a), Some(b)) => (b - a).get_seconds().max(0),
+                _ => 0,
+            }
+        };
+        day = day.yesterday().unwrap_or(day);
+    }
+    (used, if l.on { allowed } else { 0 })
+}

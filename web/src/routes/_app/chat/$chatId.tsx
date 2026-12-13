@@ -24,6 +24,7 @@ import { PhoneBar } from "#/components/PhoneBar";
 import { C, ChatHeader, Composer, Disclaimer, Icon } from "#/components/shell";
 import { ApiError, api, compactionOf } from "#/lib/api";
 import { suggestFollowUps } from "#/lib/followups";
+import { names, useReads } from "#/lib/kids";
 import { usePresence } from "#/lib/motion";
 import { useMe } from "#/lib/session";
 import { speak } from "#/lib/speak";
@@ -52,6 +53,7 @@ function chatTools(j?: string): string[] {
 function ChatPage() {
 	const { chatId } = Route.useParams();
 	const me = useMe();
+	const reads = useReads(me.role === "kid");
 	const qc = useQueryClient();
 	const { data, error, isPending } = useQuery({
 		queryKey: ["chat", chatId],
@@ -258,7 +260,9 @@ function ChatPage() {
 									padding: "6px 12px",
 								}}
 							>
-								Mom and Dad can read along with your chats.
+								{reads?.[chatId]?.length
+									? `${names(reads[chatId].map((r) => r.name))} read this chat`
+									: "Mom and Dad can read along with your chats."}
 							</div>
 						)}
 						{messages.map((m, i) =>

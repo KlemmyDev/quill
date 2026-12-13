@@ -66,6 +66,9 @@ pub async fn share(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id
         return Err(AppError::bad("nobody", "Pick at least one person to share with."));
     }
     let kid = who.user.role == Role::Kid;
+    if kid && crate::care::get(&s.db, &who.user.id).await.share == "off" {
+        return Err(AppError::forbidden("Sharing is turned off for you. Ask Mom or Dad."));
+    }
     let before = artifacts::shared_with(&s.db, &a.id).await?;
     // A kid's share waits for a parent. Once approved it stays up, unless
     // they add someone new: that needs a yes again.

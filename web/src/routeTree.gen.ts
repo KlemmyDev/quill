@@ -35,6 +35,9 @@ import { Route as AppCodeProjectIdRulesRouteImport } from './routes/_app/code/$p
 import { Route as AppCodeTaskTaskIdRouteImport } from './routes/_app/code/task/$taskId'
 import { Route as AppSettingsConnectionsIndexRouteImport } from './routes/_app/settings/connections/index'
 import { Route as AppSettingsConnectionsIdRouteImport } from './routes/_app/settings/connections/$id'
+import { Route as AppSettingsKidsIndexRouteImport } from './routes/_app/settings/kids/index'
+import { Route as AppSettingsKidsKidIdRouteImport } from './routes/_app/settings/kids/$kidId'
+import { Route as AppSettingsKidsKidIdLimitsRouteImport } from './routes/_app/settings/kids/$kidId_.limits'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -167,6 +170,22 @@ const AppSettingsConnectionsIdRoute =
     path: '/connections/$id',
     getParentRoute: () => AppSettingsRoute,
   } as any)
+const AppSettingsKidsIndexRoute = AppSettingsKidsIndexRouteImport.update({
+  id: '/kids/',
+  path: '/kids/',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsKidsKidIdRoute = AppSettingsKidsKidIdRouteImport.update({
+  id: '/kids/$kidId',
+  path: '/kids/$kidId',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsKidsKidIdLimitsRoute =
+  AppSettingsKidsKidIdLimitsRouteImport.update({
+    id: '/kids/$kidId_/limits',
+    path: '/kids/$kidId/limits',
+    getParentRoute: () => AppSettingsRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -192,8 +211,11 @@ export interface FileRoutesByFullPath {
   '/code/$projectId/rules': typeof AppCodeProjectIdRulesRoute
   '/code/task/$taskId': typeof AppCodeTaskTaskIdRoute
   '/settings/connections/$id': typeof AppSettingsConnectionsIdRoute
+  '/settings/kids/$kidId': typeof AppSettingsKidsKidIdRoute
   '/code/$projectId/': typeof AppCodeProjectIdIndexRoute
   '/settings/connections/': typeof AppSettingsConnectionsIndexRoute
+  '/settings/kids/': typeof AppSettingsKidsIndexRoute
+  '/settings/kids/$kidId/limits': typeof AppSettingsKidsKidIdLimitsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -218,8 +240,11 @@ export interface FileRoutesByTo {
   '/code/$projectId/rules': typeof AppCodeProjectIdRulesRoute
   '/code/task/$taskId': typeof AppCodeTaskTaskIdRoute
   '/settings/connections/$id': typeof AppSettingsConnectionsIdRoute
+  '/settings/kids/$kidId': typeof AppSettingsKidsKidIdRoute
   '/code/$projectId': typeof AppCodeProjectIdIndexRoute
   '/settings/connections': typeof AppSettingsConnectionsIndexRoute
+  '/settings/kids': typeof AppSettingsKidsIndexRoute
+  '/settings/kids/$kidId/limits': typeof AppSettingsKidsKidIdLimitsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -247,8 +272,11 @@ export interface FileRoutesById {
   '/_app/code/$projectId/rules': typeof AppCodeProjectIdRulesRoute
   '/_app/code/task/$taskId': typeof AppCodeTaskTaskIdRoute
   '/_app/settings/connections/$id': typeof AppSettingsConnectionsIdRoute
+  '/_app/settings/kids/$kidId': typeof AppSettingsKidsKidIdRoute
   '/_app/code/$projectId/': typeof AppCodeProjectIdIndexRoute
   '/_app/settings/connections/': typeof AppSettingsConnectionsIndexRoute
+  '/_app/settings/kids/': typeof AppSettingsKidsIndexRoute
+  '/_app/settings/kids/$kidId_/limits': typeof AppSettingsKidsKidIdLimitsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -276,8 +304,11 @@ export interface FileRouteTypes {
     | '/code/$projectId/rules'
     | '/code/task/$taskId'
     | '/settings/connections/$id'
+    | '/settings/kids/$kidId'
     | '/code/$projectId/'
     | '/settings/connections/'
+    | '/settings/kids/'
+    | '/settings/kids/$kidId/limits'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -302,8 +333,11 @@ export interface FileRouteTypes {
     | '/code/$projectId/rules'
     | '/code/task/$taskId'
     | '/settings/connections/$id'
+    | '/settings/kids/$kidId'
     | '/code/$projectId'
     | '/settings/connections'
+    | '/settings/kids'
+    | '/settings/kids/$kidId/limits'
   id:
     | '__root__'
     | '/'
@@ -330,8 +364,11 @@ export interface FileRouteTypes {
     | '/_app/code/$projectId/rules'
     | '/_app/code/task/$taskId'
     | '/_app/settings/connections/$id'
+    | '/_app/settings/kids/$kidId'
     | '/_app/code/$projectId/'
     | '/_app/settings/connections/'
+    | '/_app/settings/kids/'
+    | '/_app/settings/kids/$kidId_/limits'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -527,6 +564,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsConnectionsIdRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/kids/': {
+      id: '/_app/settings/kids/'
+      path: '/kids'
+      fullPath: '/settings/kids/'
+      preLoaderRoute: typeof AppSettingsKidsIndexRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/kids/$kidId': {
+      id: '/_app/settings/kids/$kidId'
+      path: '/kids/$kidId'
+      fullPath: '/settings/kids/$kidId'
+      preLoaderRoute: typeof AppSettingsKidsKidIdRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/kids/$kidId_/limits': {
+      id: '/_app/settings/kids/$kidId_/limits'
+      path: '/kids/$kidId/limits'
+      fullPath: '/settings/kids/$kidId/limits'
+      preLoaderRoute: typeof AppSettingsKidsKidIdLimitsRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
   }
 }
 
@@ -551,7 +609,10 @@ interface AppSettingsRouteChildren {
   AppSettingsStatusRoute: typeof AppSettingsStatusRoute
   AppSettingsUpdatesRoute: typeof AppSettingsUpdatesRoute
   AppSettingsConnectionsIdRoute: typeof AppSettingsConnectionsIdRoute
+  AppSettingsKidsKidIdRoute: typeof AppSettingsKidsKidIdRoute
   AppSettingsConnectionsIndexRoute: typeof AppSettingsConnectionsIndexRoute
+  AppSettingsKidsIndexRoute: typeof AppSettingsKidsIndexRoute
+  AppSettingsKidsKidIdLimitsRoute: typeof AppSettingsKidsKidIdLimitsRoute
 }
 
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
@@ -562,7 +623,10 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsStatusRoute: AppSettingsStatusRoute,
   AppSettingsUpdatesRoute: AppSettingsUpdatesRoute,
   AppSettingsConnectionsIdRoute: AppSettingsConnectionsIdRoute,
+  AppSettingsKidsKidIdRoute: AppSettingsKidsKidIdRoute,
   AppSettingsConnectionsIndexRoute: AppSettingsConnectionsIndexRoute,
+  AppSettingsKidsIndexRoute: AppSettingsKidsIndexRoute,
+  AppSettingsKidsKidIdLimitsRoute: AppSettingsKidsKidIdLimitsRoute,
 }
 
 const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(

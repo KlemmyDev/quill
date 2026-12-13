@@ -219,6 +219,18 @@ accounts → Reading** (by default, under 8 means "just starting").
 - Microphones need Quill on HTTPS (your nginx), as Safari only allows them on
   secure pages.
 
+## Looking after the kids
+
+Parents and admins get a page for each kid under Settings (it's named after the kids, for example "Emma and Leo").
+
+- **Their week:** chats, time used against what's allowed, things made, recent topics, and anything Quill noticed. Time requests and share requests waiting for a parent sit at the top.
+- **Reading their chats:** read only, and never secret. The kid sees "Dad read this chat" and an eye icon in their chat list. Opening a chat is also recorded in the activity log.
+- **What Quill notices:** two checks run on kids' chats. Personal details like a home address, phone number or email are spotted straight away. When the model has a free slot, a short background check reads each exchange and flags a kid who seems upset, or a conversation that seems unsafe. Each notice appears in the chat, next to the message, and as a notification. "That's fine" clears it.
+- **Notes:** leave a kid a note that appears at the top of their start screen, and they can send back a heart. Ticking "Also tell Quill" adds a private instruction, like "give her harder fraction problems", that only Quill sees, for a week.
+- **Limits:** allowed hours, homework style, learning goals Quill weaves into chats, topics to steer away from, the safety check, making artifacts, and sharing to the family shelf (ask first, or off).
+
+The background check uses the model, so it adds a little work after each kid's reply. It only runs when no one is waiting, and it can be turned off per kid.
+
 ## How connectors work
 
 Connectors give Quill tools in chats: checking Proxmox, reading GitHub, or

@@ -96,7 +96,7 @@ body {
 }
 .q-setting-row { display: grid; grid-template-columns: 220px minmax(0,1fr); gap: 24px; padding: 18px 0; border-bottom: 1px solid var(--q-c-f0f0ec); }
 @media (max-width: 700px) { .q-setting-row { grid-template-columns: 1fr; gap: 10px; } }
-@media (max-width: 760px) {
+@media (max-width: 640px) {
   .q-pad { padding: 20px 16px !important; }
   .q-cards { flex-direction: column; grid-template-columns: minmax(0, 1fr) !important; }
   .q-side-card { width: auto !important; }
@@ -687,7 +687,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 .q-seg-live { animation: q-seg-live 1.2s ease-in-out infinite; }
 @keyframes q-seg-live { 50% { filter: brightness(1.18); } }
 @media (prefers-reduced-motion: reduce) { .q-seg-live { animation: none; } }
-@media (max-width: 760px) {
+@media (max-width: 640px) {
 	.q-shared { flex-direction: column !important; }
 	.q-shared > div:first-child { flex: 1 1 60% !important; }
 	.q-shared-side { width: auto !important; border-left: 0 !important; border-top: 1px solid var(--q-line, var(--q-c-e8e6e0)); flex: none !important; max-height: 44%; }
@@ -728,3 +728,12 @@ body:has(.q-panel-sheet[data-open="true"]) .q-install-tip { display: none !impor
 @media (max-width: 900px) { .q-kid-starts, .q-kid-pics { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
 .q-talk:active { filter: brightness(.95); }
 @media (prefers-reduced-motion: reduce) { .q-talk { transform: none !important; } }
+
+/* ---------- parents reading the kids' chats ---------- */
+@media (max-width: 640px) {
+  .q-kid-review .q-kid-list { width: 100% !important; border-right: 0 !important; }
+  .q-kid-review .q-kid-reader { display: none !important; }
+  .q-kid-review[data-reading] .q-kid-list { display: none !important; }
+  .q-kid-review[data-reading] .q-kid-reader { display: flex !important; }
+  .q-style-pick { grid-template-columns: 1fr !important; }
+}

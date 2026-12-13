@@ -205,7 +205,7 @@ function ShelfTile({ i, delay }: { i: ShelfItem; delay: number }) {
 }
 
 /** Kids' shares waiting for a grown-up. */
-function Requests({ items }: { items: ShelfItem[] }) {
+export function Requests({ items }: { items: ShelfItem[] }) {
 	const qc = useQueryClient();
 	const [busy, setBusy] = useState<string | null>(null);
 	async function act(id: string, yes: boolean) {

@@ -21,6 +21,7 @@ mod sharing;
 mod code;
 mod connectors;
 mod voice;
+mod kids;
 mod updates;
 mod users;
 
@@ -57,6 +58,15 @@ pub fn router(state: AppState) -> Router {
         .route("/users/{id}/limits", get(limits::get).put(limits::put))
         .route("/users/{id}/extra-time", post(limits::extra))
         .route("/users/{id}/time-request", axum::routing::delete(limits::dismiss))
+        .route("/kids", get(kids::overview))
+        .route("/kids/{id}/chats", get(kids::chats))
+        .route("/kids/{id}/chats/{chat}", get(kids::read_chat))
+        .route("/kids/{id}/notes", get(kids::notes).post(kids::add_note))
+        .route("/kids/{id}/care", get(kids::get_care).put(kids::put_care))
+        .route("/kids/notices/{id}/resolve", post(kids::resolve))
+        .route("/notes/me", get(kids::my_notes))
+        .route("/notes/{id}", post(kids::note_action))
+        .route("/chats/reads", get(kids::my_reads))
         .route("/limits/me", get(limits::mine))
         .route("/limits/ask", post(limits::ask))
         .route("/limits/requests", get(limits::requests))

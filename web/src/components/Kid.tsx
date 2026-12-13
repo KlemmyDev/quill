@@ -1,6 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { api } from "#/lib/api";
+import { kidsApi } from "#/lib/kids";
 import { useMe } from "#/lib/session";
 import { speak, stopSpeaking, unlockSpeech, useSpeaking } from "#/lib/speak";
 import { isEarlyReader, useTalk, useVoiceMode } from "#/lib/voice";
@@ -474,10 +475,150 @@ export function KidHome({
 	error: string | null;
 }) {
 	const me = useMe();
-	return isEarlyReader(me) ? (
-		<EarlyHome onSend={onSend} error={error} />
-	) : (
-		<ReadsHome onSend={onSend} error={error} />
+	return (
+		<>
+			<KidNotes early={isEarlyReader(me)} />
+			{isEarlyReader(me) ? (
+				<EarlyHome onSend={onSend} error={error} />
+			) : (
+				<ReadsHome onSend={onSend} error={error} />
+			)}
+		</>
+	);
+}
+
+/** Notes from Mom or Dad, at the top of the start screen, with a heart back. */
+function KidNotes({ early }: { early: boolean }) {
+	const qc = useQueryClient();
+	const { data } = useQuery({
+		queryKey: ["myNotes"],
+		queryFn: kidsApi.myNotes,
+	});
+	const notes = data?.notes ?? [];
+	const [hearted, setHearted] = useState<Set<string>>(new Set());
+	// Mark them seen once they're on screen.
+	useEffect(() => {
+		for (const n of notes)
+			if (!n.seen_at) void kidsApi.noteAction(n.id, "seen");
+	}, [notes]);
+	if (notes.length === 0) return null;
+	async function heart(id: string) {
+		setHearted((h) => new Set(h).add(id));
+		await kidsApi.noteAction(id, "heart");
+		setTimeout(
+			() => void qc.invalidateQueries({ queryKey: ["myNotes"] }),
+			1600,
+		);
+	}
+	return (
+		<div
+			style={{
+				display: "flex",
+				flexDirection: "column",
+				gap: 10,
+				padding: "16px 24px 0",
+				maxWidth: 760,
+				width: "100%",
+				margin: "0 auto",
+				boxSizing: "border-box",
+			}}
+		>
+			{notes.map((n) => {
+				const on = hearted.has(n.id);
+				const from = n.from_name ?? "Mom or Dad";
+				return (
+					<div
+						key={n.id}
+						className="q-rise"
+						style={{
+							display: "flex",
+							alignItems: "center",
+							gap: 12,
+							background: "var(--kid-soft)",
+							borderRadius: 20,
+							padding: "12px 14px",
+						}}
+					>
+						<span
+							aria-hidden="true"
+							style={{
+								width: 38,
+								height: 38,
+								borderRadius: 99,
+								background: n.from_color ?? "var(--kid)",
+								color: "#fff", // theme: keep (white on a person's colour)
+								display: "grid",
+								placeItems: "center",
+								fontWeight: 700,
+								flex: "none",
+							}}
+						>
+							{from.slice(0, 1).toUpperCase()}
+						</span>
+						<div
+							style={{
+								flex: 1,
+								minWidth: 0,
+								fontSize: early ? 19 : 16.5,
+								lineHeight: 1.4,
+							}}
+						>
+							<b
+								style={{
+									fontWeight: 600,
+									display: "block",
+									fontSize: early ? 15 : 13.5,
+									color: C.ink2,
+								}}
+							>
+								Note from {from}
+							</b>
+							{n.text}
+						</div>
+						{early && (
+							<HearButton
+								id={`note-${n.id}`}
+								text={`Note from ${from}. ${n.text}`}
+								label="Hear it"
+							/>
+						)}
+						<button
+							type="button"
+							onClick={() => heart(n.id)}
+							disabled={on}
+							aria-label={on ? "Heart sent" : `Send ${from} a heart`}
+							className="q-btn"
+							style={{
+								width: 48,
+								height: 48,
+								borderRadius: 99,
+								border: 0,
+								background: on ? "var(--q-c-e5484d)" : "var(--q-c-ffffff)",
+								display: "grid",
+								placeItems: "center",
+								cursor: on ? "default" : "pointer",
+								flex: "none",
+								transform: on ? "scale(1.12)" : undefined,
+								transition: "transform .3s var(--q-ease), background .2s",
+							}}
+						>
+							<svg
+								width="24"
+								height="24"
+								viewBox="0 0 24 24"
+								aria-hidden="true"
+								fill={on ? "#fff" /* theme: keep */ : "none"}
+								stroke={on ? "#fff" /* theme: keep */ : "var(--q-c-e5484d)"}
+								strokeWidth="2"
+								strokeLinejoin="round"
+							>
+								<path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z" />
+							</svg>
+						</button>
+					</div>
+				);
+			})}
+		</div>
 	);
 }
 

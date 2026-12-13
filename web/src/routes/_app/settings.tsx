@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import {
 	createFileRoute,
 	Link,
@@ -8,6 +9,8 @@ import {
 import { useEffect, useRef } from "react";
 import { FloatBack } from "#/components/PageBack";
 import { C, initial, RoleBadge } from "#/components/shell";
+import { api } from "#/lib/api";
+import { names } from "#/lib/kids";
 import { useMe } from "#/lib/session";
 
 export const Route = createFileRoute("/_app/settings")({
@@ -31,6 +34,7 @@ type To =
 	| "/settings/account"
 	| "/settings/memory"
 	| "/settings/family"
+	| "/settings/kids"
 	| "/settings/status"
 	| "/settings/model"
 	| "/settings/connections";
@@ -59,6 +63,14 @@ function SettingsLayout() {
 		});
 	}, [pathname]);
 	const me = useMe();
+	const family = useQuery({
+		queryKey: ["users"],
+		queryFn: api.users,
+		enabled: me.role !== "kid",
+	});
+	const kidNames = (family.data ?? [])
+		.filter((u) => u.role === "kid")
+		.map((u) => u.display_name);
 	const links: SettingLink[] = [
 		{
 			to: "/settings/account",
@@ -90,6 +102,17 @@ function SettingsLayout() {
 						icon: "family" as const,
 						group: "Family",
 					},
+					...(kidNames.length > 0
+						? [
+								{
+									to: "/settings/kids" as To,
+									label: names(kidNames),
+									hint: "Their week, their chats, limits",
+									icon: "kids" as const,
+									group: "Family",
+								},
+							]
+						: []),
 				]
 			: []),
 		...(me.role === "parent"
@@ -274,6 +297,13 @@ type SettingLink = {
 };
 
 const ICONS = {
+	kids: (
+		<>
+			<circle cx="8" cy="7" r="2.6" />
+			<circle cx="16.5" cy="9" r="2" />
+			<path d="M4 20c.6-3.6 2-5.6 4-5.6s3.4 2 4 5.6M13.5 20c.4-2.6 1.4-4 3-4s2.6 1.4 3 4" />
+		</>
+	),
 	plug: <path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 01-10 0zM12 16v5" />,
 	user: (
 		<>

@@ -10,6 +10,7 @@ mod connectors;
 mod mcp;
 mod secret;
 mod auth;
+mod care;
 mod compact;
 mod config;
 mod db;

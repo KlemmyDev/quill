@@ -209,6 +209,7 @@ pub async fn send(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id)
         attachments: attachments_json.as_deref(),
     })
     .await?;
+    tokio::spawn(crate::care::check_message(s.clone(), who.user.clone(), chat.id.clone(), user_msg.id.clone(), content.to_string()));
     let title = if first && chat.title == "New chat" {
         let t = if content.is_empty() { title_from(&attached[0].name) } else { title_from(content) };
         store::update_chat(&s.db, &chat.id, Some(&t), None).await?;
@@ -383,6 +384,10 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
     let today = today_string();
     let base_len = prompts::system_prompt(user, &today, None).len();
     let mut system = prompts::system_prompt(user, &today, about.as_deref());
+    // A parent's learning goals, topics to avoid and notes for Quill.
+    let care_extra = crate::care::prompt_extra(&s.db, user).await;
+    let base_len = base_len + care_extra.len();
+    system.insert_str(prompts::system_prompt(user, &today, None).len(), &care_extra);
     let mut parts = vec![Part { kind: "instructions", id: None, label: "Quill's instructions".into(), role: None, tokens: 0, kept: true, folded: false, preview: None, chars: base_len }];
     if system.len() > base_len {
         parts.push(Part {
@@ -588,6 +593,7 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
         // Their phone or another tab buzzes, unless Quill is on their screen.
         tokio::spawn(crate::push::reply_ready(s.clone(), user.id.clone(), chat_id.to_string(), saved.content.clone()));
         // Learn from this exchange in the background, once the slot is free.
+        tokio::spawn(crate::care::check_exchange(s.clone(), user.clone(), chat_id.to_string(), saved.id.clone(), latest.clone(), saved.content.clone()));
         tokio::spawn(memory::learn(s.clone(), user.clone(), latest, saved.content.clone(), saved.id.clone()));
         // Getting full: sum up the older part so the chat can keep going.
         let reply_tokens = text.len().div_ceil(CHARS_PER_TOKEN) as i64;
