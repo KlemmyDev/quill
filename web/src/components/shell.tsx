@@ -648,6 +648,7 @@ export function ChatHeader({ left }: { left?: ReactNode }) {
 				)}
 				<Link
 					to="/chat"
+					search={{ new: true }}
 					aria-label="New chat"
 					className="q-show-phone q-row"
 					style={{

@@ -205,6 +205,7 @@ function ChatsPanel({
 					</button>
 					<Link
 						to="/chat"
+						search={{ new: true }}
 						aria-label="New chat"
 						className="q-btn"
 						style={{
@@ -354,7 +355,7 @@ function ChatRow({ chat }: { chat: Chat }) {
 		await api.deleteChat(chat.id);
 		qc.removeQueries({ queryKey: ["chat", chat.id] });
 		void qc.invalidateQueries({ queryKey: ["chats"] });
-		if (active) navigate({ to: "/chat" });
+		if (active) navigate({ to: "/chat", search: { new: true } });
 	}
 
 	return (

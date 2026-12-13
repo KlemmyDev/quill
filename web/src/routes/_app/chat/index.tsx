@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { TimeRequests } from "#/components/KidTime";
 import { C, ChatHeader, Composer, Mark } from "#/components/shell";
@@ -7,7 +7,34 @@ import { ApiError, type Attachment, api } from "#/lib/api";
 import { useMe } from "#/lib/session";
 import { startReply } from "#/lib/streams";
 
+/** How recent a chat has to be for Chats to reopen it instead of starting fresh. */
+const RESUME_WITHIN_SECS = 2 * 60 * 60;
+
 export const Route = createFileRoute("/_app/chat/")({
+	// `?new` comes from the New chat buttons: always start fresh.
+	validateSearch: (s: Record<string, unknown>): { new?: boolean } =>
+		s.new ? { new: true } : {},
+	beforeLoad: async ({ search, context }) => {
+		if (search.new) return;
+		// Otherwise pick up where you left off, if it was recent.
+		const chats = await context.queryClient
+			.fetchQuery({
+				queryKey: ["chats", ""],
+				queryFn: () => api.chats(""),
+				staleTime: 10_000,
+			})
+			.catch(() => []);
+		const last = chats.reduce<(typeof chats)[number] | null>(
+			(a, c) => (!a || c.updated_at > a.updated_at ? c : a),
+			null,
+		);
+		if (last && Date.now() / 1000 - last.updated_at < RESUME_WITHIN_SECS)
+			throw redirect({
+				to: "/chat/$chatId",
+				params: { chatId: last.id },
+				replace: true,
+			});
+	},
 	component: NewChat,
 });
 

@@ -50,7 +50,9 @@ def handler(args):
                 return
             elif self.path.startswith("/v1/models"):
                 self._json({"object": "list", "data": [{"id": "qwen-fake", "object": "model"}]})
-            elif self.path.startswith("/props"):
+            elif args.props == "swap" and self.path.startswith(("/props", "/slots")):
+                self._json({"error": "not found"}, 404)
+            elif self.path.startswith("/props") or (args.props == "swap" and self.path.startswith("/upstream/") and self.path.endswith("/props")):
                 per_slot = args.ctx // args.slots
                 gen = {"params": {"n_ctx": per_slot}} if args.props == "params" else {} if args.props == "none" else {"n_ctx": per_slot}
                 self._json({
@@ -120,7 +122,7 @@ if __name__ == "__main__":
     p.add_argument("--ctx", type=int, default=98304)
     p.add_argument("--delay", type=float, default=0.04, help="seconds between words")
     p.add_argument("--api-key", default="", help="require this key, like llama-server --api-key")
-    p.add_argument("--props", default="default", choices=["default", "params", "none"],
+    p.add_argument("--props", default="default", choices=["default", "params", "none", "swap"],
                    help="where /props puts the context size (builds differ)")
     a = p.parse_args()
     print(f"fake llama-server on http://127.0.0.1:{a.port}")

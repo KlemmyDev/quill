@@ -53,7 +53,7 @@ impl AppState {
                 return size;
             }
         }
-        let size = crate::llm::ctx_per_slot(&self.http, &m.base_url, &m.api_key).await;
+        let size = crate::llm::ctx_per_slot(&self.http, &m.base_url, &m.api_key, &m.model).await;
         *self.ctx_seen.lock().unwrap() = Some((m.base_url.clone(), size, Instant::now()));
         size
     }

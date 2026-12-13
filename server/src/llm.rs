@@ -89,35 +89,81 @@ pub async fn probe(http: &reqwest::Client, base_url: &str, api_key: &str) -> Ser
             }
         }
     }
+    if info.reachable && !info.needs_key && info.ctx_per_slot.is_none() {
+        let model = info.models.first().cloned().unwrap_or_default();
+        info.ctx_per_slot = ctx_per_slot(http, base_url, api_key, &model).await;
+    }
     info
 }
 
 /// How many tokens one chat can hold, as llama-server reports it. Builds
-/// differ in where they put it, so look in each known place, then `/slots`.
-pub async fn ctx_per_slot(http: &reqwest::Client, base_url: &str, api_key: &str) -> Option<i64> {
+/// differ in where they put it, and proxies in front of llama-server
+/// (llama.cpp's own multi-model router, llama-swap) answer at other
+/// addresses, so try each in turn. `model` is the model Quill asks for, or
+/// empty to use the first one the server lists.
+pub async fn ctx_per_slot(http: &reqwest::Client, base_url: &str, api_key: &str, model: &str) -> Option<i64> {
     let b = base_url.trim_end_matches('/').trim_end_matches("/v1");
-    let get = |path: &str| with_key(http.get(format!("{b}{path}")), api_key).timeout(Duration::from_secs(4)).send();
-    match get("/props").await {
-        Ok(r) if r.status().is_success() => {
+    let get = |path: String| with_key(http.get(format!("{b}{path}")), api_key).timeout(Duration::from_secs(4)).send();
+    let mut model = model.to_string();
+    if model.is_empty() {
+        if let Ok(r) = get("/v1/models".into()).await {
             if let Ok(v) = r.json::<Value>().await {
-                if let Some(n) = n_ctx_in_props(&v) {
-                    return Some(n);
-                }
-                tracing::info!("model: /props has no context size; keys: {}", keys_of(&v));
+                model = v["data"][0]["id"].as_str().unwrap_or_default().to_string();
             }
         }
-        Ok(r) => tracing::info!(status = %r.status(), "model: /props didn't answer"),
-        Err(e) => tracing::info!(error = %e, "model: /props unreachable"),
     }
-    // Older and newer builds list each slot with its own size.
-    match get("/slots").await {
-        Ok(r) if r.status().is_success() => r.json::<Value>().await.ok().and_then(|v| n_ctx_in_slots(&v)),
-        Ok(r) => {
-            tracing::info!(status = %r.status(), "model: /slots didn't answer (start llama-server with --slots to allow it)");
-            None
+    let m = urlencoding(&model);
+    let mut paths = vec!["/props".to_string()];
+    if !model.is_empty() {
+        paths.push(format!("/props?model={m}"));
+        paths.push(format!("/upstream/{m}/props"));
+    }
+    paths.push("/slots".into());
+    if !model.is_empty() {
+        paths.push(format!("/slots?model={m}"));
+        paths.push(format!("/upstream/{m}/slots"));
+    }
+    let mut tried = Vec::new();
+    for path in paths {
+        let found = match get(path.clone()).await {
+            Ok(r) if r.status().is_success() => match r.json::<Value>().await {
+                Ok(v) => {
+                    let n = if path.contains("slots") { n_ctx_in_slots(&v) } else { n_ctx_in_props(&v) };
+                    if n.is_none() {
+                        tried.push(format!("{path}: no size (keys: {})", keys_of(&v)));
+                    }
+                    n
+                }
+                Err(_) => {
+                    tried.push(format!("{path}: not JSON"));
+                    None
+                }
+            },
+            Ok(r) => {
+                tried.push(format!("{path}: {}", r.status().as_u16()));
+                None
+            }
+            Err(_) => {
+                tried.push(format!("{path}: unreachable"));
+                None
+            }
+        };
+        if let Some(n) = found {
+            tracing::info!(path = %path, n_ctx = n, "model: found the context size");
+            return Some(n);
         }
-        Err(_) => None,
     }
+    tracing::warn!("model: couldn't find the context size; tried {}", tried.join("; "));
+    None
+}
+
+fn urlencoding(s: &str) -> String {
+    s.bytes()
+        .map(|c| match c {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (c as char).to_string(),
+            _ => format!("%{c:02X}"),
+        })
+        .collect()
 }
 
 fn positive(v: &Value) -> Option<i64> {
