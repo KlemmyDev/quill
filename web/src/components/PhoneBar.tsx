@@ -66,6 +66,17 @@ export function PhoneBar({
 			</div>
 			{chat && (
 				<div className="q-glass q-phonebar-group">
+					{pct !== null && onMemory && (
+						<button
+							type="button"
+							className="q-row q-phonebar-icon q-phonebar-ring"
+							onClick={onMemory}
+							aria-label={`Chat context, ${Math.round(pct)}% full`}
+							title={`Context ${Math.round(pct)}% full`}
+						>
+							<MiniRing pct={pct} size={20} />
+						</button>
+					)}
 					<Link
 						to="/chat"
 						search={{ new: true }}
@@ -82,9 +93,6 @@ export function PhoneBar({
 						onClick={() => setSheet(true)}
 					>
 						{Icon.more({ size: 18, width: 2.4, color: C.ink })}
-						{pct !== null && pct >= 80 && (
-							<span className="q-phonebar-warn" aria-hidden="true" />
-						)}
 					</button>
 				</div>
 			)}
@@ -301,13 +309,14 @@ function MemoryIcon() {
 }
 
 /** A small fill ring for the context row. */
-function MiniRing({ pct }: { pct: number }) {
+function MiniRing({ pct, size = 20 }: { pct: number; size?: number }) {
 	const c = 2 * Math.PI * 8;
 	const warn = pct >= 80;
 	return (
 		<svg
-			width="20"
-			height="20"
+			className="q-mini-ring"
+			width={size}
+			height={size}
 			viewBox="0 0 22 22"
 			aria-hidden="true"
 			style={{ transform: "rotate(-90deg)" }}

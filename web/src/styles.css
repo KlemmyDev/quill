@@ -329,45 +329,45 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
    On a phone the chat runs edge to edge; the chats button, title and actions
    float over it as small frosted pills, and the conversation scrolls under. */
 .q-phonebar, .q-floatbar, .q-floatbar-space { display: none; }
-/* Liquid glass: a see-through tint, heavy blur with boosted colour, a bright
-   top edge and a soft sheen, so the page shows through as it scrolls. */
+/* Liquid glass, kept quiet: a light see-through tint, soft blur, a faint top
+   edge and a gentle shadow, so the page shows through as it scrolls. */
 .q-glass, .q-show-panel {
-  --q-glass-tint: color-mix(in srgb, var(--q-c-ffffff) 62%, transparent);
-  --q-glass-edge: rgba(255,255,255,.75);
+  --q-glass-tint: color-mix(in srgb, var(--q-c-ffffff) 80%, transparent);
+  --q-glass-edge: rgba(255,255,255,.6);
   --q-glass-line: color-mix(in srgb, var(--color-ink) 9%, transparent);
-  --q-glass-drop: 0 10px 28px -14px rgba(23,24,29,.32), 0 2px 6px -2px rgba(23,24,29,.08);
+  --q-glass-drop: 0 6px 18px -10px rgba(23,24,29,.16), 0 1px 2px rgba(23,24,29,.04);
 }
 :root[data-theme="dark"] .q-glass, :root[data-theme="dark"] .q-show-panel {
-  --q-glass-tint: color-mix(in srgb, var(--q-c-ffffff) 58%, transparent);
-  --q-glass-edge: rgba(255,255,255,.14);
+  --q-glass-tint: color-mix(in srgb, var(--q-c-ffffff) 78%, transparent);
+  --q-glass-edge: rgba(255,255,255,.08);
   --q-glass-line: rgba(255,255,255,.09);
-  --q-glass-drop: 0 10px 28px -12px rgba(0,0,0,.75), 0 2px 6px -2px rgba(0,0,0,.4);
+  --q-glass-drop: 0 6px 18px -10px rgba(0,0,0,.55), 0 1px 2px rgba(0,0,0,.25);
 }
 .q-glass {
   position: relative; isolation: isolate;
   background:
-    linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0) 55%),
+    linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,0) 50%),
     var(--q-glass-tint);
-  -webkit-backdrop-filter: blur(22px) saturate(1.9) brightness(1.04);
-  backdrop-filter: blur(22px) saturate(1.9) brightness(1.04);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
   border: 1px solid var(--q-glass-line);
-  box-shadow: inset 0 1px 0 var(--q-glass-edge), inset 0 -1px 0 rgba(255,255,255,.08), var(--q-glass-drop);
+  box-shadow: inset 0 1px 0 var(--q-glass-edge), var(--q-glass-drop);
   transition: background-color var(--q-mid) ease, box-shadow var(--q-mid) ease, transform 260ms cubic-bezier(.32,1.28,.5,1);
 }
 :root[data-theme="dark"] .q-glass {
-  background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,0) 60%), var(--q-glass-tint);
-  -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6);
+  background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,0) 50%), var(--q-glass-tint);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3);
 }
 /* Press: a quick squish, like a soft button. */
 .q-glass:is(a, button):active, .q-glass :is(a, button):active { transform: scale(.94); }
 .q-glass :is(a, button) { transition: transform 260ms cubic-bezier(.32,1.28,.5,1), background-color var(--q-fast, 120ms) ease; }
 /* Content scrolled underneath: the glass thickens a little. */
 [data-scrolled="true"] .q-glass, [data-scrolled="true"] ~ .q-show-panel {
-  --q-glass-tint: color-mix(in srgb, var(--q-c-ffffff) 74%, transparent);
+  --q-glass-tint: color-mix(in srgb, var(--q-c-ffffff) 88%, transparent);
 }
 /* Pills spring in when they appear. */
 @keyframes q-glass-in {
-  from { opacity: 0; transform: translateY(-6px) scale(.86); filter: blur(4px); }
+  from { opacity: 0; transform: translateY(-4px) scale(.92); filter: blur(3px); }
   to { opacity: 1; transform: none; filter: none; }
 }
 .q-phonebar .q-glass, .q-floatbar .q-glass { animation: q-glass-in 420ms cubic-bezier(.32,1.28,.5,1) both; }
@@ -385,8 +385,8 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
   .q-chat-header { display: none !important; }
   .q-phonebar {
     display: flex; align-items: center; gap: 8px;
-    position: absolute; top: 8px; left: 0; right: 0; z-index: 20;
-    padding: 0 10px 0 58px; pointer-events: none;
+    position: absolute; top: 12px; left: 0; right: 0; z-index: 20;
+    padding: 0 16px 0 66px; pointer-events: none;
   }
   .q-phonebar > * { pointer-events: auto; }
   .q-phonebar-mid { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px; }
@@ -404,13 +404,13 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
     width: 36px; height: 36px; border: 0; border-radius: 50%; background: none;
     position: relative; display: grid; place-items: center; text-decoration: none;
   }
-  .q-phonebar-warn { position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--q-c-b45309); box-shadow: 0 0 0 2px var(--q-c-ffffff); }
+  .q-mini-ring circle { transition: stroke-dashoffset 500ms var(--q-ease), stroke var(--q-mid) ease; }
   /* The chats button joins the bar as a frosted circle. */
   .q-show-panel {
-    top: calc(env(safe-area-inset-top) + 8px) !important; left: 10px !important;
+    top: calc(env(safe-area-inset-top) + 12px) !important; left: 16px !important;
     z-index: 21 !important; border-radius: 50% !important;
-    background: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0) 55%), var(--q-glass-tint) !important;
-    -webkit-backdrop-filter: blur(22px) saturate(1.9); backdrop-filter: blur(22px) saturate(1.9);
+    background: var(--q-glass-tint) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4);
     border: 1px solid var(--q-glass-line) !important;
     box-shadow: inset 0 1px 0 var(--q-glass-edge), var(--q-glass-drop) !important;
     animation: q-glass-in 420ms cubic-bezier(.32,1.28,.5,1) both;
@@ -423,9 +423,9 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
   .q-floatbar {
     display: flex !important; align-items: flex-start; gap: 8px;
     position: sticky; top: 0; z-index: 8; height: 0; overflow: visible; flex: none;
-    padding: 0 10px; pointer-events: none;
+    padding: 0 16px; pointer-events: none;
   }
-  .q-floatbar > * { pointer-events: auto; position: relative; top: calc(env(safe-area-inset-top) + 8px); }
+  .q-floatbar > * { pointer-events: auto; position: relative; top: calc(env(safe-area-inset-top) + 12px); }
   .q-floatbar-mid { flex: 1; min-width: 0; display: flex; justify-content: center; pointer-events: none; }
   .q-floatbar-mid > * { pointer-events: auto; }
   .q-floatbar-right { flex: none; display: flex; gap: 6px; min-width: 40px; justify-content: flex-end; }
@@ -440,9 +440,9 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
     box-sizing: border-box; max-width: 100%; font-size: 15px; font-weight: 600; color: var(--color-ink);
   }
   /* Room under the floating bar for the top of the page. */
-  .q-floatbar-space { display: block !important; flex: none; height: calc(env(safe-area-inset-top) + 56px); }
+  .q-floatbar-space { display: block !important; flex: none; height: calc(env(safe-area-inset-top) + 62px); }
   /* Room at the top so the first message clears the bar. */
-  .q-thread { padding-top: 60px !important; }
+  .q-thread { padding-top: 66px !important; }
   .q-start { padding-top: calc(4vh + 56px) !important; }
   /* A tighter message box, and no small print under it mid-chat. */
   .q-dock { padding-left: 10px !important; padding-right: 10px !important; padding-bottom: max(10px, env(safe-area-inset-bottom)) !important; }
