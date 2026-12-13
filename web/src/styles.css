@@ -276,3 +276,13 @@ button:not(:disabled):not(.q-row):active { transform: scale(.97); }
 .q-dark-row { transition: background var(--q-fast) ease; }
 @media (hover: hover) { .q-dark-row:hover { background: rgba(255,255,255,.08); } }
 .q-dark-row:active { background: rgba(255,255,255,.12); }
+
+/* With the chats panel tucked away, the menu button sits in the header's
+   left corner: the header makes room for it, the chat itself stays full width. */
+@media (max-width: 900px) {
+  .q-main-shift { padding-left: 0 !important; }
+  .q-chat-header { padding-left: 52px !important; }
+}
+@media (max-width: 640px) {
+  .q-chat-header { padding-left: 48px !important; padding-right: 8px !important; }
+}

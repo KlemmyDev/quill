@@ -579,6 +579,7 @@ export function ChatHeader({ left }: { left?: ReactNode }) {
 	const offline = status ? !status.model_ok : false;
 	return (
 		<div
+			className="q-chat-header"
 			style={{
 				height: 56,
 				flex: "none",
