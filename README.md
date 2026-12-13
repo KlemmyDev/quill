@@ -261,6 +261,11 @@ message box.
   "Sign in with GitHub" when `QUILL_GITHUB_CLIENT_ID` is set to a GitHub OAuth
   app with device flow on), any MCP server at an address on your network, and
   (admins only) an MCP server started by a command inside the container.
+- **WattsMyPower** (the home energy dashboard) is found for you: choosing it
+  looks on this machine and its local network (port 8080 or 80) for
+  WattsMyPower's `/healthz`, fills in the address, and links to the page in
+  WattsMyPower where you make a key for Quill. Its tools only read, so they're
+  all Look tools.
 - **Rules per tool:** Allow runs straight away, Ask shows an approval card in
   the chat (Allow once / Always allow / Deny), Off is blocked. New tools start
   as Look → Allow, Change → Ask, Dangerous → Off.

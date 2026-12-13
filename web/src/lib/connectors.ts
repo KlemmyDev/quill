@@ -78,6 +78,17 @@ export interface ApprovalAsk {
 	can_always: boolean;
 }
 
+/** A WattsMyPower that answered on the home network. */
+export interface WattsMyPowerFound {
+	url: string;
+	version: string;
+	/** Its MCP server's address; null on a version from before it had one. */
+	mcp: string | null;
+	ready: boolean;
+	/** Its page for making keys, with the name filled in. */
+	keys: string;
+}
+
 export const connApi = {
 	list: () => request<ConnList>("GET", "/connectors"),
 	get: (id: string) => request<ConnDetail>("GET", `/connectors/${id}`),
@@ -114,6 +125,11 @@ export const connApi = {
 		request<{ state: "pending" | "connected"; id?: string }>(
 			"POST",
 			`/connectors/github/device/${flow}`,
+		),
+	findWattsMyPower: () =>
+		request<{ found: WattsMyPowerFound[]; looked: string | null }>(
+			"GET",
+			"/connectors/wattsmypower/find",
 		),
 	approve: (chatId: string, approval: string, allow: boolean, always = false) =>
 		request<{ ok: true }>("POST", `/chats/${chatId}/approve`, {
@@ -161,6 +177,16 @@ export const DIRECTORY: {
 			url: "http://homeassistant.local:8123/api/mcp",
 			header: "Authorization",
 		},
+	},
+	{
+		key: "wattsmypower",
+		kind: "mcp_http",
+		name: "WattsMyPower",
+		blurb:
+			"Ask about your solar, battery, power use and bills. Found on your network for you.",
+		where: "network",
+		group: "Smart home",
+		preset: { header: "Authorization" },
 	},
 	{
 		key: "mcp_http",
