@@ -458,8 +458,8 @@ pub async fn learn(s: AppState, user: User, user_text: String, reply_text: Strin
     let Ok(model) = store::model_settings(&s.db, &s.cfg).await else { return };
     let clip = |t: &str, n: usize| t.chars().take(n).collect::<String>();
     let messages = vec![
-        ChatMessage { role: "system".into(), content: learn_prompt(&user, &notes) },
-        ChatMessage {
+        ChatMessage { images: vec![], role: "system".into(), content: learn_prompt(&user, &notes) },
+        ChatMessage { images: vec![],
             role: "user".into(),
             content: format!("{} said:\n{}\n\nQuill replied:\n{}", user.display_name, clip(&user_text, 2000), clip(&reply_text, 1500)),
         },

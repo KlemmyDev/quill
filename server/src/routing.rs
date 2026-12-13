@@ -74,6 +74,8 @@ pub struct Ask<'a> {
     /// Characters of attached file text in the newest message.
     pub file_chars: usize,
     pub files: usize,
+    /// Pictures in the newest message.
+    pub pictures: usize,
     pub retry: bool,
     pub kid: bool,
     pub artifact: bool,
@@ -130,6 +132,11 @@ pub fn decide(r: &Routing, a: &Ask) -> Route {
     }
     if a.artifact {
         return think("making an artifact");
+    }
+    // The quick model is often a small text-only helper; pictures need the
+    // careful one, which is usually the main (vision) model.
+    if a.pictures > 0 {
+        return think("picture");
     }
     if r.long_files && (a.file_chars > 6_000 || a.files > 1) {
         return think("long file");
@@ -210,7 +217,7 @@ mod tests {
     use super::*;
 
     fn ask(text: &str) -> Ask<'_> {
-        Ask { text, file_chars: 0, files: 0, retry: false, kid: false, artifact: false }
+        Ask { text, file_chars: 0, files: 0, pictures: 0, retry: false, kid: false, artifact: false }
     }
 
     #[test]
@@ -223,6 +230,7 @@ mod tests {
         assert_eq!(decide(&r, &ask("why does my python script throw an error")).reason, "code");
         assert_eq!(decide(&r, &ask("Who won the 2010 World Cup?")).mode, Mode::Quick);
         assert_eq!(decide(&r, &Ask { retry: true, ..ask("hello") }).reason, "tried again");
+        assert_eq!(decide(&r, &Ask { pictures: 1, ..ask("hi") }).reason, "picture");
         assert_eq!(decide(&r, &Ask { kid: true, ..ask("can you help with my spelling") }).reason, "homework");
         let off = Routing { maths: false, ..Routing::default() };
         assert_eq!(decide(&off, &ask("What's 17 x 24?")).mode, Mode::Quick);

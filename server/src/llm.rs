@@ -13,10 +13,50 @@ use tokio::sync::mpsc;
 
 use crate::error::AppError;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub struct ChatMessage {
     pub role: String,
     pub content: String,
+    /// Pictures sent with the message, as data URLs. They go to llama-server
+    /// as OpenAI-style `image_url` parts, which needs a vision model
+    /// (llama-server's `--mmproj`).
+    #[serde(skip)]
+    pub images: Vec<Image>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Image {
+    pub url: String,
+    /// About how many tokens the model spends on it.
+    pub tokens: usize,
+}
+
+impl ChatMessage {
+    pub fn new(role: impl Into<String>, content: impl Into<String>) -> Self {
+        ChatMessage { role: role.into(), content: content.into(), images: vec![] }
+    }
+
+    /// Tokens the pictures take, on top of the text.
+    pub fn image_tokens(&self) -> usize {
+        self.images.iter().map(|i| i.tokens).sum()
+    }
+}
+
+impl Serialize for ChatMessage {
+    fn serialize<S: serde::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = ser.serialize_map(Some(2))?;
+        m.serialize_entry("role", &self.role)?;
+        if self.images.is_empty() {
+            m.serialize_entry("content", &self.content)?;
+        } else {
+            // Pictures first, then the words: what vision models are trained on.
+            let mut parts: Vec<Value> = self.images.iter().map(|i| json!({ "type": "image_url", "image_url": { "url": i.url } })).collect();
+            parts.push(json!({ "type": "text", "text": self.content }));
+            m.serialize_entry("content", &parts)?;
+        }
+        m.end()
+    }
 }
 
 #[derive(Debug, Serialize, Default)]
@@ -155,6 +195,33 @@ pub async fn ctx_per_slot(http: &reqwest::Client, base_url: &str, api_key: &str,
     }
     tracing::warn!("model: couldn't find the context size; tried {}", tried.join("; "));
     None
+}
+
+/// Whether the model can look at pictures, from llama-server's `/props`
+/// (`modalities.vision`, in builds from mid-2025 on). None when the server
+/// doesn't say: an older build, or a proxy that doesn't pass `/props` on.
+pub async fn sees_pictures(http: &reqwest::Client, base_url: &str, api_key: &str, model: &str) -> Option<bool> {
+    let b = base(base_url);
+    let m = urlencoding(model);
+    let mut paths = vec!["/props".to_string()];
+    if !model.is_empty() {
+        paths.push(format!("/props?model={m}"));
+        paths.push(format!("/upstream/{m}/props"));
+    }
+    for path in paths {
+        let Ok(r) = with_key(http.get(format!("{b}{path}")), api_key).timeout(Duration::from_secs(4)).send().await else { continue };
+        if !r.status().is_success() {
+            continue;
+        }
+        if let Some(v) = r.json::<Value>().await.ok().as_ref().and_then(vision_in_props) {
+            return Some(v);
+        }
+    }
+    None
+}
+
+fn vision_in_props(v: &Value) -> Option<bool> {
+    v["modalities"]["vision"].as_bool()
 }
 
 fn urlencoding(s: &str) -> String {
@@ -356,6 +423,8 @@ pub async fn stream_chat(
 fn upstream_message(status: u16, body: &str) -> String {
     if body.contains("exceed") && body.contains("context") {
         "This chat is too long for the model's memory. Start a new chat.".into()
+    } else if body.contains("image") && (body.contains("not supported") || body.contains("mmproj") || body.contains("multimodal")) {
+        "The model can't look at pictures. An admin can switch to one that can in Settings → Model and server.".into()
     } else if status == 401 {
         "The model server didn't accept Quill's API key. An admin can fix it in Model settings.".into()
     } else if status == 503 {
@@ -469,6 +538,8 @@ pub struct ServerStats {
     /// llama.cpp's build, e.g. "b6123-abc1234".
     pub build: Option<String>,
     pub ctx_per_slot: Option<i64>,
+    /// Whether the loaded model can look at pictures (None: not known).
+    pub vision: Option<bool>,
     /// None when the server doesn't share them (`--no-slots`, or a proxy).
     pub slots: Option<Vec<SlotStat>>,
     /// None unless llama-server runs with `--metrics`.
@@ -507,6 +578,7 @@ pub async fn server_stats(http: &reqwest::Client, base_url: &str, api_key: &str)
         if r.status().is_success() {
             if let Ok(v) = r.json::<Value>().await {
                 out.ctx_per_slot = n_ctx_in_props(&v);
+                out.vision = vision_in_props(&v);
                 out.build = v["build_info"].as_str().filter(|s| !s.is_empty()).map(String::from);
             }
         }
@@ -677,6 +749,25 @@ mod tests {
         assert_eq!(n_ctx_in_props(&json!({"n_ctx_total": 98304, "total_slots": 3})), Some(32768));
         assert_eq!(n_ctx_in_props(&json!({"default_generation_settings": {"n_ctx": 0}})), None);
         assert_eq!(n_ctx_in_slots(&json!([{"id": 0, "n_ctx": 4096}])), Some(4096));
+    }
+
+    #[test]
+    fn pictures_go_as_image_parts() {
+        let plain = ChatMessage::new("user", "hi");
+        assert_eq!(serde_json::to_value(&plain).unwrap(), json!({"role": "user", "content": "hi"}));
+        let mut m = ChatMessage::new("user", "What's this?");
+        m.images.push(Image { url: "data:image/jpeg;base64,AAAA".into(), tokens: 256 });
+        assert_eq!(
+            serde_json::to_value(&m).unwrap(),
+            json!({"role": "user", "content": [
+                {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,AAAA"}},
+                {"type": "text", "text": "What's this?"}
+            ]})
+        );
+        assert_eq!(m.image_tokens(), 256);
+        assert_eq!(vision_in_props(&json!({"modalities": {"vision": true, "audio": false}})), Some(true));
+        assert_eq!(vision_in_props(&json!({"n_ctx": 4096})), None);
+        assert!(upstream_message(500, "image input is not supported - hint: you may need to provide the mmproj").contains("pictures"));
     }
 
     #[test]

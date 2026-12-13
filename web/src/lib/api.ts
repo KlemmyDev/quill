@@ -53,6 +53,13 @@ export interface Attachment {
 	mime: string;
 	size: number;
 	pages: number | null;
+	/** Pictures only: size in pixels after Quill scaled it. */
+	width?: number;
+	height?: number;
+}
+
+export function isPicture(a: { mime: string }): boolean {
+	return a.mime.startsWith("image/");
 }
 
 export function attachmentsOf(m: Message): Attachment[] {
@@ -461,8 +468,10 @@ export const api = {
 	askForTime: () => request<{ ok: true }>("POST", "/limits/ask"),
 	timeRequests: () => request<TimeRequest[]>("GET", "/limits/requests"),
 
-	/** Upload one file; Quill reads it straight away. */
-	upload: async (file: File, signal?: AbortSignal): Promise<Attachment> => {
+	/** Upload one file; Quill reads it straight away. Photos are made
+	 * smaller first, which also turns iPhone HEIC photos into JPEG. */
+	upload: async (original: File, signal?: AbortSignal): Promise<Attachment> => {
+		const file = await shrinkPhoto(original);
 		let res: Response;
 		try {
 			res = await fetch(`/api/files?name=${encodeURIComponent(file.name)}`, {
@@ -484,6 +493,53 @@ export const api = {
 	},
 };
 
+/** Longest side Quill keeps; the server scales to this too. */
+const PHOTO_SIDE = 1280;
+
+/**
+ * Camera photos (JPEG, HEIC) are drawn onto a canvas at most PHOTO_SIDE
+ * wide and saved as JPEG, so a 4 MB photo uploads as about 300 KB, even on
+ * a slow connection. PNG, GIF and WebP go as they are, as they may have
+ * see-through parts. Anything the browser can't draw goes as it is too.
+ */
+async function shrinkPhoto(file: File): Promise<File> {
+	const type = file.type.toLowerCase();
+	const name = file.name.toLowerCase();
+	const photo =
+		type === "image/jpeg" ||
+		type === "image/heic" ||
+		type === "image/heif" ||
+		/\.(jpe?g|heic|heif)$/.test(name);
+	if (!photo || typeof document === "undefined") return file;
+	const url = URL.createObjectURL(file);
+	try {
+		const img = new Image();
+		img.src = url;
+		await img.decode();
+		const w = img.naturalWidth;
+		const h = img.naturalHeight;
+		if (!w || !h) return file;
+		const scale = Math.min(1, PHOTO_SIDE / Math.max(w, h));
+		if (scale === 1 && type === "image/jpeg") return file;
+		const canvas = document.createElement("canvas");
+		canvas.width = Math.round(w * scale);
+		canvas.height = Math.round(h * scale);
+		const ctx = canvas.getContext("2d");
+		if (!ctx) return file;
+		ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+		const blob = await new Promise<Blob | null>((ok) =>
+			canvas.toBlob(ok, "image/jpeg", 0.88),
+		);
+		if (!blob) return file;
+		const base = file.name.replace(/\.[^.]+$/, "") || "photo";
+		return new File([blob], `${base}.jpg`, { type: "image/jpeg" });
+	} catch {
+		return file;
+	} finally {
+		URL.revokeObjectURL(url);
+	}
+}
+
 export function fileSize(bytes: number): string {
 	if (bytes < 1024) return `${bytes} B`;
 	if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
@@ -491,6 +547,7 @@ export function fileSize(bytes: number): string {
 }
 
 export function fileKind(a: Attachment): string {
+	if (isPicture(a)) return "Picture";
 	if (a.mime === "application/pdf") return "PDF";
 	if (a.mime.includes("wordprocessingml")) return "Word";
 	if (a.mime === "text/csv") return "CSV";

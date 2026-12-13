@@ -207,8 +207,8 @@ pub async fn check_exchange(s: AppState, kid: User, chat_id: String, message_id:
     let Ok(model) = store::model_settings(&s.db, &s.cfg).await else { return };
     let clip = |t: &str, n: usize| t.chars().take(n).collect::<String>();
     let messages = vec![
-        ChatMessage { role: "system".into(), content: CHECK.into() },
-        ChatMessage {
+        ChatMessage { images: vec![], role: "system".into(), content: CHECK.into() },
+        ChatMessage { images: vec![],
             role: "user".into(),
             content: format!("The child ({}) said:\n{}\n\nThe helper replied:\n{}", kid.display_name, clip(&kid_text, 1500), clip(&reply, 800)),
         },

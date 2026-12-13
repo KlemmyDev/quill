@@ -117,7 +117,7 @@ fn hint(live: &[Live]) -> String {
 
 pub async fn run(s: &AppState, user: &User, chat_id: &str, msgs: &[ChatMessage], live: &[Live], tx: &mpsc::Sender<Event>) -> Result<Outcome, AppError> {
     let m = store::model_settings(&s.db, &s.cfg).await?;
-    let mut convo: Vec<Value> = msgs.iter().map(|m| json!({ "role": m.role, "content": m.content })).collect();
+    let mut convo: Vec<Value> = msgs.iter().map(|m| serde_json::to_value(m).unwrap_or_default()).collect();
     if let Some(sys) = convo.first_mut().filter(|m| m["role"] == "system") {
         sys["content"] = json!(format!("{}\n\n{}", sys["content"].as_str().unwrap_or(""), hint(live)));
     }

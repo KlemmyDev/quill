@@ -29,6 +29,8 @@ export type ServerStatsData = {
 	} | null;
 	build: string | null;
 	ctx_per_slot: number | null;
+	/** Whether the model can look at pictures; null when llama.cpp doesn't say. */
+	vision: boolean | null;
 	slots:
 		| {
 				id: number;
@@ -93,8 +95,13 @@ export function ServerStats() {
 					Model server
 				</h2>
 				<span style={{ fontSize: 13, color: C.quiet }}>
-					{data?.build ? `llama.cpp ${data.build}` : "llama.cpp"} · updates
-					every few seconds
+					{data?.build ? `llama.cpp ${data.build}` : "llama.cpp"}
+					{data?.vision === true
+						? " · sees pictures"
+						: data?.vision === false
+							? " · can't see pictures (needs --mmproj)"
+							: ""}{" "}
+					· updates every few seconds
 				</span>
 			</div>
 

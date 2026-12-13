@@ -340,6 +340,13 @@ fn preview_of(text: &str) -> String {
 
 /// Room kept free for the reply itself.
 const REPLY_ROOM: usize = 1024;
+/// Pictures sent to the model in full, newest first. Older ones are named
+/// in words only, so a long homework chat doesn't fill up with photos.
+const MAX_PICTURES: usize = 6;
+
+fn attachments_of(m: &Message) -> Vec<Attachment> {
+    m.attachments.as_deref().and_then(|a| serde_json::from_str::<Vec<Attachment>>(a).ok()).unwrap_or_default()
+}
 
 async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: Option<usize>, force_artifact: bool, mesh: Mesh) -> Result<Prompt, AppError> {
     // A file can use up to half of what fits in one chat.
@@ -351,6 +358,17 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
     let compacted = compact::latest(history);
     let skip_through = compacted.as_ref().map(|c| c.through as isize).unwrap_or(-1);
     let mut folded_parts: Vec<Part> = vec![];
+    // The newest pictures (not under a summary) go to the model as pictures.
+    let shown_pictures: Vec<String> = history
+        .iter()
+        .enumerate()
+        .rev()
+        .filter(|(idx, m)| (*idx as isize) > skip_through && m.role == "user")
+        .flat_map(|(_, m)| attachments_of(m).into_iter().rev())
+        .filter(|a| a.mime.starts_with("image/"))
+        .take(MAX_PICTURES)
+        .map(|a| a.id)
+        .collect();
     for (idx, m) in history.iter().enumerate() {
         if m.role == "system" || (m.role == "assistant" && m.content.is_empty()) {
             continue;
@@ -371,20 +389,34 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
         }
         let mut content = m.content.clone();
         let mut parts = vec![];
-        let ids: Vec<String> = m
-            .attachments
-            .as_deref()
-            .and_then(|a| serde_json::from_str::<Vec<Attachment>>(a).ok())
-            .map(|v| v.into_iter().map(|a| a.id).collect())
-            .unwrap_or_default();
+        let mut images = vec![];
+        let ids: Vec<String> = attachments_of(m).into_iter().map(|a| a.id).collect();
         if !ids.is_empty() {
             let found = files::by_ids(&s.db, &ids).await?;
-            let blocks: Vec<String> = found.iter().map(|f| files::for_prompt(f, file_chars)).collect();
-            for (f, b) in found.iter().zip(&blocks) {
+            let (pictures, docs): (Vec<&files::StoredFile>, Vec<&files::StoredFile>) = found.iter().partition(|f| f.is_picture());
+            let mut blocks: Vec<String> = docs.iter().map(|f| files::for_prompt(f, file_chars)).collect();
+            for (f, b) in docs.iter().zip(&blocks) {
                 parts.push(Part { kind: "file", id: Some(m.id.clone()), label: f.name.clone(), role: None, tokens: 0, kept: true, folded: false, preview: None, chars: b.len() });
             }
-            let ask = if content.is_empty() { "Here is a file. Tell me what it is and what's important in it.".to_string() } else { content.clone() };
-            content = format!("{}\n\n{ask}", blocks.join("\n\n"));
+            for f in &pictures {
+                let bytes = if shown_pictures.contains(&f.id) { tokio::fs::read(files::path(&s.cfg.data_dir, &user.username, &f.id)).await.ok() } else { None };
+                let Some(bytes) = bytes else {
+                    blocks.push(format!("[A picture, \"{}\", was sent here. It's no longer shown.]", f.name.replace('"', "'")));
+                    continue;
+                };
+                let tokens = files::picture_tokens(f.width, f.height);
+                images.push(llm::Image { url: files::data_url(&f.mime, &bytes), tokens });
+                // A picture's part says "Picture"; a file's has no preview.
+                parts.push(Part { kind: "file", id: Some(m.id.clone()), label: f.name.clone(), role: None, tokens: 0, kept: true, folded: false, preview: Some("Picture".into()), chars: tokens * CHARS_PER_TOKEN });
+            }
+            let ask = if !content.is_empty() {
+                content.clone()
+            } else if docs.is_empty() {
+                if pictures.len() == 1 { "Here is a picture. What's in it?".to_string() } else { "Here are some pictures. What's in them?".to_string() }
+            } else {
+                "Here is a file. Tell me what it is and what's important in it.".to_string()
+            };
+            content = if blocks.is_empty() { ask } else { format!("{}\n\n{ask}", blocks.join("\n\n")) };
         }
         parts.push(Part {
             kind: "message",
@@ -397,7 +429,7 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
             preview: Some(preview_of(&m.content)),
             chars: m.content.len().max(1),
         });
-        msgs.push(ChatMessage { role: m.role.clone(), content });
+        msgs.push(ChatMessage { role: m.role.clone(), content, images });
         msg_parts.push(parts);
     }
     // A summary carried over from an earlier chat; a running summary folds it in.
@@ -497,7 +529,7 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
             skill_titles = chosen.into_iter().map(|k| k.title).collect();
         }
     }
-    let full_tokens = ((system.len() + msgs.iter().map(|m| m.content.len()).sum::<usize>()).div_ceil(CHARS_PER_TOKEN)) as i64;
+    let full_tokens = ((system.len() + msgs.iter().map(|m| m.content.len()).sum::<usize>()).div_ceil(CHARS_PER_TOKEN) + msgs.iter().map(ChatMessage::image_tokens).sum::<usize>()) as i64;
     if let Some(slot) = per_slot {
         // Keep the newest messages that fit alongside the instructions and
         // notes, leaving room for the reply.
@@ -506,7 +538,7 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
         let keep_from = msgs
             .iter()
             .rposition(|m| {
-                used += m.content.len();
+                used += m.content.len() + m.image_tokens() * CHARS_PER_TOKEN;
                 used > budget
             })
             .map(|i| i + 1)
@@ -517,7 +549,7 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
             p.kept = false;
         }
     }
-    msgs.insert(0, ChatMessage { role: "system".into(), content: system });
+    msgs.insert(0, ChatMessage::new("system", system));
     parts.extend(folded_parts);
     parts.extend(msg_parts.into_iter().flatten());
     for p in &mut parts {
@@ -572,7 +604,7 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
         return Ok(None); // gave up while waiting
     }
     // How much this reply starts with, so the ring can fill as it writes.
-    let prompt_tokens = msgs.iter().map(|m| m.content.len()).sum::<usize>().div_ceil(CHARS_PER_TOKEN);
+    let prompt_tokens = msgs.iter().map(|m| m.content.len()).sum::<usize>().div_ceil(CHARS_PER_TOKEN) + msgs.iter().map(ChatMessage::image_tokens).sum::<usize>();
     // "scale" turns Quill's rough counts into the model's (see measured_factor),
     // so the live count lands where the model's own count will.
     let scale = measured_factor(&history, &parts);
@@ -583,9 +615,10 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     let newest = history.iter().rev().find(|m| m.role == "user").map(|m| m.id.as_str());
     let (file_chars, files) = parts
         .iter()
-        .filter(|p| p.kind == "file" && p.id.as_deref() == newest)
+        .filter(|p| p.kind == "file" && p.preview.is_none() && p.id.as_deref() == newest)
         .fold((0, 0), |(c, n), p| (c + p.chars, n + 1));
-    let ask = crate::routing::Ask { text: &latest, file_chars, files, retry: opts.retry, kid: user.role == store::Role::Kid, artifact: opts.artifact };
+    let pictures = history.iter().rev().find(|m| m.role == "user").map(|m| attachments_of(m).iter().filter(|a| a.mime.starts_with("image/")).count()).unwrap_or(0);
+    let ask = crate::routing::Ask { text: &latest, file_chars, files, pictures, retry: opts.retry, kid: user.role == store::Role::Kid, artifact: opts.artifact };
     let (routed_model, routed_effort, route) = crate::routing::pick(&routing, &model.model, &model.thinking, effort, &ask);
     if let Some(r) = route {
         crate::routing::log(&s.db, r).await;
@@ -732,7 +765,8 @@ pub async fn summarize(State(s): State<AppState>, ReadyUser(who): ReadyUser, Pat
     }
     for m in history.iter().filter(|m| m.role != "system" && !m.content.is_empty()) {
         let who_said = if m.role == "user" { who.user.display_name.as_str() } else { "Quill" };
-        transcript.push_str(&format!("{who_said}: {}\n\n", m.content.chars().take(4000).collect::<String>()));
+        let pics = files::picture_note(m.attachments.as_deref());
+        transcript.push_str(&format!("{who_said}: {}{pics}\n\n", m.content.chars().take(4000).collect::<String>()));
     }
     if transcript.trim().is_empty() {
         return Err(AppError::bad("empty", "There's nothing to sum up yet."));
@@ -746,7 +780,7 @@ pub async fn summarize(State(s): State<AppState>, ReadyUser(who): ReadyUser, Pat
         transcript = format!("[The start of the chat is left out.]\n{}", &transcript[cut..]);
     }
     let messages = vec![
-        ChatMessage {
+        ChatMessage { images: vec![],
             role: "system".into(),
             content: "You write short summaries of chats so the conversation can carry on in a fresh chat. \
                       Keep every decision, fact, name, number, list and open question that was agreed or asked. \
@@ -754,7 +788,7 @@ pub async fn summarize(State(s): State<AppState>, ReadyUser(who): ReadyUser, Pat
                       Write it about the person by name."
                 .into(),
         },
-        ChatMessage { role: "user".into(), content: format!("Sum up this chat:\n\n{transcript}") },
+        ChatMessage { images: vec![], role: "user".into(), content: format!("Sum up this chat:\n\n{transcript}") },
     ];
     let _slot = s.slots.acquire_as(crate::slots::Holder::quill("Summing up a chat"), |_| {}).await;
     let summary = llm::complete(&s.http, &model.base_url, &model.api_key, model.helper(), messages, 6000).await?;
