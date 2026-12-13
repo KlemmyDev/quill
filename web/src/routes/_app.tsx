@@ -31,7 +31,7 @@ function AppShell() {
 		return <Resting name={me.display_name} time={time} />;
 	return (
 		<div
-			className={kid ? "q-kid" : undefined}
+			className={kid ? "q-shell q-kid" : "q-shell"}
 			data-early={kid && isEarlyReader(me) ? "" : undefined}
 			style={{
 				...(kid ? ({ "--kid": me.color } as React.CSSProperties) : {}),

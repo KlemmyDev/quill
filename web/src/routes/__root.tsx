@@ -23,13 +23,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 				{ name: "apple-mobile-web-app-capable", content: "yes" },
 				{ name: "mobile-web-app-capable", content: "yes" },
 				{ name: "apple-mobile-web-app-title", content: "Quill" },
-				{
-					name: "apple-mobile-web-app-status-bar-style",
-					// Not "black-translucent": that lets the page run under the status
-					// bar, and iOS then blurs a deep band across the top of the
-					// Home Screen app, over the floating buttons.
-					content: "default",
-				},
+				// No apple-mobile-web-app-status-bar-style: since iOS 26.1 the Home
+				// Screen app's status bar then takes the page's own colour, light or
+				// dark. ("black-translucent" no longer runs the page under it and
+				// forces a white clock; "default" is always white.)
 			],
 			links: [
 				{ rel: "stylesheet", href: appCss },
