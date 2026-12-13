@@ -852,42 +852,30 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 :root[data-theme="dark"] .q-rail { background: #0a0a0d !important; box-shadow: inset -1px 0 0 rgba(255,255,255,.05); } /* theme: keep */
 
 /* ---------- phones: bottom tab bar ---------- */
-/* A slim floating capsule. Icons only; the current place widens into a
-   soft coral pill with its name. */
+/* A slim floating capsule of icons; the current place sits in a soft
+   coral pill. Each tab keeps its name for screen readers. */
 .q-tabbar {
   flex: none; display: flex; justify-content: center;
   padding: 4px 16px max(10px, env(safe-area-inset-bottom));
   background: var(--q-c-ffffff);
 }
 .q-tabbar-pill {
-  display: flex; align-items: center; justify-content: space-between; gap: 4px;
-  width: 100%; max-width: 360px; padding: 5px;
+  display: flex; align-items: center; gap: 4px;
+  width: 100%; max-width: 320px; padding: 5px;
   border-radius: 999px;
   background: var(--q-c-fbfbfa);
   box-shadow: 0 0 0 1px var(--q-c-ecece8), 0 10px 28px -14px rgba(23,24,29,.28), 0 1px 2px rgba(23,24,29,.05);
 }
 .q-tab {
-  display: flex; align-items: center; justify-content: center;
-  height: 44px; min-width: 52px; padding: 0 15px; border-radius: 999px;
-  color: var(--q-c-6b6b66); text-decoration: none;
-  font-size: 14px; font-weight: 600; white-space: nowrap;
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  height: 44px; border-radius: 999px;
   -webkit-tap-highlight-color: transparent;
-  transition: background-color var(--q-mid) ease, color var(--q-mid) ease, transform var(--q-fast) var(--q-ease);
+  transition: background-color var(--q-mid) ease, transform var(--q-fast) var(--q-ease);
 }
-.q-tab-label {
-  display: inline-block; overflow: hidden; max-width: 0; opacity: 0; margin-left: 0;
-  transition: max-width var(--q-slow) var(--q-ease), opacity var(--q-mid) ease, margin-left var(--q-slow) var(--q-ease);
-}
-.q-tab[aria-current="page"] { background: var(--q-accent-soft); color: var(--q-accent-text); }
-.q-tab[aria-current="page"] .q-tab-label { max-width: 96px; opacity: 1; margin-left: 8px; }
-.q-tab:active { transform: scale(.94); }
+.q-tab[aria-current="page"] { background: var(--q-accent-soft); }
+.q-tab:active { transform: scale(.92); }
 :root[data-theme="dark"] .q-tabbar-pill { box-shadow: 0 0 0 1px rgba(255,255,255,.07), 0 12px 30px -12px rgba(0,0,0,.6); } /* theme: keep */
-@media (prefers-reduced-motion: reduce) { .q-tab, .q-tab-label { transition: none; } }
-.q-tab { flex: none; }
-@media (max-width: 360px) {
-  .q-tabbar { padding-left: 12px; padding-right: 12px; }
-  .q-tab { min-width: 46px; padding: 0 12px; }
-}
+@media (prefers-reduced-motion: reduce) { .q-tab { transition: none; } }
 @media (max-width: 640px) {
   .q-shell { flex-direction: column; }
   /* The bar takes the bottom edge, so the message box needn't. */

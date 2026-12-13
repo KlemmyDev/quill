@@ -758,6 +758,7 @@ export function PhoneTabs({
 							to={t.to}
 							aria-current={on ? "page" : undefined}
 							aria-label={t.label}
+							title={t.label}
 							className="q-tab"
 						>
 							{t.icon({
@@ -765,9 +766,6 @@ export function PhoneTabs({
 								width: on ? 2.1 : 1.8,
 								color: on ? "var(--q-accent-text)" : C.quiet,
 							})}
-							<span className="q-tab-label" aria-hidden="true">
-								{t.label}
-							</span>
 						</Link>
 					);
 				})}
