@@ -411,6 +411,7 @@ export function VersionStepper({
 		<span style={{ display: "inline-flex", alignItems: "center" }}>
 			{btn(-1)}
 			<span
+				className="q-stepper-label"
 				style={{
 					fontSize: 13,
 					fontWeight: 600,
@@ -419,7 +420,8 @@ export function VersionStepper({
 					fontVariantNumeric: "tabular-nums",
 				}}
 			>
-				v{version} of {count}
+				v{version}
+				<span className="q-hide-phone"> of {count}</span>
 			</span>
 			{btn(1)}
 		</span>

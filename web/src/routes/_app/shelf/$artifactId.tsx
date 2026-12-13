@@ -88,7 +88,7 @@ function Shared() {
 
 	return (
 		<main
-			className="q-page-in"
+			className="q-page-in q-viewer"
 			style={{
 				flex: 1,
 				minWidth: 0,
@@ -98,6 +98,7 @@ function Shared() {
 			}}
 		>
 			<header
+				className="q-viewer-bar"
 				style={{
 					display: "flex",
 					alignItems: "center",
@@ -144,7 +145,7 @@ function Shared() {
 						<KindIcon kind={d.kind} size={13} />
 					</span>
 				)}
-				<div style={{ minWidth: 0, flex: 1 }}>
+				<div className="q-viewer-title" style={{ minWidth: 0, flex: 1 }}>
 					<div
 						style={{
 							fontFamily: C.serif,
