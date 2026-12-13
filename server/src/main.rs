@@ -54,6 +54,7 @@ async fn main() -> anyhow::Result<()> {
         }
     });
     tokio::spawn(routes::updates_auto_loop(state.clone()));
+    tokio::spawn(memory::dedupe_all(state.cfg.data_dir.clone()));
     let app = routes::router(state.clone()).merge(web::router(&cfg));
 
     let listener = tokio::net::TcpListener::bind(cfg.bind)

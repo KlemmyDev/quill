@@ -464,17 +464,28 @@ pub async fn learn(s: AppState, user: User, user_text: String, reply_text: Strin
         if a.title.trim().is_empty() || a.text.trim().is_empty() || looks_sensitive(&a.text) || looks_sensitive(&a.title) {
             continue;
         }
-        let existing = a.id.as_deref().and_then(|id| notes.iter().find(|n| n.id == id));
+        // Small models often leave the id out, so fall back to a note with
+        // the same title rather than starting a second one.
+        let existing = a
+            .id
+            .as_deref()
+            .and_then(|id| notes.iter().find(|n| n.id == id))
+            .or_else(|| notes.iter().find(|n| same_title(&n.title, &a.title)));
+        if let Some(n) = existing {
+            if same_text(&n.text, &a.text) || (n.source != "learned" && norm(&n.text).contains(&norm(&a.text))) {
+                continue; // nothing new
+            }
+        }
         // A note the person wrote themselves is theirs: Quill adds a new one instead.
-        let id = match existing {
-            Some(n) if n.source == "learned" => n.id.clone(),
-            _ => String::new(),
+        let (id, keywords) = match existing {
+            Some(n) if n.source == "learned" => (n.id.clone(), merge_keywords(&n.keywords, &a.keywords)),
+            _ => (String::new(), a.keywords),
         };
         let note = Note {
             id,
             title: a.title,
             topic: a.topic,
-            keywords: a.keywords,
+            keywords,
             always: existing.map(|n| n.always).unwrap_or(false),
             source: "learned".into(),
             updated: 0,
@@ -491,8 +502,92 @@ pub async fn learn(s: AppState, user: User, user_text: String, reply_text: Strin
     prune(&dir).await;
 }
 
+/// Lowercase words only, so "Dinner preferences" and "dinner  preferences!" match.
+fn norm(t: &str) -> String {
+    t.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn same_title(a: &str, b: &str) -> bool {
+    let (a, b) = (norm(a), norm(b));
+    !a.is_empty() && a == b
+}
+
+fn same_text(a: &str, b: &str) -> bool {
+    norm(a) == norm(b)
+}
+
+fn merge_keywords(a: &[String], b: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for k in a.iter().chain(b) {
+        let k = k.trim().to_lowercase();
+        if !k.is_empty() && !out.contains(&k) {
+            out.push(k);
+        }
+    }
+    out.truncate(12);
+    out
+}
+
+/// Learned notes that share a title: keep the newest (with everyone's
+/// keywords), and list the rest to remove. Notes people wrote stay put.
+fn plan_dedupe(notes: &[Note]) -> (Vec<Note>, Vec<String>) {
+    let mut keep: Vec<Note> = vec![];
+    let mut drop: Vec<String> = vec![];
+    let mut learned: Vec<&Note> = notes.iter().filter(|n| n.source == "learned").collect();
+    learned.sort_by_key(|n| std::cmp::Reverse(n.updated));
+    let mut seen: Vec<(String, usize)> = vec![];
+    for n in learned {
+        let key = norm(&n.title);
+        match seen.iter().find(|(k, _)| *k == key) {
+            Some((_, i)) => {
+                let kept = &mut keep[*i];
+                kept.keywords = merge_keywords(&kept.keywords, &n.keywords);
+                kept.always |= n.always;
+                drop.push(n.id.clone());
+            }
+            None => {
+                seen.push((key, keep.len()));
+                keep.push(n.clone());
+            }
+        }
+    }
+    let changed: Vec<Note> = keep
+        .into_iter()
+        .filter(|k| notes.iter().any(|n| n.id == k.id && (n.keywords != k.keywords || n.always != k.always)))
+        .collect();
+    (changed, drop)
+}
+
+/// Merge learned notes that ended up with the same title.
+pub async fn dedupe(dir: &Path) {
+    let notes = list(dir).await;
+    let (changed, drop) = plan_dedupe(&notes);
+    for n in changed {
+        let _ = save(dir, n).await;
+    }
+    for id in &drop {
+        let _ = delete(dir, id).await;
+    }
+    if !drop.is_empty() {
+        tracing::info!(dir = %dir.display(), merged = drop.len(), "memory: merged duplicate notes");
+    }
+}
+
+/// Once at start-up: tidy every person's notes.
+pub async fn dedupe_all(data_dir: PathBuf) {
+    let Ok(mut users) = tokio::fs::read_dir(data_dir.join("users")).await else { return };
+    while let Ok(Some(u)) = users.next_entry().await {
+        dedupe(&u.path().join("memory")).await;
+    }
+}
+
 /// Keep the folder small: drop the oldest learned notes past the limit.
 async fn prune(dir: &Path) {
+    dedupe(dir).await;
     let notes = list(dir).await;
     if notes.len() <= MAX_NOTES {
         return;
@@ -510,6 +605,29 @@ mod tests {
 
     fn note(id: &str, title: &str, topic: &str, kw: &[&str], text: &str) -> Note {
         Note { id: id.into(), title: title.into(), topic: topic.into(), keywords: kw.iter().map(|s| s.to_string()).collect(), always: false, source: "learned".into(), updated: 1, text: text.into() }
+    }
+
+    #[test]
+    fn merges_learned_notes_with_the_same_title() {
+        let mut old = note("dinner-preferences", "Dinner preferences", "food", &["dinner", "mushrooms"], "Leo won't eat mushrooms.");
+        old.updated = 1;
+        let mut new = note("dinner-preferences-2", "Dinner  preferences!", "food", &["meals"], "Leo won't eat mushrooms.");
+        new.updated = 2;
+        let mut mine = note("dinner-mine", "Dinner preferences", "food", &[], "Mine.");
+        mine.source = "manual".into();
+        let other = note("home-lab", "Home lab", "tech", &["proxmox"], "Runs Proxmox.");
+        let (changed, drop) = plan_dedupe(&[old, new, mine, other]);
+        assert_eq!(drop, vec!["dinner-preferences".to_string()]);
+        assert_eq!(changed.len(), 1);
+        assert_eq!(changed[0].id, "dinner-preferences-2");
+        assert_eq!(changed[0].keywords, vec!["meals", "dinner", "mushrooms"]);
+    }
+
+    #[test]
+    fn titles_and_text_match_loosely() {
+        assert!(same_title("Dinner preferences", " dinner PREFERENCES. "));
+        assert!(!same_title("Dinner preferences", "Dinner plans"));
+        assert!(same_text("Leo won't eat mushrooms.", "leo won t eat mushrooms"));
     }
 
     #[test]
