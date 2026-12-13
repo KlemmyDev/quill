@@ -4,7 +4,13 @@ import { useEffect, useState } from "react";
 import { ConnIcon } from "#/components/Connectors";
 import { Dialog } from "#/components/Dialog";
 import { C } from "#/components/shell";
-import { ago, type ConnCard, connApi, DIRECTORY } from "#/lib/connectors";
+import {
+	ago,
+	type ConnCard,
+	connApi,
+	DIRECTORY,
+	type WattsMyPowerFound,
+} from "#/lib/connectors";
 
 export const Route = createFileRoute("/_app/settings/connections/")({
 	component: Connections,
@@ -121,7 +127,7 @@ function Connections() {
 								}}
 							>
 								{d.can_add
-									? "Connect Proxmox, GitHub, Home Assistant or any MCP server, then switch it on in a chat."
+									? "Connect Proxmox, GitHub, Home Assistant, WattsMyPower or any MCP server, then switch it on in a chat."
 									: "When a parent shares a connector with you, it shows up here."}
 							</p>
 							{d.can_add && (
@@ -441,8 +447,8 @@ function ConnectForm({
 	const nav = useNavigate();
 	const [v, setV] = useState<Record<string, string>>({
 		name: entry.kind.startsWith("mcp")
-			? entry.key === "homeassistant"
-				? "Home Assistant"
+			? entry.key === "homeassistant" || entry.key === "wattsmypower"
+				? entry.name
 				: ""
 			: entry.name,
 		url: entry.preset?.url ?? "",
@@ -608,6 +614,12 @@ function ConnectForm({
 					</span>
 				</label>
 			)}
+			{entry.key === "wattsmypower" && (
+				<FindWattsMyPower
+					chosen={v.url}
+					onChoose={(f) => setV((was) => ({ ...was, url: f.mcp ?? "" }))}
+				/>
+			)}
 			{entry.kind === "mcp_http" && (
 				<>
 					<label style={label}>
@@ -627,6 +639,12 @@ function ConnectForm({
 							onChange={set("url")}
 							placeholder="http://nas.local:8000/mcp"
 						/>
+						{entry.key === "wattsmypower" && (
+							<span style={help}>
+								Its address with /api/v1/mcp on the end, like
+								http://192.168.1.20:8080/api/v1/mcp.
+							</span>
+						)}
 						{entry.key === "homeassistant" && (
 							<span style={help}>
 								Turn on the "Model Context Protocol Server" integration in Home
@@ -637,7 +655,7 @@ function ConnectForm({
 					<label style={label}>
 						Token{" "}
 						<span style={{ fontWeight: 400, color: C.quiet }}>
-							(if it needs one)
+							{entry.key === "wattsmypower" ? "(its key)" : "(if it needs one)"}
 						</span>
 						<input
 							style={{ ...field, fontFamily: C.mono, fontSize: 14 }}
@@ -649,7 +667,9 @@ function ConnectForm({
 						<span style={help}>
 							{entry.key === "homeassistant"
 								? "A long-lived access token from your Home Assistant profile."
-								: `Sent as the ${v.header} header.`}
+								: entry.key === "wattsmypower"
+									? "A key from WattsMyPower's Settings → Developers (it starts wmp_). Keys there can only read."
+									: `Sent as the ${v.header} header.`}
 						</span>
 					</label>
 				</>
@@ -893,3 +913,103 @@ function GitHubDevice({
 		</div>
 	);
 }
+
+/** Looks for WattsMyPower on the home network and fills in its address. */
+function FindWattsMyPower({
+	chosen,
+	onChoose,
+}: {
+	chosen: string;
+	onChoose: (f: WattsMyPowerFound) => void;
+}) {
+	const q = useQuery({
+		queryKey: ["connectors", "find-wattsmypower"],
+		queryFn: connApi.findWattsMyPower,
+		staleTime: 60_000,
+		retry: false,
+	});
+	const found = q.data?.found ?? [];
+	const ready = found.filter((f) => f.ready);
+	// One ready install and nothing typed yet: use it.
+	useEffect(() => {
+		if (ready.length === 1 && !chosen) onChoose(ready[0]);
+	}, [ready, chosen, onChoose]);
+
+	const box = {
+		margin: "0 0 16px",
+		padding: "12px 14px",
+		borderRadius: 12,
+		background: "var(--q-c-f6f6f3)",
+		fontSize: 14,
+		color: C.ink2,
+		lineHeight: 1.5,
+	} as const;
+
+	if (q.isPending) {
+		return <p style={box}>Looking for WattsMyPower on your network…</p>;
+	}
+	if (q.isError || found.length === 0) {
+		return (
+			<p style={box}>
+				Couldn't find WattsMyPower
+				{q.data?.looked ? ` on ${q.data.looked}` : " on your network"}. Type its
+				address below.{" "}
+				<button type="button" style={linkish} onClick={() => q.refetch()}>
+					Look again
+				</button>
+			</p>
+		);
+	}
+	return (
+		<div style={box}>
+			{found.map((f) => (
+				<div key={f.url} style={{ marginBottom: found.length > 1 ? 10 : 0 }}>
+					{f.ready ? (
+						<>
+							<strong style={{ color: C.ink }}>
+								Found WattsMyPower at {f.url.replace("http://", "")}
+							</strong>{" "}
+							<span style={{ color: C.quiet }}>(version {f.version})</span>
+							<br />
+							{chosen === f.mcp ? (
+								<a
+									href={f.keys}
+									target="_blank"
+									rel="noreferrer"
+									style={{ ...linkish, color: C.ink, fontWeight: 600 }}
+								>
+									Make a key for Quill in WattsMyPower
+								</a>
+							) : (
+								<button
+									type="button"
+									style={linkish}
+									onClick={() => onChoose(f)}
+								>
+									Use this one
+								</button>
+							)}
+							{chosen === f.mcp && ", then paste it below."}
+						</>
+					) : (
+						<>
+							Found WattsMyPower {f.version} at {f.url.replace("http://", "")},
+							but it's too old to talk to Quill. Update it (Manage → System →
+							Updates), then look again.
+						</>
+					)}
+				</div>
+			))}
+		</div>
+	);
+}
+
+const linkish = {
+	border: 0,
+	padding: 0,
+	background: "none",
+	color: "inherit",
+	font: "inherit",
+	textDecoration: "underline",
+	cursor: "pointer",
+} as const;
