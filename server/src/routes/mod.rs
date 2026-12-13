@@ -16,6 +16,7 @@ mod limits;
 mod memory;
 mod model;
 mod skills;
+mod server;
 mod push;
 mod setup;
 mod sharing;
@@ -35,6 +36,7 @@ pub fn router(state: AppState) -> Router {
         .route("/setup/status", get(setup::status))
         .route("/setup/admin", post(setup::create_admin))
         .route("/setup/complete", post(setup::complete))
+        .route("/setup/restore", post(server::setup_restore).layer(DefaultBodyLimit::disable()))
         // signing in
         .route("/auth/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))
@@ -86,6 +88,11 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/model/now", get(model::now))
         .route("/admin/model/history", get(model::history))
         .route("/admin/model/rollback", post(model::rollback))
+        .route("/admin/server", get(server::view))
+        .route("/admin/server/address", axum::routing::put(server::set_address))
+        .route("/admin/server/activity", get(server::activity))
+        .route("/admin/server/backups", post(server::backup_now).put(server::set_plan))
+        .route("/admin/server/backups/{name}", get(server::download).delete(server::remove))
         .route("/admin/skills", get(skills::list).post(skills::create))
         .route("/admin/skills/try", get(skills::try_it))
         .route("/admin/skills/{id}", axum::routing::put(skills::update).delete(skills::remove))

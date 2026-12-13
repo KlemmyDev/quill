@@ -5,6 +5,7 @@
 //! OpenAI-compatible API to the browser over server-sent events.
 
 mod artifacts;
+mod backup;
 mod code;
 mod connectors;
 mod mcp;
@@ -45,9 +46,12 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let cfg = Config::from_env()?;
+    util::started();
     std::fs::create_dir_all(cfg.data_dir.join("users"))
         .with_context(|| format!("creating data folder {}", cfg.data_dir.display()))?;
 
+    // A moving file or backup waiting to be restored goes in before the database opens.
+    backup::restore_if_waiting(&cfg.data_dir).context("restoring restore.zip")?;
     let pool = db::open(&cfg.data_dir.join("quill.db")).await?;
     secret::init(&cfg.data_dir)?;
     let state = AppState::new(cfg.clone(), pool).await?;
@@ -66,6 +70,7 @@ async fn main() -> anyhow::Result<()> {
     });
     tokio::spawn(routes::updates_auto_loop(state.clone()));
     tokio::spawn(memory::dedupe_all(state.cfg.data_dir.clone()));
+    tokio::spawn(backup::nightly(state.db.clone(), state.cfg.data_dir.clone()));
     let app = routes::router(state.clone()).merge(web::router(&cfg));
 
     let listener = tokio::net::TcpListener::bind(cfg.bind)

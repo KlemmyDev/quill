@@ -229,7 +229,12 @@ function Setup() {
 					>
 						Step {step + 1} of {STEPS.length}
 					</span>
-					{step === 0 && <AdminStep onDone={() => setStep(1)} />}
+					{step === 0 && (
+						<>
+							<AdminStep onDone={() => setStep(1)} />
+							<MoveIn />
+						</>
+					)}
 					{step === 1 && (
 						<ModelStep
 							onDone={(p) => {
@@ -1414,6 +1419,173 @@ function ReadyStep({
 				onNext={finish}
 				busy={busy}
 			/>
+		</div>
+	);
+}
+
+/** Setup's other path: bring Quill over from another computer. */
+function MoveIn() {
+	const [open, setOpen] = useState(false);
+	const [pct, setPct] = useState<number | null>(null);
+	const [phase, setPhase] = useState<"pick" | "upload" | "restart" | "slow">(
+		"pick",
+	);
+	const [error, setError] = useState<string | null>(null);
+
+	function send(file: File) {
+		setError(null);
+		setPhase("upload");
+		setPct(0);
+		const x = new XMLHttpRequest();
+		x.open("POST", "/api/setup/restore");
+		x.setRequestHeader("content-type", "application/zip");
+		x.upload.onprogress = (e) => {
+			if (e.lengthComputable) setPct(Math.round((e.loaded / e.total) * 100));
+		};
+		x.onerror = () => {
+			setPhase("pick");
+			setError("The upload stopped. Check the connection and try again.");
+		};
+		x.onload = () => {
+			if (x.status >= 200 && x.status < 300) {
+				setPhase("restart");
+				waitForRestart();
+				return;
+			}
+			setPhase("pick");
+			try {
+				setError(JSON.parse(x.responseText).error.message);
+			} catch {
+				setError("Quill couldn't use that file.");
+			}
+		};
+		x.send(file);
+	}
+
+	function waitForRestart() {
+		const started = Date.now();
+		const tick = async () => {
+			try {
+				const r = await fetch("/api/setup/status");
+				if (r.ok && !(await r.json()).needs_admin) {
+					window.location.href = "/login";
+					return;
+				}
+			} catch {
+				// Quill is restarting.
+			}
+			if (Date.now() - started > 120_000) setPhase("slow");
+			setTimeout(tick, 2000);
+		};
+		setTimeout(tick, 2500);
+	}
+
+	return (
+		<div
+			style={{
+				marginTop: 28,
+				paddingTop: 20,
+				borderTop: `1px solid ${C.line}`,
+			}}
+		>
+			{!open ? (
+				<button
+					type="button"
+					className="q-link"
+					style={{ fontSize: 15 }}
+					onClick={() => setOpen(true)}
+				>
+					Moving from another computer? Open a moving file
+				</button>
+			) : (
+				<div className="q-rise" style={{ display: "grid", gap: 10 }}>
+					<b style={{ fontWeight: 600, fontSize: 16 }}>
+						Bring Quill over from another computer
+					</b>
+					{phase === "pick" && (
+						<>
+							<span style={{ fontSize: 14.5, color: C.ink3, lineHeight: 1.5 }}>
+								On the old Quill, go to Settings, Home server and download a
+								backup. Open it here and everyone's accounts, chats, artifacts,
+								notes, projects and connectors come across. You won't need to
+								make an account.
+							</span>
+							<label
+								style={{
+									display: "inline-flex",
+									alignItems: "center",
+									justifyContent: "center",
+									minHeight: 44,
+									padding: "0 18px",
+									borderRadius: 999,
+									background: C.ink,
+									color: "var(--q-c-ffffff)",
+									fontWeight: 600,
+									cursor: "pointer",
+									justifySelf: "start",
+								}}
+							>
+								Choose the backup file
+								<input
+									type="file"
+									accept=".zip,application/zip"
+									style={{
+										position: "absolute",
+										width: 1,
+										height: 1,
+										opacity: 0,
+									}}
+									onChange={(e) => {
+										const f = e.target.files?.[0];
+										if (f) send(f);
+									}}
+								/>
+							</label>
+							{error && <ErrorBox>{error}</ErrorBox>}
+						</>
+					)}
+					{phase === "upload" && (
+						<>
+							<span style={{ fontSize: 14.5, color: C.ink3 }}>
+								Sending the file… {pct ?? 0}%
+							</span>
+							<span
+								style={{
+									height: 6,
+									borderRadius: 6,
+									background: C.line,
+									overflow: "hidden",
+								}}
+							>
+								<span
+									style={{
+										display: "block",
+										height: "100%",
+										width: `${pct ?? 0}%`,
+										background: C.ink,
+										transition: "width .3s",
+									}}
+								/>
+							</span>
+						</>
+					)}
+					{(phase === "restart" || phase === "slow") && (
+						<>
+							<span style={{ fontSize: 14.5, color: C.ink3, lineHeight: 1.5 }}>
+								Got it. Quill is restarting to unpack everything; this page
+								moves on by itself, to the sign-in screen.
+							</span>
+							<div className="q-indeterminate" aria-hidden="true" />
+							{phase === "slow" && (
+								<span style={{ fontSize: 13.5, color: C.ink3 }}>
+									Taking a while. On the server, journalctl -u quill shows
+									what's happening.
+								</span>
+							)}
+						</>
+					)}
+				</div>
+			)}
 		</div>
 	);
 }

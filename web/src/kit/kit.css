@@ -1,21 +1,21 @@
 /* Quill Kit: ready-made styles every artifact gets. Element styles use
    :where() so anything the page writes itself wins. Classes start with k-. */
 :root {
-	--k-accent: #2f7d6d;
-	--k-accent-ink: #fff;
-	--k-accent-soft: #e3f1ed;
-	--k-bg: #faf8f4;
-	--k-surface: #fff;
-	--k-ink: #1f1d1a;
-	--k-ink2: #4a4740;
-	--k-quiet: #85817a;
-	--k-line: #e7e3db;
-	--k-good: #1f8a4c;
-	--k-good-soft: #e4f4ea;
-	--k-bad: #c2412d;
-	--k-bad-soft: #fbe9e5;
-	--k-warn: #b26a00;
-	--k-warn-soft: #fdf1dc;
+	--k-accent: var(--q-c-2f7d6d);
+	--k-accent-ink: var(--q-c-ffffff);
+	--k-accent-soft: var(--q-c-e3f1ed);
+	--k-bg: var(--q-c-faf8f4);
+	--k-surface: var(--q-c-ffffff);
+	--k-ink: var(--q-c-1f1d1a);
+	--k-ink2: var(--q-c-4a4740);
+	--k-quiet: var(--q-c-85817a);
+	--k-line: var(--q-c-e7e3db);
+	--k-good: var(--q-c-1f8a4c);
+	--k-good-soft: var(--q-c-e4f4ea);
+	--k-bad: var(--q-c-c2412d);
+	--k-bad-soft: var(--q-c-fbe9e5);
+	--k-warn: var(--q-c-b26a00);
+	--k-warn-soft: var(--q-c-fdf1dc);
 	--k-radius: 18px;
 	--k-gap: 16px;
 	--k-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -26,28 +26,28 @@
 	color-scheme: light;
 }
 .k-theme-ocean {
-	--k-accent: #2563eb;
-	--k-accent-soft: #e5edff;
+	--k-accent: var(--q-c-2563eb);
+	--k-accent-soft: var(--q-c-e5edff);
 }
 .k-theme-sunset {
-	--k-accent: #e0632e;
-	--k-accent-soft: #fdeadf;
+	--k-accent: var(--q-c-e0632e);
+	--k-accent-soft: var(--q-c-fdeadf);
 }
 .k-theme-forest {
-	--k-accent: #2f7d4a;
-	--k-accent-soft: #e2f2e7;
+	--k-accent: var(--q-c-2f7d4a);
+	--k-accent-soft: var(--q-c-e2f2e7);
 }
 .k-theme-grape {
-	--k-accent: #7c4dcc;
-	--k-accent-soft: #efe7fb;
+	--k-accent: var(--q-c-7c4dcc);
+	--k-accent-soft: var(--q-c-efe7fb);
 }
 .k-theme-berry {
-	--k-accent: #c2366b;
-	--k-accent-soft: #fbe4ee;
+	--k-accent: var(--q-c-c2366b);
+	--k-accent-soft: var(--q-c-fbe4ee);
 }
 .k-theme-plain {
-	--k-accent: #1f1d1a;
-	--k-accent-soft: #efede8;
+	--k-accent: var(--q-c-1f1d1a);
+	--k-accent-soft: var(--q-c-efede8);
 }
 
 :where(*, *::before, *::after) {
@@ -696,7 +696,7 @@
 /* printing */
 @media print {
 	:where(body) {
-		background: #fff;
+		background: var(--q-c-ffffff);
 		padding: 0;
 		font-size: 14pt;
 	}
@@ -711,7 +711,7 @@
 		break-after: page;
 	}
 	.k-write {
-		border-bottom: 1.5px solid #999;
+		border-bottom: 1.5px solid var(--q-c-999999);
 		min-height: 1.8em;
 	}
 }

@@ -219,6 +219,20 @@ accounts → Reading** (by default, under 8 means "just starting").
 - Microphones need Quill on HTTPS (your nginx), as Safari only allows them on
   secure pages.
 
+## Home server, backups and moving computers
+
+Admins get Settings → Home server:
+
+- **Address and QR code:** the address the family opens (set it to your nginx address) with a QR code to scan on the iPads.
+- **Security at a glance:** whether Quill is reached over HTTPS, whether sign-in cookies are secure-only (`QUILL_COOKIE_SECURE=true`), and a note on reaching it away from home over NetBird. Quill opens no ports itself.
+- **Nightly backup:** one zip per night (time and how many to keep are adjustable) in `<data>/backups`, holding a consistent copy of the database, the keys for saved connector secrets, and everyone's folder (skipping rebuildable folders like `node_modules`). Back up now, download or delete any of them.
+- **Storage:** disk space, plus each person's folder size, chats, artifacts and code projects.
+- **Recent activity:** sign-ins and changes in plain words.
+
+**Moving to a new computer** (for example the Mac Studio): download a backup, install Quill on the new machine, and on the first setup screen choose "Moving from another computer?" and open the file. Quill restarts, unpacks it before opening the database, and everyone signs in as before. Without the browser, copy the zip into the data folder as `restore.zip` and restart Quill. Whatever was there is moved to `before-restore-<time>/`, not deleted.
+
+A backup holds the keys for saved connectors, so keep downloaded copies private.
+
 ## Artifact skills and the Quill Kit
 
 Smaller local models make plainer pages, so Quill helps in two ways:

@@ -111,3 +111,10 @@ mod tests {
         assert_eq!(p.split('-').count(), 3);
     }
 }
+
+static STARTED: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
+
+/// When this Quill started (unix seconds).
+pub fn started() -> i64 {
+    *STARTED.get_or_init(now)
+}

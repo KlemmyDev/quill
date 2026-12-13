@@ -27,6 +27,7 @@ import { Route as AppSettingsAccountRouteImport } from './routes/_app/settings/a
 import { Route as AppSettingsFamilyRouteImport } from './routes/_app/settings/family'
 import { Route as AppSettingsMemoryRouteImport } from './routes/_app/settings/memory'
 import { Route as AppSettingsModelRouteImport } from './routes/_app/settings/model'
+import { Route as AppSettingsServerRouteImport } from './routes/_app/settings/server'
 import { Route as AppSettingsStatusRouteImport } from './routes/_app/settings/status'
 import { Route as AppSettingsUpdatesRouteImport } from './routes/_app/settings/updates'
 import { Route as AppShelfArtifactIdRouteImport } from './routes/_app/shelf/$artifactId'
@@ -131,6 +132,11 @@ const AppSettingsModelRoute = AppSettingsModelRouteImport.update({
   path: '/model',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsServerRoute = AppSettingsServerRouteImport.update({
+  id: '/server',
+  path: '/server',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSettingsStatusRoute = AppSettingsStatusRouteImport.update({
   id: '/status',
   path: '/status',
@@ -221,6 +227,7 @@ export interface FileRoutesByFullPath {
   '/settings/family': typeof AppSettingsFamilyRoute
   '/settings/memory': typeof AppSettingsMemoryRoute
   '/settings/model': typeof AppSettingsModelRoute
+  '/settings/server': typeof AppSettingsServerRoute
   '/settings/status': typeof AppSettingsStatusRoute
   '/settings/updates': typeof AppSettingsUpdatesRoute
   '/shelf/$artifactId': typeof AppShelfArtifactIdRoute
@@ -253,6 +260,7 @@ export interface FileRoutesByTo {
   '/settings/family': typeof AppSettingsFamilyRoute
   '/settings/memory': typeof AppSettingsMemoryRoute
   '/settings/model': typeof AppSettingsModelRoute
+  '/settings/server': typeof AppSettingsServerRoute
   '/settings/status': typeof AppSettingsStatusRoute
   '/settings/updates': typeof AppSettingsUpdatesRoute
   '/shelf/$artifactId': typeof AppShelfArtifactIdRoute
@@ -288,6 +296,7 @@ export interface FileRoutesById {
   '/_app/settings/family': typeof AppSettingsFamilyRoute
   '/_app/settings/memory': typeof AppSettingsMemoryRoute
   '/_app/settings/model': typeof AppSettingsModelRoute
+  '/_app/settings/server': typeof AppSettingsServerRoute
   '/_app/settings/status': typeof AppSettingsStatusRoute
   '/_app/settings/updates': typeof AppSettingsUpdatesRoute
   '/_app/shelf/$artifactId': typeof AppShelfArtifactIdRoute
@@ -323,6 +332,7 @@ export interface FileRouteTypes {
     | '/settings/family'
     | '/settings/memory'
     | '/settings/model'
+    | '/settings/server'
     | '/settings/status'
     | '/settings/updates'
     | '/shelf/$artifactId'
@@ -355,6 +365,7 @@ export interface FileRouteTypes {
     | '/settings/family'
     | '/settings/memory'
     | '/settings/model'
+    | '/settings/server'
     | '/settings/status'
     | '/settings/updates'
     | '/shelf/$artifactId'
@@ -389,6 +400,7 @@ export interface FileRouteTypes {
     | '/_app/settings/family'
     | '/_app/settings/memory'
     | '/_app/settings/model'
+    | '/_app/settings/server'
     | '/_app/settings/status'
     | '/_app/settings/updates'
     | '/_app/shelf/$artifactId'
@@ -545,6 +557,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsModelRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/server': {
+      id: '/_app/settings/server'
+      path: '/server'
+      fullPath: '/settings/server'
+      preLoaderRoute: typeof AppSettingsServerRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/status': {
       id: '/_app/settings/status'
       path: '/status'
@@ -664,6 +683,7 @@ interface AppSettingsRouteChildren {
   AppSettingsFamilyRoute: typeof AppSettingsFamilyRoute
   AppSettingsMemoryRoute: typeof AppSettingsMemoryRoute
   AppSettingsModelRoute: typeof AppSettingsModelRoute
+  AppSettingsServerRoute: typeof AppSettingsServerRoute
   AppSettingsStatusRoute: typeof AppSettingsStatusRoute
   AppSettingsUpdatesRoute: typeof AppSettingsUpdatesRoute
   AppSettingsConnectionsIdRoute: typeof AppSettingsConnectionsIdRoute
@@ -681,6 +701,7 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsFamilyRoute: AppSettingsFamilyRoute,
   AppSettingsMemoryRoute: AppSettingsMemoryRoute,
   AppSettingsModelRoute: AppSettingsModelRoute,
+  AppSettingsServerRoute: AppSettingsServerRoute,
   AppSettingsStatusRoute: AppSettingsStatusRoute,
   AppSettingsUpdatesRoute: AppSettingsUpdatesRoute,
   AppSettingsConnectionsIdRoute: AppSettingsConnectionsIdRoute,

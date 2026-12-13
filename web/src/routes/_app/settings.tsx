@@ -136,6 +136,13 @@ function SettingsLayout() {
 						group: "Home server",
 					},
 					{
+						to: "/settings/server" as To,
+						label: "Home server",
+						hint: "Address, backups, storage",
+						icon: "home" as const,
+						group: "Home server",
+					},
+					{
 						to: "/settings/updates" as To,
 						label: "Updates",
 						hint: "New versions of Quill",
@@ -335,6 +342,13 @@ const ICONS = {
 			<rect x="4" y="4" width="16" height="7" rx="2" />
 			<rect x="4" y="13" width="16" height="7" rx="2" />
 			<path d="M8 7.5h.01M8 16.5h.01" />
+		</>
+	),
+	home: (
+		<>
+			<path d="M4 11.5L12 5l8 6.5" />
+			<path d="M6 10v9.5h12V10" />
+			<path d="M10 19.5V15h4v4.5" />
 		</>
 	),
 	update: (
