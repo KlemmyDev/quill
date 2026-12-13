@@ -37,7 +37,7 @@ export function CodeShell({
 		(home ? { to: "/chat", label: "Chats" } : { to: "/code", label: "Code" });
 	return (
 		<main
-			className="q-page-in"
+			className="q-page-in q-scroll"
 			style={{ flex: 1, minWidth: 0, overflowY: "auto", background: C.paper }}
 		>
 			<FloatBack

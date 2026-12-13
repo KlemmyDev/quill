@@ -50,7 +50,7 @@ function Library() {
 	}, [all, filter, search]);
 	return (
 		<main
-			className="q-page-in"
+			className="q-page-in q-scroll"
 			style={{ flex: 1, minWidth: 0, overflowY: "auto", background: C.paper }}
 		>
 			<FloatBack to="/chat" label="Chats" noBack />

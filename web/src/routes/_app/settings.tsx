@@ -229,6 +229,7 @@ function SettingsLayout() {
 				</div>
 			</nav>
 			<div
+				className="q-scroll"
 				style={{
 					flex: 1,
 					minWidth: 0,
