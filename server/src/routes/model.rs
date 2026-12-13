@@ -146,3 +146,11 @@ pub async fn health(State(s): State<AppState>) -> AppResult<Json<serde_json::Val
     );
     Ok(Json(serde_json::json!({ "ok": true, "model_ok": ok })))
 }
+
+/// The model server's own numbers for the admin's model page: model size,
+/// slots, speeds. Read from llama-server's API, so it works on any OS.
+pub async fn stats(State(s): State<AppState>, ReadyUser(who): ReadyUser) -> AppResult<Json<llm::ServerStats>> {
+    who.require_admin()?;
+    let m = store::model_settings(&s.db, &s.cfg).await?;
+    Ok(Json(llm::server_stats(&s.http, &m.base_url, &m.api_key).await))
+}

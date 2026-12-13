@@ -3,6 +3,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { ErrorBox } from "#/components/form";
+import { ServerStats } from "#/components/ServerStats";
 import { C } from "#/components/shell";
 import { ApiError, api, type ModelSettings } from "#/lib/api";
 import { meQuery } from "#/lib/session";
@@ -316,6 +317,8 @@ function ModelPage() {
 					</p>
 				)}
 			</div>
+
+			<ServerStats />
 
 			{form && (
 				<form
