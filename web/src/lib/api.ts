@@ -176,6 +176,15 @@ export interface ServerInfo {
 	error: string | null;
 }
 
+export interface ServerFlags {
+	flash_attn: boolean;
+	kv_q8: boolean;
+	all_gpu: boolean;
+}
+
+export type ReplyStyle = "precise" | "balanced" | "creative";
+export type Thinking = "off" | "auto" | "on";
+
 export interface ModelSettings {
 	base_url: string;
 	model: string;
@@ -183,13 +192,24 @@ export interface ModelSettings {
 	ctx_size: number | null;
 	/** Whether a key is saved. The key itself never comes back. */
 	has_api_key: boolean;
+	helper_model: string;
+	reply_style: ReplyStyle;
+	thinking: Thinking;
+	gpu_gb: number | null;
+	flags: ServerFlags;
 }
 
+/** Send only what changes; the rest is kept. */
 export interface SaveModelSettings {
-	base_url: string;
-	model: string;
-	parallel: number;
-	ctx_size: number | null;
+	base_url?: string;
+	model?: string;
+	parallel?: number;
+	ctx_size?: number | null;
+	helper_model?: string;
+	reply_style?: ReplyStyle;
+	thinking?: Thinking;
+	gpu_gb?: number | null;
+	flags?: ServerFlags;
 	/** Left out: keep the saved key. "": remove it. Otherwise the new key. */
 	api_key?: string;
 }

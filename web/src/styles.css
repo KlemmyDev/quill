@@ -773,3 +773,14 @@ body:has(.q-panel-sheet[data-open="true"]) .q-install-tip { display: none !impor
   .q-kid-review[data-reading] .q-kid-reader { display: flex !important; }
   .q-style-pick { grid-template-columns: 1fr !important; }
 }
+
+/* ---------- admin model pages ---------- */
+.q-pulse-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: q-pulse-dot 1.6s ease-in-out infinite; }
+@keyframes q-pulse-dot { 50% { opacity: .35; transform: scale(.8); } }
+@media (prefers-reduced-motion: reduce) { .q-pulse-dot { animation: none; } }
+.q-tabs-scroll { scrollbar-width: none; }
+.q-tabs-scroll::-webkit-scrollbar { display: none; }
+@media (max-width: 760px) {
+  .q-model-now { grid-template-columns: minmax(0, 1fr) !important; }
+  .q-perf-grid { grid-template-columns: minmax(0, 1fr) !important; }
+}

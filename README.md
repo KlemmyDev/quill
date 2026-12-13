@@ -219,6 +219,16 @@ accounts → Reading** (by default, under 8 means "just starting").
 - Microphones need Quill on HTTPS (your nginx), as Safari only allows them on
   secure pages.
 
+## Model and server settings
+
+Admins get three tabs under Settings → Model and server:
+
+- **Overview:** whether the model answers, its speed, who's using each chat slot right now (and Quill's own background jobs), and replies per hour today. If the model stops answering after a settings change, a banner offers to go back to the settings it last answered with. Only how Quill reaches the model changes; newer style choices stay.
+- **Models:** every model llama.cpp offers, with size and whether it fits the model computer's graphics memory. Pick the main model, and optionally a small helper model for background jobs (chat summaries, memory notes, the kids' safety check). A plain llama-server offers one model; run it in router mode (`--models-dir`) or behind llama-swap to switch between several.
+- **Performance:** chats at once, memory per chat, default thinking, reply style, and a "will it fit" estimate. Quill can't restart llama.cpp on another computer, so the page shows the matching `llama-server` command to copy, and warns while llama.cpp still runs with different numbers.
+
+The fit estimate uses the model's file size plus a rough chat-memory figure from its parameter count. Treat it as a guide, within about a fifth.
+
 ## Looking after the kids
 
 Parents and admins get a page for each kid under Settings (it's named after the kids, for example "Emma and Leo").

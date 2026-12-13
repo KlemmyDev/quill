@@ -444,7 +444,7 @@ pub async fn learn(s: AppState, user: User, user_text: String, reply_text: Strin
     let mut slot = None;
     for _ in 0..20 {
         if s.slots.waiting() == 0 {
-            if let Some(g) = s.slots.try_acquire() {
+            if let Some(g) = s.slots.try_acquire_as(crate::slots::Holder::quill("Learning a memory note")) {
                 slot = Some(g);
                 break;
             }
@@ -467,7 +467,7 @@ pub async fn learn(s: AppState, user: User, user_text: String, reply_text: Strin
 
     let (tx, mut rx) = mpsc::channel::<Delta>(256);
     let http = s.http.clone();
-    let (base_url, api_key, model_id) = (model.base_url.clone(), model.api_key.clone(), model.model.clone());
+    let (base_url, api_key, model_id) = (model.base_url.clone(), model.api_key.clone(), model.helper().to_string());
     let task = tokio::spawn(async move {
         llm::stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model_id, messages: &messages, temperature: Some(0.1), effort: llm::Effort::Off }, &tx).await
     });

@@ -237,6 +237,69 @@ pub struct ModelSettings {
     /// server only: the API never sends it back (see `routes::model`).
     #[serde(default)]
     pub api_key: String,
+    /// A smaller model for background jobs (summaries, memory, the kids'
+    /// safety check). Empty = use the main model.
+    #[serde(default)]
+    pub helper_model: String,
+    /// precise | balanced | creative. Sets the temperature for chats.
+    #[serde(default = "balanced")]
+    pub reply_style: String,
+    /// off | auto | on: what "Auto" thinking means for chats.
+    #[serde(default = "auto")]
+    pub thinking: String,
+    /// The model computer's graphics memory, for the "will it fit" estimates.
+    #[serde(default)]
+    pub gpu_gb: Option<f64>,
+    /// llama-server options that only change the suggested command and the
+    /// estimate. Quill can't restart llama-server itself.
+    #[serde(default)]
+    pub flags: ServerFlags,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ServerFlags {
+    #[serde(default = "yes")]
+    pub flash_attn: bool,
+    #[serde(default = "yes")]
+    pub kv_q8: bool,
+    #[serde(default = "yes")]
+    pub all_gpu: bool,
+}
+
+impl Default for ServerFlags {
+    fn default() -> Self {
+        Self { flash_attn: true, kv_q8: true, all_gpu: true }
+    }
+}
+
+fn yes() -> bool {
+    true
+}
+fn balanced() -> String {
+    "balanced".into()
+}
+fn auto() -> String {
+    "auto".into()
+}
+
+impl ModelSettings {
+    /// The model background jobs should ask for.
+    pub fn helper(&self) -> &str {
+        if self.helper_model.is_empty() { &self.model } else { &self.helper_model }
+    }
+    /// Temperature for chats, from the reply style.
+    pub fn temperature(&self) -> Option<f32> {
+        match self.reply_style.as_str() {
+            "precise" => Some(0.3),
+            "creative" => Some(1.0),
+            _ => None,
+        }
+    }
+    /// Everything that decides whether the model answers. The key counts too,
+    /// but only by whether it matches, so history never needs to show it.
+    fn connection(&self) -> (&str, &str, &str, i64, Option<i64>) {
+        (&self.base_url, &self.model, &self.api_key, self.parallel, self.ctx_size)
+    }
 }
 
 pub async fn model_settings(db: &SqlitePool, cfg: &Config) -> sqlx::Result<ModelSettings> {
@@ -253,11 +316,62 @@ fn default_model(cfg: &Config) -> ModelSettings {
         parallel: 3,
         ctx_size: None,
         api_key: cfg.default_model_api_key.clone(),
+        helper_model: String::new(),
+        reply_style: balanced(),
+        thinking: auto(),
+        gpu_gb: None,
+        flags: ServerFlags::default(),
     }
+}
+
+/// One saved change to the model settings, newest first in `model_history`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ModelChange {
+    pub at: i64,
+    pub by: String,
+    pub settings: ModelSettings,
+}
+
+/// Save new settings and remember the old ones (the last 10), so a bad
+/// change can be undone.
+pub async fn save_model_settings_by(db: &SqlitePool, old: &ModelSettings, new: &ModelSettings, by: &str) -> sqlx::Result<()> {
+    if old.connection() != new.connection() {
+        let mut hist = model_history(db).await?;
+        hist.insert(0, ModelChange { at: crate::util::now(), by: by.to_string(), settings: old.clone() });
+        hist.truncate(10);
+        set_setting(db, "model_history", &serde_json::to_string(&hist).expect("serializable")).await?;
+    }
+    save_model_settings(db, new).await
 }
 
 pub async fn save_model_settings(db: &SqlitePool, m: &ModelSettings) -> sqlx::Result<()> {
     set_setting(db, "model", &serde_json::to_string(m).expect("serializable")).await
+}
+
+pub async fn model_history(db: &SqlitePool) -> sqlx::Result<Vec<ModelChange>> {
+    Ok(get_setting(db, "model_history").await?.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default())
+}
+
+/// The connection settings the model last answered with.
+pub async fn model_good(db: &SqlitePool) -> sqlx::Result<Option<ModelChange>> {
+    Ok(get_setting(db, "model_good").await?.and_then(|j| serde_json::from_str(&j).ok()))
+}
+
+/// Called after a reply finishes: these settings work. Writes only when
+/// they differ from the last good ones.
+pub async fn mark_model_good(db: &SqlitePool, m: &ModelSettings) {
+    if let Ok(Some(g)) = model_good(db).await {
+        if g.settings.connection() == m.connection() {
+            return;
+        }
+    }
+    let good = ModelChange { at: crate::util::now(), by: String::new(), settings: m.clone() };
+    let _ = set_setting(db, "model_good", &serde_json::to_string(&good).expect("serializable")).await;
+}
+
+/// Whether the saved settings differ from the ones that last worked.
+pub fn differs_from_good(m: &ModelSettings, good: &ModelSettings) -> bool {
+    m.connection() != good.connection()
 }
 
 pub async fn setup_complete(db: &SqlitePool) -> sqlx::Result<bool> {

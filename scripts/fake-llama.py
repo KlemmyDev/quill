@@ -132,7 +132,10 @@ def handler(args):
             elif self._locked():
                 return
             elif self.path.startswith("/v1/models"):
-                self._json({"object": "list", "data": [{"id": "qwen-fake", "object": "model"}]})
+                self._json({"object": "list", "data": [
+                    {"id": "qwen-fake", "object": "model", "meta": {"size": 10_500_000_000, "n_params": 14_800_000_000, "n_ctx_train": 131072}},
+                    {"id": "qwen-fake-small", "object": "model", "meta": {"size": 4_300_000_000, "n_params": 4_000_000_000, "n_ctx_train": 131072}},
+                ]})
             elif args.props == "swap" and self.path.startswith(("/props", "/slots")):
                 self._json({"error": "not found"}, 404)
             elif self.path.startswith("/props") or (args.props == "swap" and self.path.startswith("/upstream/") and self.path.endswith("/props")):
@@ -154,7 +157,7 @@ def handler(args):
             n = int(self.headers.get("content-length", 0))
             req = json.loads(self.rfile.read(n) or b"{}")
             if req.get("chat_template_kwargs") or req.get("reasoning_effort"):
-                print("thinking:", req.get("chat_template_kwargs"), req.get("reasoning_effort"), flush=True)
+                print("thinking:", req.get("chat_template_kwargs"), req.get("reasoning_effort"), "| model:", req.get("model"), "| temperature:", req.get("temperature"), flush=True)
             if req.get("tools"):
                 if any("__" in t["function"]["name"] for t in req["tools"]):
                     return self._json(connector_step(req))

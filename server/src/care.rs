@@ -196,7 +196,7 @@ pub async fn check_exchange(s: AppState, kid: User, chat_id: String, message_id:
     let mut slot = None;
     for _ in 0..20 {
         if s.slots.waiting() == 0 {
-            if let Some(g) = s.slots.try_acquire() {
+            if let Some(g) = s.slots.try_acquire_as(crate::slots::Holder::quill("Safety check")) {
                 slot = Some(g);
                 break;
             }
@@ -213,7 +213,7 @@ pub async fn check_exchange(s: AppState, kid: User, chat_id: String, message_id:
             content: format!("The child ({}) said:\n{}\n\nThe helper replied:\n{}", kid.display_name, clip(&kid_text, 1500), clip(&reply, 800)),
         },
     ];
-    let Ok(out) = llm::complete(&s.http, &model.base_url, &model.api_key, &model.model, messages, 600).await else { return };
+    let Ok(out) = llm::complete(&s.http, &model.base_url, &model.api_key, model.helper(), messages, 600).await else { return };
     if let Some((kind, summary)) = parse_check(&out) {
         notice(&s, &kid, &chat_id, &message_id, kind, &summary).await;
     }

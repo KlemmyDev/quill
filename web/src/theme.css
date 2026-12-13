@@ -5,6 +5,7 @@
 	--q-c-0b6656: #0b6656;
 	--q-c-0b6aa0: #0b6aa0;
 	--q-c-0e6f73: #0e6f73;
+	--q-c-1a1a18: #1a1a18;
 	--q-c-1a1a1a: #1a1a1a;
 	--q-c-1aa0a5: #1aa0a5;
 	--q-c-1c6b3d: #1c6b3d;
@@ -23,6 +24,7 @@
 	--q-c-2840b8: #2840b8;
 	--q-c-2b8a6e: #2b8a6e;
 	--q-c-2d3363: #2d3363;
+	--q-c-2d4a9a: #2d4a9a;
 	--q-c-2f6fde: #2f6fde;
 	--q-c-2f9e63: #2f9e63;
 	--q-c-2f9e6a: #2f9e6a;
@@ -55,6 +57,7 @@
 	--q-c-8a3fa0: #8a3fa0;
 	--q-c-8a5a00: #8a5a00;
 	--q-c-8a5a0b: #8a5a0b;
+	--q-c-8a8a84: #8a8a84;
 	--q-c-8a8a85: #8a8a85;
 	--q-c-8b8e96: #8b8e96;
 	--q-c-912018: #912018;
@@ -111,6 +114,7 @@
 	--q-c-e7612a: #e7612a;
 	--q-c-e7f6f6: #e7f6f6;
 	--q-c-e8e6e0: #e8e6e0;
+	--q-c-e8e8e2: #e8e8e2;
 	--q-c-e8f4fb: #e8f4fb;
 	--q-c-e8f5ec: #e8f5ec;
 	--q-c-e8f5ee: #e8f5ee;
@@ -129,6 +133,7 @@
 	--q-c-ecf6f0: #ecf6f0;
 	--q-c-ecf8f0: #ecf8f0;
 	--q-c-eef1f5: #eef1f5;
+	--q-c-eef1fb: #eef1fb;
 	--q-c-eef1ff: #eef1ff;
 	--q-c-eef6f1: #eef6f1;
 	--q-c-eef7f1: #eef7f1;
@@ -194,6 +199,7 @@
 	--q-c-0b6656: #5eac99;
 	--q-c-0b6aa0: #3c8dc6;
 	--q-c-0e6f73: #4da0a4;
+	--q-c-1a1a18: #ddddda;
 	--q-c-1a1a1a: #ececea;
 	--q-c-1aa0a5: #1aa0a5;
 	--q-c-1c6b3d: #4e9968;
@@ -212,6 +218,7 @@
 	--q-c-2840b8: #567bf7;
 	--q-c-2b8a6e: #3d997c;
 	--q-c-2d3363: #abb6f0;
+	--q-c-2d4a9a: #5f82d7;
 	--q-c-2f6fde: #4081f2;
 	--q-c-2f9e63: #2f9e63;
 	--q-c-2f9e6a: #2f9e6a;
@@ -244,6 +251,7 @@
 	--q-c-8a3fa0: #ae62c5;
 	--q-c-8a5a00: #ad7b32;
 	--q-c-8a5a0b: #ad7b37;
+	--q-c-8a8a84: #6e6e68;
 	--q-c-8a8a85: #6e6e69;
 	--q-c-8b8e96: #676a71;
 	--q-c-912018: #d15d4f;
@@ -300,6 +308,7 @@
 	--q-c-e7612a: #e7612a;
 	--q-c-e7f6f6: #1a2323;
 	--q-c-e8e6e0: #2a2925;
+	--q-c-e8e8e2: #282824;
 	--q-c-e8f4fb: #1b2327;
 	--q-c-e8f5ec: #1c241f;
 	--q-c-e8f5ee: #1c2420;
@@ -318,6 +327,7 @@
 	--q-c-ecf6f0: #1c221f;
 	--q-c-ecf8f0: #1b221d;
 	--q-c-eef1f5: #212225;
+	--q-c-eef1fb: #202228;
 	--q-c-eef1ff: #1f2129;
 	--q-c-eef6f1: #1d221f;
 	--q-c-eef7f1: #1c221e;
@@ -396,6 +406,7 @@
 	--q-c-0b6656: #0b6656;
 	--q-c-0b6aa0: #0b6aa0;
 	--q-c-0e6f73: #0e6f73;
+	--q-c-1a1a18: #1a1a18;
 	--q-c-1a1a1a: #1a1a1a;
 	--q-c-1aa0a5: #1aa0a5;
 	--q-c-1c6b3d: #1c6b3d;
@@ -414,6 +425,7 @@
 	--q-c-2840b8: #2840b8;
 	--q-c-2b8a6e: #2b8a6e;
 	--q-c-2d3363: #2d3363;
+	--q-c-2d4a9a: #2d4a9a;
 	--q-c-2f6fde: #2f6fde;
 	--q-c-2f9e63: #2f9e63;
 	--q-c-2f9e6a: #2f9e6a;
@@ -446,6 +458,7 @@
 	--q-c-8a3fa0: #8a3fa0;
 	--q-c-8a5a00: #8a5a00;
 	--q-c-8a5a0b: #8a5a0b;
+	--q-c-8a8a84: #8a8a84;
 	--q-c-8a8a85: #8a8a85;
 	--q-c-8b8e96: #8b8e96;
 	--q-c-912018: #912018;
@@ -502,6 +515,7 @@
 	--q-c-e7612a: #e7612a;
 	--q-c-e7f6f6: #e7f6f6;
 	--q-c-e8e6e0: #e8e6e0;
+	--q-c-e8e8e2: #e8e8e2;
 	--q-c-e8f4fb: #e8f4fb;
 	--q-c-e8f5ec: #e8f5ec;
 	--q-c-e8f5ee: #e8f5ee;
@@ -520,6 +534,7 @@
 	--q-c-ecf6f0: #ecf6f0;
 	--q-c-ecf8f0: #ecf8f0;
 	--q-c-eef1f5: #eef1f5;
+	--q-c-eef1fb: #eef1fb;
 	--q-c-eef1ff: #eef1ff;
 	--q-c-eef6f1: #eef6f1;
 	--q-c-eef7f1: #eef7f1;

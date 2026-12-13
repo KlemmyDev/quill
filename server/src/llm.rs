@@ -529,14 +529,26 @@ pub async fn server_stats(http: &reqwest::Client, base_url: &str, api_key: &str)
 }
 
 fn model_meta(v: &Value) -> Option<ModelMeta> {
-    let m = v["data"].get(0)?;
+    v["data"].get(0).map(one_meta)
+}
+
+fn one_meta(m: &Value) -> ModelMeta {
     let meta = &m["meta"];
-    Some(ModelMeta {
+    ModelMeta {
         id: m["id"].as_str().unwrap_or_default().to_string(),
         size_bytes: positive(&meta["size"]),
         n_params: positive(&meta["n_params"]),
         n_ctx_train: positive(&meta["n_ctx_train"]),
-    })
+    }
+}
+
+/// Every model the server lists. llama-swap and llama.cpp's router list
+/// several; a plain llama-server lists the one it loaded.
+pub async fn list_models(http: &reqwest::Client, base_url: &str, api_key: &str) -> Vec<ModelMeta> {
+    let url = format!("{}/v1/models", base(base_url));
+    let Ok(r) = with_key(http.get(url), api_key).timeout(Duration::from_secs(5)).send().await else { return vec![] };
+    let Ok(v) = r.json::<Value>().await else { return vec![] };
+    v["data"].as_array().map(|a| a.iter().map(one_meta).collect()).unwrap_or_default()
 }
 
 fn slots_of(v: &Value) -> Option<Vec<SlotStat>> {

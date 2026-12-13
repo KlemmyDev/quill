@@ -138,9 +138,9 @@ async fn run(s: &AppState, user: &User, chat_id: &str, slot: usize) -> anyhow::R
     ];
 
     // Wait for a free slot like any reply, so this never jumps the queue.
-    let _slot = s.slots.acquire(|_| {}).await;
+    let _slot = s.slots.acquire_as(crate::slots::Holder::quill("Summing up a long chat"), |_| {}).await;
     let model = store::model_settings(&s.db, &s.cfg).await?;
-    let summary = llm::complete(&s.http, &model.base_url, &model.api_key, &model.model, messages, 6000).await?;
+    let summary = llm::complete(&s.http, &model.base_url, &model.api_key, model.helper(), messages, 6000).await?;
     let summary = summary.trim();
     if summary.is_empty() {
         anyhow::bail!("the model wrote an empty summary");

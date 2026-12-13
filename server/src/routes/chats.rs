@@ -505,9 +505,16 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     }
     let used_json = (!used.is_empty()).then(|| Value::Array(used).to_string());
 
+    let chat_title: String = sqlx::query_scalar("SELECT title FROM chats WHERE id = ?")
+        .bind(chat_id)
+        .fetch_optional(&s.db)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| "A chat".into());
     let _slot = s
         .slots
-        .acquire(|place| {
+        .acquire_as(crate::slots::Holder::person(&user.display_name, &user.color, chat_title), |place| {
             let _ = tx.try_send(ev("queued", &json!({ "place": place })));
         })
         .await;
@@ -550,8 +557,15 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     let (dtx, mut drx) = mpsc::channel::<Delta>(256);
     let http = s.http.clone();
     let (base_url, api_key, model_id) = (model.base_url.clone(), model.api_key.clone(), model.model.clone());
+    let temperature = model.temperature();
+    // The admin's thinking setting decides what Auto means.
+    let effort = match (effort, model.thinking.as_str()) {
+        (llm::Effort::Auto, "off") => llm::Effort::Off,
+        (llm::Effort::Auto, "on") => llm::Effort::Medium,
+        (e, _) => e,
+    };
     let upstream = tokio::spawn(async move {
-        llm::stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model_id, messages: &msgs, temperature: None, effort }, &dtx).await
+        llm::stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model_id, messages: &msgs, temperature, effort }, &dtx).await
     });
 
     while let Some(d) = drx.recv().await {
@@ -589,6 +603,10 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     }
     let status = if stopped { "stopped" } else { "done" };
     let saved = save_reply(s, &user.id, chat_id, &text, &reasoning, status, usage, used_json.as_deref(), steps_json.as_deref()).await?;
+    // These settings work: remember them, so a bad change can be undone.
+    if !text.is_empty() {
+        store::mark_model_good(&s.db, &model).await;
+    }
     if !stopped {
         // Their phone or another tab buzzes, unless Quill is on their screen.
         tokio::spawn(crate::push::reply_ready(s.clone(), user.id.clone(), chat_id.to_string(), saved.content.clone()));
@@ -672,8 +690,8 @@ pub async fn summarize(State(s): State<AppState>, ReadyUser(who): ReadyUser, Pat
         },
         ChatMessage { role: "user".into(), content: format!("Sum up this chat:\n\n{transcript}") },
     ];
-    let _slot = s.slots.acquire(|_| {}).await;
-    let summary = llm::complete(&s.http, &model.base_url, &model.api_key, &model.model, messages, 6000).await?;
+    let _slot = s.slots.acquire_as(crate::slots::Holder::quill("Summing up a chat"), |_| {}).await;
+    let summary = llm::complete(&s.http, &model.base_url, &model.api_key, model.helper(), messages, 6000).await?;
     if summary.is_empty() {
         return Err(AppError::Upstream("The model didn't write a summary. Try again.".into()));
     }

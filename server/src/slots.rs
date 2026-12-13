@@ -1,7 +1,12 @@
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc, RwLock,
+use std::{
+    collections::BTreeMap,
+    sync::{
+        atomic::{AtomicU64, AtomicUsize, Ordering},
+        Arc, Mutex, RwLock,
+    },
 };
+
+use serde::Serialize;
 
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
@@ -14,10 +19,40 @@ pub struct Slots {
     inner: RwLock<Arc<Semaphore>>,
     total: AtomicUsize,
     waiting: AtomicUsize,
+    holders: Arc<Mutex<BTreeMap<u64, Holder>>>,
+    next: AtomicU64,
+}
+
+/// Who is using a slot, for the admin's "Right now" list.
+#[derive(Debug, Clone, Serialize)]
+pub struct Holder {
+    /// The person, or None for Quill's own background jobs.
+    pub name: Option<String>,
+    pub color: Option<String>,
+    /// What it's for: a chat title, "Code task", "Summing up a chat".
+    pub what: String,
+    pub since: i64,
+}
+
+impl Holder {
+    pub fn person(name: &str, color: &str, what: impl Into<String>) -> Self {
+        Self { name: Some(name.into()), color: Some(color.into()), what: what.into(), since: crate::util::now() }
+    }
+    pub fn quill(what: impl Into<String>) -> Self {
+        Self { name: None, color: None, what: what.into(), since: crate::util::now() }
+    }
 }
 
 pub struct SlotGuard {
     _permit: OwnedSemaphorePermit,
+    id: u64,
+    holders: Arc<Mutex<BTreeMap<u64, Holder>>>,
+}
+
+impl Drop for SlotGuard {
+    fn drop(&mut self) {
+        self.holders.lock().unwrap().remove(&self.id);
+    }
 }
 
 impl Slots {
@@ -27,7 +62,20 @@ impl Slots {
             inner: RwLock::new(Arc::new(Semaphore::new(total))),
             total: AtomicUsize::new(total),
             waiting: AtomicUsize::new(0),
+            holders: Arc::default(),
+            next: AtomicU64::new(1),
         }
+    }
+
+    fn guard(&self, permit: OwnedSemaphorePermit, holder: Holder) -> SlotGuard {
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        self.holders.lock().unwrap().insert(id, holder);
+        SlotGuard { _permit: permit, id, holders: self.holders.clone() }
+    }
+
+    /// Who holds a slot now, oldest first.
+    pub fn holders(&self) -> Vec<Holder> {
+        self.holders.lock().unwrap().values().cloned().collect()
     }
 
     /// Change the number of slots. Chats already running keep their permit on
@@ -52,14 +100,25 @@ impl Slots {
     }
 
     /// Take a slot now if one is free.
+    #[cfg(test)]
     pub fn try_acquire(&self) -> Option<SlotGuard> {
+        self.try_acquire_as(Holder::quill("Background job"))
+    }
+
+    pub fn try_acquire_as(&self, holder: Holder) -> Option<SlotGuard> {
         let sem = self.inner.read().unwrap().clone();
-        sem.try_acquire_owned().ok().map(|p| SlotGuard { _permit: p })
+        let p = sem.try_acquire_owned().ok()?;
+        Some(self.guard(p, holder))
     }
 
     /// Wait for a slot. `on_queue` is told the place in line once, before waiting.
+    #[cfg(test)]
     pub async fn acquire(&self, on_queue: impl FnOnce(usize)) -> SlotGuard {
-        if let Some(g) = self.try_acquire() {
+        self.acquire_as(Holder::quill("Background job"), on_queue).await
+    }
+
+    pub async fn acquire_as(&self, holder: Holder, on_queue: impl FnOnce(usize)) -> SlotGuard {
+        if let Some(g) = self.try_acquire_as(holder.clone()) {
             return g;
         }
         let place = self.waiting.fetch_add(1, Ordering::Relaxed) + 1;
@@ -67,7 +126,7 @@ impl Slots {
         let sem = self.inner.read().unwrap().clone();
         let permit = sem.acquire_owned().await.expect("semaphore never closed");
         self.waiting.fetch_sub(1, Ordering::Relaxed);
-        SlotGuard { _permit: permit }
+        self.guard(permit, Holder { since: crate::util::now(), ..holder })
     }
 }
 
@@ -91,5 +150,18 @@ mod tests {
         drop(first);
         waiter.await.unwrap();
         assert_eq!(slots.waiting(), 0);
+    }
+
+    #[test]
+    fn holders_come_and_go() {
+        let slots = Slots::new(2);
+        let a = slots.try_acquire_as(Holder::person("Mom", "#a", "Dinners")).unwrap();
+        let _b = slots.try_acquire_as(Holder::quill("Safety check")).unwrap();
+        let h = slots.holders();
+        assert_eq!(h.len(), 2);
+        assert_eq!(h[0].name.as_deref(), Some("Mom"));
+        drop(a);
+        assert_eq!(slots.holders().len(), 1);
+        assert_eq!(slots.holders()[0].what, "Safety check");
     }
 }

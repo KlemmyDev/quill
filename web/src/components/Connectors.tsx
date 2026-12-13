@@ -729,3 +729,33 @@ export function Switch({ on }: { on: boolean }) {
 		</span>
 	);
 }
+
+/** A labelled on/off switch button around `Switch`. */
+export function Toggle({
+	on,
+	onChange,
+	label,
+}: {
+	on: boolean;
+	onChange: (v: boolean) => void;
+	label: string;
+}) {
+	return (
+		<button
+			type="button"
+			role="switch"
+			aria-checked={on}
+			aria-label={label}
+			onClick={() => onChange(!on)}
+			style={{
+				border: 0,
+				background: "none",
+				padding: 4,
+				cursor: "pointer",
+				display: "grid",
+			}}
+		>
+			<Switch on={on} />
+		</button>
+	);
+}

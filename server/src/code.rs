@@ -636,7 +636,7 @@ async fn run(s: &AppState, task_id: &str, user: &store::User, resume: Resume) ->
         let m = store::model_settings(&s.db, &s.cfg).await?;
         trim(&mut convo, s.per_slot(&m).await);
         let turn = {
-            let _slot = s.slots.acquire(|_| {}).await;
+            let _slot = s.slots.acquire_as(crate::slots::Holder::quill("Code task"), |_| {}).await;
             match llm::chat_tools(&s.http, &m.base_url, &m.api_key, &m.model, &convo, &tools_v).await {
                 Ok(t) => t,
                 Err(e) => {

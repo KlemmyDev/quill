@@ -3,6 +3,12 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { ErrorBox } from "#/components/form";
+import { ModelHeader } from "#/components/ModelHeader";
+import {
+	ModelNow,
+	RollbackBanner,
+	SettingsHistory,
+} from "#/components/ModelNow";
 import { ServerStats } from "#/components/ServerStats";
 import { C } from "#/components/shell";
 import { ApiError, api, type ModelSettings, request } from "#/lib/api";
@@ -60,9 +66,11 @@ function ModelPage() {
 	const [error, setError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [done, setDone] = useState(false);
+	// Follow the saved settings when they change elsewhere (going back to
+	// the last working ones, or another tab).
 	useEffect(() => {
-		if (saved && !form) setForm(saved);
-	}, [saved, form]);
+		if (saved) setForm(saved);
+	}, [saved]);
 
 	const server = status?.detail?.server;
 	const seen = status?.detail?.tools_seen;
@@ -97,6 +105,8 @@ function ModelPage() {
 			setRemoveKey(false);
 			setDone(true);
 			void refetch();
+			void qc.invalidateQueries({ queryKey: ["model-history"] });
+			void qc.invalidateQueries({ queryKey: ["model-stats"] });
 		} catch (err) {
 			setError(err instanceof ApiError ? err.message : "Something went wrong.");
 		} finally {
@@ -117,78 +127,8 @@ function ModelPage() {
 			}}
 			className="q-pad"
 		>
-			<div
-				style={{
-					display: "flex",
-					alignItems: "center",
-					justifyContent: "space-between",
-					gap: 16,
-					flexWrap: "wrap",
-				}}
-			>
-				<div>
-					<h1
-						style={{
-							margin: 0,
-							fontFamily: C.serif,
-							fontWeight: 400,
-							fontSize: 40,
-							lineHeight: 1.05,
-						}}
-					>
-						Model and server
-					</h1>
-					<p style={{ margin: "4px 0 0", fontSize: 14, color: C.quiet }}>
-						Admins only. Parents see a simple "Is Quill working?" page instead.
-					</p>
-				</div>
-				{status && (
-					<span
-						style={{
-							display: "flex",
-							alignItems: "center",
-							gap: 7,
-							fontSize: 14,
-							fontWeight: 600,
-							color: running ? "var(--q-c-1f7a45)" : "var(--q-c-b42318)",
-							background: running ? "var(--q-c-eef7f1)" : "var(--q-c-fdf3f1)",
-							borderRadius: 999,
-							padding: "5px 12px",
-						}}
-					>
-						<span
-							style={{
-								width: 8,
-								height: 8,
-								borderRadius: "50%",
-								background: running ? "var(--q-c-1f7a45)" : "var(--q-c-b42318)",
-							}}
-						/>
-						{running ? "Model running" : "Model not answering"}
-					</span>
-				)}
-			</div>
-			<nav
-				aria-label="Model and server"
-				style={{ display: "flex", borderBottom: `1px solid ${C.line}` }}
-			>
-				<span
-					aria-current="page"
-					style={{
-						padding: "0 2px",
-						minHeight: 44,
-						display: "flex",
-						alignItems: "center",
-						marginRight: 22,
-						fontSize: 15,
-						color: C.ink,
-						fontWeight: 600,
-						boxShadow: `inset 0 -2px 0 ${C.ink}`,
-					}}
-				>
-					Overview
-				</span>
-			</nav>
+			<ModelHeader tab="/settings/model" />
+			<RollbackBanner running={running} now={saved} />
 
 			<div
 				style={{
@@ -345,6 +285,7 @@ function ModelPage() {
 				)}
 			</div>
 
+			<ModelNow />
 			<ServerStats />
 
 			{form && (
@@ -505,6 +446,7 @@ function ModelPage() {
 					</div>
 				</form>
 			)}
+			<SettingsHistory />
 			<VoiceSettings />
 		</main>
 	);
