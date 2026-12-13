@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { BackToChats, when } from "#/components/Artifacts";
+import { when } from "#/components/Artifacts";
 import {
 	card,
 	dark,
@@ -11,6 +11,7 @@ import {
 	TaskRow,
 } from "#/components/Code";
 import { Dialog } from "#/components/Dialog";
+import { FloatBar } from "#/components/FloatBar";
 import { C } from "#/components/shell";
 import { ACTIVE, codeApi, WAITING } from "#/lib/code";
 import { useMe } from "#/lib/session";
@@ -29,19 +30,7 @@ export function CodeShell({
 			className="q-page-in"
 			style={{ flex: 1, minWidth: 0, overflowY: "auto", background: C.paper }}
 		>
-			{home && (
-				<div
-					className="q-show-phone"
-					style={{
-						alignItems: "center",
-						padding: "0 8px",
-						paddingTop: "env(safe-area-inset-top)",
-						minHeight: 52,
-					}}
-				>
-					<BackToChats />
-				</div>
-			)}
+			{home && <FloatBar back={{ to: "/chat", label: "Chats" }} />}
 			<div
 				className="q-lib"
 				style={{ maxWidth: 920, margin: "0 auto", padding: "36px 28px 72px" }}

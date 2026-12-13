@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { BackToChats, KindIcon, Thumb, when } from "#/components/Artifacts";
+import { KindIcon, Thumb, when } from "#/components/Artifacts";
 import { ConfirmDialog, PromptDialog } from "#/components/Dialog";
+import { FloatBar } from "#/components/FloatBar";
 import { ShareBadge } from "#/components/Sharing";
 import { ShelfView } from "#/components/Shelf";
 import { C, Icon } from "#/components/shell";
@@ -50,17 +51,7 @@ function Library() {
 			className="q-page-in"
 			style={{ flex: 1, minWidth: 0, overflowY: "auto", background: C.paper }}
 		>
-			<div
-				className="q-show-phone"
-				style={{
-					alignItems: "center",
-					padding: "0 8px",
-					paddingTop: "env(safe-area-inset-top)",
-					minHeight: 52,
-				}}
-			>
-				<BackToChats />
-			</div>
+			<FloatBar back={{ to: "/chat", label: "Chats" }} />
 			<div
 				className="q-lib"
 				style={{ maxWidth: 1180, margin: "0 auto", padding: "36px 32px 64px" }}

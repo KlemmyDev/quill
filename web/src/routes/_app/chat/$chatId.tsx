@@ -195,7 +195,11 @@ function ChatPage() {
 				}}
 			>
 				<ChatHeader />
-				<PhoneBar chat={data?.chat} onMemory={() => setShowContext(true)} />
+				<PhoneBar
+					chat={data?.chat}
+					onMemory={() => setShowContext(true)}
+					context={context}
+				/>
 				<div
 					ref={scroller}
 					// Only a ref here: state set while scrolling would re-render the

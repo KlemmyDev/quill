@@ -6,6 +6,7 @@ import {
 	useLocation,
 } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
+import { FloatBar } from "#/components/FloatBar";
 import { C, initial, RoleBadge } from "#/components/shell";
 import { useMe } from "#/lib/session";
 
@@ -123,6 +124,9 @@ function SettingsLayout() {
 	];
 	const atList = pathname.replace(/\/$/, "") === "/settings";
 	const current = links.find((l) => pathname.startsWith(l.to));
+	// A page inside a section (e.g. one connection): back goes to the section.
+	const deeper =
+		!!current && pathname.replace(/\/$/, "") !== String(current.to);
 	const note =
 		me.role === "parent"
 			? "The admin looks after the model and the server."
@@ -204,48 +208,19 @@ function SettingsLayout() {
 					background: "var(--q-c-ffffff)",
 				}}
 			>
-				<div
-					className="q-show-phone"
-					style={{
-						display: "flex",
-						alignItems: "center",
-						padding: "0 8px",
-						paddingTop: "env(safe-area-inset-top)",
-						minHeight: 52,
-						flex: "none",
-					}}
-				>
-					<Link
-						to={atList ? "/chat" : "/settings"}
-						className="q-row"
-						style={{
-							display: "flex",
-							alignItems: "center",
-							gap: 2,
-							minHeight: 44,
-							padding: "0 10px 0 4px",
-							borderRadius: 12,
-							textDecoration: "none",
-							color: C.ink,
-							fontSize: 16,
-						}}
-					>
-						<svg
-							width="22"
-							height="22"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke={C.ink}
-							strokeWidth="1.9"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-							aria-hidden="true"
-						>
-							<path d="M15 5l-7 7 7 7" />
-						</svg>
-						{atList ? "Chats" : "Settings"}
-					</Link>
-				</div>
+				{atList ? (
+					<FloatBar back={{ to: "/chat", label: "Chats" }} />
+				) : deeper && current ? (
+					<FloatBar
+						back={{ to: current.to, label: current.label }}
+						title={current.label}
+					/>
+				) : (
+					<FloatBar
+						back={{ to: "/settings", label: "Settings" }}
+						title={current?.label}
+					/>
+				)}
 				<nav
 					aria-label="Settings pages"
 					className="q-settings-tabs"
