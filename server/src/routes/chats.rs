@@ -132,6 +132,14 @@ pub struct SendBody {
     content: String,
     #[serde(default)]
     files: Vec<String>,
+    #[serde(default)]
+    effort: llm::Effort,
+}
+
+#[derive(Deserialize, Default)]
+pub struct RetryQuery {
+    #[serde(default)]
+    effort: llm::Effort,
 }
 
 /// Kids outside their allowed hours (or out of time) get "Quill is resting".
@@ -190,11 +198,12 @@ pub async fn send(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id)
     } else {
         None
     };
-    Ok(reply_stream(s, who.user, chat.id, Some(user_msg), title))
+    Ok(reply_stream(s, who.user, chat.id, Some(user_msg), title, b.effort))
 }
 
 /// "Try again": drop the last reply and generate a new one.
-pub async fn retry(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>) -> AppResult<EventStream> {
+pub async fn retry(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>, Query(q): Query<RetryQuery>) -> AppResult<EventStream> {
+    let effort = q.effort;
     let chat = store::own_chat(&s.db, &who.user.id, &id).await?;
     check_kid_time(&s, &who.user).await?;
     store::delete_last_assistant(&s.db, &chat.id).await?;
@@ -202,10 +211,10 @@ pub async fn retry(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id
     if msgs.last().map(|m| m.role.as_str()) != Some("user") {
         return Err(AppError::bad("nothing_to_retry", "There's no message to answer."));
     }
-    Ok(reply_stream(s, who.user, chat.id, None, None))
+    Ok(reply_stream(s, who.user, chat.id, None, None, effort))
 }
 
-fn reply_stream(s: AppState, user: User, chat_id: String, user_msg: Option<Message>, title: Option<String>) -> EventStream {
+fn reply_stream(s: AppState, user: User, chat_id: String, user_msg: Option<Message>, title: Option<String>, effort: llm::Effort) -> EventStream {
     let (tx, rx) = mpsc::channel::<Event>(256);
     tokio::spawn(async move {
         if let Some(m) = user_msg {
@@ -214,7 +223,7 @@ fn reply_stream(s: AppState, user: User, chat_id: String, user_msg: Option<Messa
         if let Some(t) = title {
             let _ = tx.send(ev("title", &json!({ "title": t }))).await;
         }
-        if let Err(e) = generate(&s, &user, &chat_id, &tx).await {
+        if let Err(e) = generate(&s, &user, &chat_id, &tx, effort).await {
             let _ = tx.send(ev("error", &json!({ "message": e.to_string() }))).await;
         }
     });
@@ -431,12 +440,16 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
     Ok(Prompt { full_tokens, msgs, parts, used })
 }
 
-async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Event>) -> Result<(), AppError> {
+async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Event>, effort: llm::Effort) -> Result<(), AppError> {
     let model = store::model_settings(&s.db, &s.cfg).await?;
     let per_slot = s.per_slot(&model).await.map(|v| v as usize);
 
     let history = store::messages(&s.db, chat_id).await?;
-    let Prompt { msgs, used, full_tokens, .. } = build_prompt(s, user, &history, per_slot).await?;
+    let Prompt { mut msgs, used, full_tokens, .. } = build_prompt(s, user, &history, per_slot).await?;
+    if let (Some(n), Some(sys)) = (effort.nudge(), msgs.first_mut()) {
+        sys.content.push_str("\n\n");
+        sys.content.push_str(n);
+    }
     // What the person typed (not the files with it): memory learns from this.
     let latest = history.iter().rev().find(|m| m.role == "user").map(|m| m.content.clone()).unwrap_or_default();
     if !used.is_empty() {
@@ -459,7 +472,7 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     let http = s.http.clone();
     let (base_url, api_key, model_id) = (model.base_url.clone(), model.api_key.clone(), model.model.clone());
     let upstream = tokio::spawn(async move {
-        llm::stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model_id, messages: &msgs, temperature: None }, &dtx).await
+        llm::stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model_id, messages: &msgs, temperature: None, effort }, &dtx).await
     });
 
     let (mut text, mut reasoning) = (String::new(), String::new());

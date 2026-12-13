@@ -72,6 +72,8 @@ def handler(args):
                 return self._json({"error": "not found"}, 404)
             n = int(self.headers.get("content-length", 0))
             req = json.loads(self.rfile.read(n) or b"{}")
+            if req.get("chat_template_kwargs") or req.get("reasoning_effort"):
+                print("thinking:", req.get("chat_template_kwargs"), req.get("reasoning_effort"), flush=True)
             if req.get("stream") and FAILS["left"] > 0:
                 FAILS["left"] -= 1
                 return self._json({"error": {"message": "slot unavailable", "code": 500}}, 500)

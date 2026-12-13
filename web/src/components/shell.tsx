@@ -6,6 +6,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, type Attachment, api, fileKind, fileSize } from "#/lib/api";
 import { useEscape, usePresence } from "#/lib/motion";
+import { EffortPicker } from "./EffortPicker";
 
 export const C = {
 	ink: "#1a1a1a",
@@ -1158,6 +1159,7 @@ export function Composer({
 					{Icon.grid({ size: 15, width: 2 })}
 					<span className="q-hide-phone">Make an artifact</span>
 				</button>
+				<EffortPicker />
 				<span style={{ flex: 1 }} />
 				{pct !== null ? (
 					<ContextRing pct={pct} onClick={onContext} open={contextOpen} />

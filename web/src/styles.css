@@ -302,3 +302,9 @@ button:not(:disabled):not(.q-row):active { transform: scale(.97); }
 	.q-mem-pop { position: fixed !important; left: 12px !important; right: 12px !important; top: auto !important; bottom: max(12px, env(safe-area-inset-bottom)) !important; width: auto !important; z-index: 60 !important; transform-origin: bottom center !important; }
 }
 @media (prefers-reduced-motion: reduce) { .q-mem-new { animation: none; } }
+
+/* Bottom sheets on phones (thinking picker). */
+.q-sheet { transition: transform var(--q-slow) var(--q-ease); }
+.q-sheet[data-state="closed"] { transform: translateY(105%); transition-timing-function: var(--q-ease-in); transition-duration: 180ms; }
+.q-sheet[data-state="open"] { transform: none; }
+@media (prefers-reduced-motion: reduce) { .q-sheet { transition: none; } }

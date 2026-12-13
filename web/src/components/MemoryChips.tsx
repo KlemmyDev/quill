@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, type UsedMemory } from "#/lib/api";
 import { useEscape, usePresence } from "#/lib/motion";
-import { topicStyle } from "#/lib/topics";
+import { TOPIC_ICON, topicStyle } from "#/lib/topics";
 import { C, Icon } from "./shell";
 
 /** Memory notes have their own colour across Quill (the memory view uses it too). */
@@ -132,9 +132,42 @@ function Chip({
 						display: "grid",
 						placeItems: "center",
 						flex: "none",
+						position: "relative",
 					}}
 				>
-					{item.kind === "used" ? <Bulb /> : <Spark />}
+					{item.kind === "learned" && item.topic && (
+						<span
+							aria-hidden="true"
+							style={{
+								position: "absolute",
+								right: -3,
+								top: -3,
+								width: 10,
+								height: 10,
+								borderRadius: "50%",
+								background: "#fff",
+								display: "grid",
+								placeItems: "center",
+							}}
+						>
+							<svg
+								width="8"
+								height="8"
+								viewBox="0 0 24 24"
+								fill={t.dot}
+								aria-hidden="true"
+							>
+								<path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z" />
+							</svg>
+						</span>
+					)}
+					{item.topic && TOPIC_ICON[item.topic] ? (
+						<TopicIcon d={TOPIC_ICON[item.topic]} />
+					) : item.kind === "used" ? (
+						<Bulb />
+					) : (
+						<Spark />
+					)}
 				</span>
 				<span style={{ fontWeight: 500, opacity: 0.85, whiteSpace: "nowrap" }}>
 					{verb}
@@ -335,6 +368,24 @@ function ago(unix: number) {
 	if (s < 86400) return `${Math.round(s / 3600)} h ago`;
 	const d = Math.round(s / 86400);
 	return d === 1 ? "yesterday" : `${d} days ago`;
+}
+
+function TopicIcon({ d }: { d: string }) {
+	return (
+		<svg
+			width="12"
+			height="12"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="#fff"
+			strokeWidth="2.4"
+			strokeLinecap="round"
+			strokeLinejoin="round"
+			aria-hidden="true"
+		>
+			<path d={d} />
+		</svg>
+	);
 }
 
 function Bulb() {

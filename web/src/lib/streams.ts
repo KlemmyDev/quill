@@ -7,6 +7,7 @@ import {
 	streamReply,
 	type UsedMemory,
 } from "./api";
+import { getEffort } from "./effort";
 
 /**
  * Replies being written, kept outside React so a reply keeps streaming when
@@ -110,14 +111,17 @@ export async function startReply(
 	// again works, so try again quietly (twice) before showing an error. Only
 	// when nothing was written yet: a half-written reply is never thrown away.
 	let ask = content;
+	const effort = getEffort();
 	try {
 		for (let attempt = 0; ; attempt++) {
 			let saved = false;
 			let failure: { message: string; retryable: boolean } | null = null;
 			try {
 				await streamReply(
-					ask === null ? `/chats/${chatId}/retry` : `/chats/${chatId}/messages`,
-					ask === null ? undefined : { content: ask, files },
+					ask === null
+						? `/chats/${chatId}/retry?effort=${effort}`
+						: `/chats/${chatId}/messages`,
+					ask === null ? undefined : { content: ask, files, effort },
 					(e) => {
 						switch (e.type) {
 							case "user_message":

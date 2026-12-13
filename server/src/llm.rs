@@ -202,6 +202,31 @@ pub enum Delta {
     Waking,
 }
 
+/// How hard the model should think before answering (Qwen-style thinking).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Effort {
+    /// Whatever the model does by default.
+    #[default]
+    Auto,
+    /// No thinking: answer straight away.
+    Off,
+    Low,
+    Medium,
+    High,
+}
+
+impl Effort {
+    /// A line for the system prompt that steers how long it thinks.
+    pub fn nudge(self) -> Option<&'static str> {
+        match self {
+            Effort::Low => Some("Think only briefly before answering. Keep your reasoning short."),
+            Effort::High => Some("Take your time. Think it through step by step and check your work before you answer."),
+            _ => None,
+        }
+    }
+}
+
 pub struct StreamRequest<'a> {
     pub base_url: &'a str,
     /// llama-server's `--api-key`; empty when it has none.
@@ -209,6 +234,7 @@ pub struct StreamRequest<'a> {
     pub model: &'a str,
     pub messages: &'a [ChatMessage],
     pub temperature: Option<f32>,
+    pub effort: Effort,
 }
 
 /// Stream a chat completion, sending each piece down `tx` as it arrives.
@@ -233,6 +259,17 @@ pub async fn stream_chat(
     }
     if let Some(t) = req.temperature {
         body["temperature"] = json!(t);
+    }
+    // llama-server hands chat_template_kwargs to the model's template: Qwen
+    // reads enable_thinking; templates that know reasoning_effort use that.
+    match req.effort {
+        Effort::Auto => {}
+        Effort::Off => body["chat_template_kwargs"] = json!({ "enable_thinking": false }),
+        e => {
+            let level = match e { Effort::Low => "low", Effort::High => "high", _ => "medium" };
+            body["chat_template_kwargs"] = json!({ "enable_thinking": true, "reasoning_effort": level });
+            body["reasoning_effort"] = json!(level);
+        }
     }
 
     // The first message after a quiet spell often meets a model that is
@@ -422,7 +459,7 @@ pub async fn complete(
     let (tx, mut rx) = mpsc::channel::<Delta>(256);
     let (http, base_url, api_key, model) = (http.clone(), base_url.to_string(), api_key.to_string(), model.to_string());
     let task = tokio::spawn(async move {
-        stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model, messages: &messages, temperature: Some(0.2) }, &tx).await
+        stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model, messages: &messages, temperature: Some(0.2), effort: Effort::Off }, &tx).await
     });
     let mut text = String::new();
     while let Some(d) = rx.recv().await {
