@@ -7,7 +7,9 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, type Attachment, api, fileKind, fileSize } from "#/lib/api";
 import { setMakeArtifact } from "#/lib/artifacts";
 import { useEscape, usePresence, useTween } from "#/lib/motion";
+import { useMe } from "#/lib/session";
 import { ConnectorPicker } from "./Connectors";
+import { DictateButton } from "./Dictate";
 import { EffortPicker } from "./EffortPicker";
 
 export const C = {
@@ -326,7 +328,7 @@ export function Rail({
 						color: active === "artifacts" ? "var(--q-c-ffffff)" : C.faint,
 					})}
 				</span>
-				Artifacts
+				{showCode ? "Artifacts" : "My stuff"}
 			</Link>
 			{showCode && (
 				<Link
@@ -601,6 +603,7 @@ export function ChatHeader({ left }: { left?: ReactNode }) {
 		staleTime: 20_000,
 	});
 	const offline = status ? !status.model_ok : false;
+	const kid = useMe().role === "kid";
 	return (
 		<div
 			className="q-chat-header"
@@ -667,7 +670,30 @@ export function ChatHeader({ left }: { left?: ReactNode }) {
 						className="q-hide-phone"
 						style={{ display: "flex", alignItems: "center", gap: 6 }}
 					>
-						{Icon.lock({ size: 14, color: C.quiet, width: 2 })}Private to you
+						{kid ? (
+							<>
+								<svg
+									width="15"
+									height="15"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke={C.quiet}
+									strokeWidth="2"
+									strokeLinecap="round"
+									strokeLinejoin="round"
+									aria-hidden="true"
+								>
+									<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+									<circle cx="12" cy="12" r="3" />
+								</svg>
+								Mom or Dad can read your chats
+							</>
+						) : (
+							<>
+								{Icon.lock({ size: 14, color: C.quiet, width: 2 })}Private to
+								you
+							</>
+						)}
 					</span>
 				)}
 				<Link
@@ -733,7 +759,8 @@ export function PhoneMenu({
 				{Icon.chat({ size: 20, color: "var(--q-c-ffffff)" })}Chats
 			</Link>
 			<Link to="/artifacts" className="q-dark-row" style={row}>
-				{Icon.grid({ size: 20, color: "var(--q-c-ffffff)" })}Artifacts
+				{Icon.grid({ size: 20, color: "var(--q-c-ffffff)" })}
+				{showCode ? "Artifacts" : "My stuff"}
 			</Link>
 			{showCode && (
 				<Link to="/code" className="q-dark-row" style={row}>
@@ -1027,7 +1054,6 @@ export function Composer({
 	const pct = context?.size
 		? Math.min(100, (context.used / context.size) * 100)
 		: null;
-	const soon = { opacity: 0.4 } as const;
 
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: dropping files is an extra; the Attach button does the same
@@ -1225,32 +1251,17 @@ export function Composer({
 						)
 					)}
 				</span>
-				<button
-					type="button"
-					disabled
-					aria-label="Dictate (coming soon)"
-					title="Dictation arrives with voice"
-					className="q-hide-phone"
-					style={{
-						...soon,
-						width: 36,
-						height: 36,
-						border: 0,
-						background: "none",
-						borderRadius: "50%",
-						display: "grid",
-						placeItems: "center",
-						padding: 0,
-					}}
-				>
-					{Icon.mic({ size: 18, width: 2 })}
-				</button>
+				<DictateButton
+					onText={(t) =>
+						setText((prev) => (prev.trim() ? `${prev.trimEnd()} ${t}` : t))
+					}
+				/>
 				{busy ? (
 					<button
 						type="button"
 						onClick={onStop}
 						aria-label="Stop writing"
-						className="q-send"
+						className="q-send q-send-btn"
 						style={{
 							flex: "none",
 							width: 36,
@@ -1284,7 +1295,7 @@ export function Composer({
 						aria-label={
 							uploading ? "Wait for the file to finish reading" : "Send"
 						}
-						className="q-send"
+						className="q-send q-send-btn"
 						style={{
 							flex: "none",
 							width: 36,

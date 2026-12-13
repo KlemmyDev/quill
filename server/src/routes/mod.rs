@@ -20,6 +20,7 @@ mod setup;
 mod sharing;
 mod code;
 mod connectors;
+mod voice;
 mod updates;
 mod users;
 
@@ -64,6 +65,9 @@ pub fn router(state: AppState) -> Router {
         .route("/files/{id}", get(files::download))
         // model and status
         .route("/status", get(model::status))
+        .route("/voice", get(voice::get))
+        .route("/admin/voice", get(voice::admin_get).put(voice::admin_save))
+        .route("/transcribe", post(voice::transcribe).layer(DefaultBodyLimit::max(21 * 1024 * 1024)))
         .route("/admin/model", get(model::get_settings).put(model::save_settings))
         .route("/admin/model/test", post(model::test))
         .route("/admin/model/stats", get(model::stats))

@@ -651,3 +651,17 @@ body:has(.q-panel-sheet[data-open="true"]) .q-install-tip { display: none !impor
 }
 /* Dark-by-design pieces need an edge to stand off a dark page. */
 :root[data-theme="dark"] .q-install-tip { box-shadow: 0 0 0 1px rgba(255,255,255,.14), 0 12px 32px -12px rgba(0,0,0,.6) !important; }
+
+/* ---------- kids: bigger, friendlier, in their own colour ---------- */
+.q-kid { --kid-soft: color-mix(in srgb, var(--kid) 12%, var(--q-c-ffffff)); --kid-mid: color-mix(in srgb, var(--kid) 28%, var(--q-c-ffffff)); }
+.q-kid .prose-quill { font-size: 18px; line-height: 1.55; }
+.q-kid .q-bubble { background: var(--kid-soft) !important; font-size: 18px !important; }
+.q-kid .q-send-btn:not(:disabled) { background: var(--kid) !important; }
+.q-kid .q-composer textarea { font-size: 18px !important; }
+.q-kid[data-early] .prose-quill { font-size: 21px; line-height: 1.5; }
+.q-kid[data-early] .q-bubble { font-size: 20px !important; }
+.q-kid .q-card:hover { border-color: var(--kid-mid) !important; }
+.q-pic:active { transform: scale(.97); }
+@media (max-width: 900px) { .q-kid-starts, .q-kid-pics { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
+.q-talk:active { filter: brightness(.95); }
+@media (prefers-reduced-motion: reduce) { .q-talk { transform: none !important; } }

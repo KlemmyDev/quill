@@ -11,6 +11,7 @@ import {
 } from "react";
 import { ArtifactPanel } from "#/components/Artifacts";
 import { ContextViewer } from "#/components/ContextViewer";
+import { TalkBar } from "#/components/Kid";
 import {
 	AssistantMessage,
 	CarriedSummary,
@@ -25,6 +26,7 @@ import { ApiError, api, compactionOf } from "#/lib/api";
 import { suggestFollowUps } from "#/lib/followups";
 import { usePresence } from "#/lib/motion";
 import { useMe } from "#/lib/session";
+import { speak } from "#/lib/speak";
 import {
 	clearError,
 	contextScale,
@@ -33,6 +35,7 @@ import {
 	useLiveReply,
 	writtenTokens,
 } from "#/lib/streams";
+import { isEarlyReader } from "#/lib/voice";
 
 export const Route = createFileRoute("/_app/chat/$chatId")({
 	component: ChatPage,
@@ -88,6 +91,27 @@ function ChatPage() {
 	const lastAssistant = [...messages]
 		.reverse()
 		.find((m) => m.role === "assistant");
+	// Kids who are just starting to read: replies are read out as they land.
+	const early = isEarlyReader(me);
+	const [typing, setTyping] = useState(false);
+	const heardBefore = useRef<Set<string> | null>(null);
+	useEffect(() => {
+		if (!data) return;
+		if (!heardBefore.current) {
+			heardBefore.current = new Set(data.messages.map((m) => m.id));
+			return;
+		}
+		const last = data.messages[data.messages.length - 1];
+		if (!last || heardBefore.current.has(last.id)) return;
+		heardBefore.current.add(last.id);
+		if (early && last.role === "assistant" && last.status === "done")
+			speak(last.id, last.content, { rate: 0.95 });
+	}, [data, early]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: start fresh per chat
+	useEffect(() => {
+		heardBefore.current = null;
+		setTyping(false);
+	}, [chatId]);
 	const busy = !!reply && reply.phase !== "error";
 	const status = liveStatus(reply);
 	// How full this chat is: from the reply just written, the model's own
@@ -465,43 +489,59 @@ function ChatPage() {
 								writing={busy && reply ? writtenTokens(reply) : undefined}
 								scale={contextScale(chatId)}
 							/>
-							<Composer
-								key={chatId}
-								busy={busy}
-								context={context}
-								onContext={() => setShowContext((v) => !v)}
-								contextOpen={showContext}
-								placeholder={
-									me.role === "kid" ? "Ask Quill a question" : "Message Quill"
-								}
-								onSend={(t, files) => {
-									stick.current = true;
-									clearError(chatId);
-									void startReply(
-										qc,
-										chatId,
-										t,
-										files.map((f) => f.id),
-									);
-								}}
-								onStop={() => stopReply(chatId)}
-								autoFocus
-								tools={{
-									on: chatTools(data?.chat.tools),
-									onChange: (ids) => {
-										qc.setQueryData<typeof data>(["chat", chatId], (d) =>
-											d
-												? {
-														...d,
-														chat: { ...d.chat, tools: JSON.stringify(ids) },
-													}
-												: d,
+							{early && !typing ? (
+								<TalkBar
+									onSend={(t) => {
+										stick.current = true;
+										clearError(chatId);
+										void startReply(qc, chatId, t, []);
+									}}
+									lastReply={
+										lastAssistant
+											? { id: lastAssistant.id, text: lastAssistant.content }
+											: null
+									}
+									onType={() => setTyping(true)}
+								/>
+							) : (
+								<Composer
+									key={chatId}
+									busy={busy}
+									context={context}
+									onContext={() => setShowContext((v) => !v)}
+									contextOpen={showContext}
+									placeholder={
+										me.role === "kid" ? "Ask Quill a question" : "Message Quill"
+									}
+									onSend={(t, files) => {
+										stick.current = true;
+										clearError(chatId);
+										void startReply(
+											qc,
+											chatId,
+											t,
+											files.map((f) => f.id),
 										);
-										void api.updateChat(chatId, { tools: ids });
-									},
-								}}
-							/>
-							<Disclaimer />
+									}}
+									onStop={() => stopReply(chatId)}
+									autoFocus
+									tools={{
+										on: chatTools(data?.chat.tools),
+										onChange: (ids) => {
+											qc.setQueryData<typeof data>(["chat", chatId], (d) =>
+												d
+													? {
+															...d,
+															chat: { ...d.chat, tools: JSON.stringify(ids) },
+														}
+													: d,
+											);
+											void api.updateChat(chatId, { tools: ids });
+										},
+									}}
+								/>
+							)}
+							{!early && <Disclaimer />}
 						</div>
 					</div>
 				</div>

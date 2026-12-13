@@ -7,6 +7,7 @@ import { api } from "#/lib/api";
 import { usePushPresence } from "#/lib/push";
 import { requireReady, useMe } from "#/lib/session";
 import { useKeyboardHeight } from "#/lib/viewport";
+import { isEarlyReader } from "#/lib/voice";
 
 export const Route = createFileRoute("/_app")({
 	beforeLoad: ({ context }) => requireReady(context.queryClient),
@@ -30,7 +31,10 @@ function AppShell() {
 		return <Resting name={me.display_name} time={time} />;
 	return (
 		<div
+			className={kid ? "q-kid" : undefined}
+			data-early={kid && isEarlyReader(me) ? "" : undefined}
 			style={{
+				...(kid ? ({ "--kid": me.color } as React.CSSProperties) : {}),
 				height: "var(--q-app-h, 100dvh)",
 				display: "flex",
 				overflow: "hidden",

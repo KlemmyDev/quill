@@ -100,6 +100,8 @@ pub struct UpdateUser {
     age: Option<i64>,
     homework_style: Option<HomeworkStyle>,
     color: Option<String>,
+    /// "reads", "early", or "auto" to decide from age.
+    reading: Option<String>,
 }
 
 pub async fn update(
@@ -122,7 +124,7 @@ pub async fn update(
         }
     }
     // Kids can rename themselves and pick a colour; nothing else.
-    if editing_self && who.user.role == Role::Kid && (b.role.is_some() || b.age.is_some() || b.homework_style.is_some()) {
+    if editing_self && who.user.role == Role::Kid && (b.role.is_some() || b.age.is_some() || b.homework_style.is_some() || b.reading.is_some()) {
         return Err(AppError::forbidden("Ask a parent to change that."));
     }
     let role = b.role.unwrap_or(target.role);
@@ -138,6 +140,18 @@ pub async fn update(
     .bind(&id)
     .execute(&s.db)
     .await?;
+    if let Some(r) = b.reading.as_deref() {
+        let r = match r {
+            "reads" | "early" => Some(r),
+            "auto" => None,
+            _ => return Err(AppError::bad("reading", "Pick reads, early or auto.")),
+        };
+        sqlx::query("UPDATE users SET reading = ? WHERE id = ?")
+            .bind(if role == Role::Kid { r } else { None })
+            .bind(&id)
+            .execute(&s.db)
+            .await?;
+    }
     store::audit(&s.db, Some(&who.user.id), "users.update", Some(&target.username), None).await;
     Ok(Json(store::user_by_id(&s.db, &id).await?))
 }

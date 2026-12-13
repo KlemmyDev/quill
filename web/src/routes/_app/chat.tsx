@@ -22,6 +22,7 @@ import { useOpenArtifact } from "#/lib/artifacts";
 import { usePresence } from "#/lib/motion";
 import { useMe } from "#/lib/session";
 import { useAnyLive } from "#/lib/streams";
+import { isEarlyReader } from "#/lib/voice";
 
 export const Route = createFileRoute("/_app/chat")({
 	component: ChatLayout,
@@ -31,17 +32,20 @@ function ChatLayout() {
 	// Read the screen size up front: starting open and then closing made the
 	// drawer slide away every time a phone came back to Chats.
 	const [narrow, setNarrow] = useState(() => isNarrow());
-	const [open, setOpen] = useState(() => !isNarrow());
+	const me = useMe();
+	// Kids just starting to read don't need a list of chat titles in the way.
+	const early = isEarlyReader(me);
+	const [open, setOpen] = useState(() => !isNarrow() && !early);
 	useEffect(() => {
 		const mq = window.matchMedia("(max-width: 900px)");
 		const apply = () => {
 			setNarrow(mq.matches);
-			setOpen(!mq.matches);
+			setOpen(!mq.matches && !early);
 		};
 		apply();
 		mq.addEventListener("change", apply);
 		return () => mq.removeEventListener("change", apply);
-	}, []);
+	}, [early]);
 	// An artifact beside the chat needs the room: tuck the chat list away
 	// while it's open, and put it back as it was when it closes.
 	const artifact = useOpenArtifact();
@@ -243,7 +247,9 @@ function ChatsPanel({
 				<>
 					<PhoneMenu user={me} showCode={me.role !== "kid"} />
 					<PanelFooter>
-						Private to {me.display_name} · saved at home
+						{me.role === "kid"
+							? "Saved at home · Mom or Dad can read your chats"
+							: `Private to ${me.display_name} · saved at home`}
 					</PanelFooter>
 				</>
 			}

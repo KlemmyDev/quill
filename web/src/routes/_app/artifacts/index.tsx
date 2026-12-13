@@ -14,6 +14,7 @@ import {
 	KIND_LABEL,
 	shelfApi,
 } from "#/lib/artifacts";
+import { useMe } from "#/lib/session";
 
 export const Route = createFileRoute("/_app/artifacts/")({
 	validateSearch: (s: Record<string, unknown>): { tab?: "shelf" } =>
@@ -29,6 +30,7 @@ const FILTERS: { key: "all" | ArtifactKind; label: string }[] = [
 ];
 
 function Library() {
+	const kid = useMe().role === "kid";
 	const { tab } = Route.useSearch();
 	const onShelf = tab === "shelf";
 	const q = useQuery({ queryKey: ["artifacts"], queryFn: artifactsApi.list });
@@ -76,12 +78,14 @@ function Library() {
 								letterSpacing: "-0.01em",
 							}}
 						>
-							{onShelf ? "Family shelf" : "My artifacts"}
+							{onShelf ? "Family shelf" : kid ? "My stuff" : "My artifacts"}
 						</h1>
 						<p style={{ margin: "6px 0 0", color: C.quiet, fontSize: 15 }}>
 							{onShelf
 								? "Open anything to use it. Make your own copy to change it."
-								: "Everything Quill has made for you. Private to you, saved at home."}
+								: kid
+									? "Everything Quill has made for you, saved at home."
+									: "Everything Quill has made for you. Private to you, saved at home."}
 						</p>
 					</div>
 					<Link

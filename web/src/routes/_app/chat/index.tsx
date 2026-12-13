@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { KidHome } from "#/components/Kid";
 import { TimeRequests } from "#/components/KidTime";
 import { PhoneBar } from "#/components/PhoneBar";
 import { C, ChatHeader, Composer, Mark } from "#/components/shell";
@@ -146,102 +147,108 @@ function NewChat() {
 		>
 			<ChatHeader />
 			<PhoneBar />
-			<div
-				className="q-stagger q-start"
-				style={{
-					flex: 1,
-					overflowY: "auto",
-					display: "flex",
-					flexDirection: "column",
-					alignItems: "center",
-					justifyContent: "center",
-					padding: "0 40px 40px",
-					gap: 26,
-				}}
-			>
-				{!kid && (
-					<div style={{ width: "100%", maxWidth: 720 }}>
-						<TimeRequests />
-					</div>
-				)}
-				<Mark size={56} />
-				<h1
-					style={{
-						margin: "-6px 0 0",
-						fontSize: "clamp(30px, 8vw, 42px)",
-						lineHeight: 1.1,
-						textAlign: "center",
-						fontFamily: C.serif,
-						fontWeight: 400,
-					}}
-				>
-					{greeting(me.display_name, kid)}
-				</h1>
-				<div style={{ width: "100%", maxWidth: 720 }}>
-					<Composer
-						tools={{ on: tools, onChange: setTools }}
-						key={draft}
-						initialText={draft}
-						big
-						placeholder={
-							kid
-								? "Ask Quill a question"
-								: "Ask anything, or describe something to make"
-						}
-						onSend={send}
-						autoFocus
-					/>
-					{error && (
-						<p
-							style={{
-								margin: "10px 4px 0",
-								fontSize: 14,
-								color: "var(--q-c-b42318)",
-							}}
-						>
-							{error}
-						</p>
-					)}
-				</div>
+			{kid ? (
+				<KidHome onSend={(t) => void send(t)} error={error} />
+			) : (
 				<div
+					className="q-stagger q-start"
 					style={{
-						width: "100%",
-						maxWidth: 720,
-						display: "grid",
-						gridTemplateColumns: "repeat(2,minmax(0,1fr))",
-						gap: 12,
+						flex: 1,
+						overflowY: "auto",
+						display: "flex",
+						flexDirection: "column",
+						alignItems: "center",
+						justifyContent: "center",
+						padding: "0 40px 40px",
+						gap: 26,
 					}}
-					className="q-starters"
 				>
-					{(kid ? STARTERS.kid : STARTERS.grownUp).map((s) => (
-						<button
-							key={s.title}
-							type="button"
-							className="q-card"
-							onClick={() =>
-								s.prompt.endsWith(" ") ? setDraft(s.prompt) : send(s.prompt)
+					{!kid && (
+						<div style={{ width: "100%", maxWidth: 720 }}>
+							<TimeRequests />
+						</div>
+					)}
+					<Mark size={56} />
+					<h1
+						style={{
+							margin: "-6px 0 0",
+							fontSize: "clamp(30px, 8vw, 42px)",
+							lineHeight: 1.1,
+							textAlign: "center",
+							fontFamily: C.serif,
+							fontWeight: 400,
+						}}
+					>
+						{greeting(me.display_name, kid)}
+					</h1>
+					<div style={{ width: "100%", maxWidth: 720 }}>
+						<Composer
+							tools={{ on: tools, onChange: setTools }}
+							key={draft}
+							initialText={draft}
+							big
+							placeholder={
+								kid
+									? "Ask Quill a question"
+									: "Ask anything, or describe something to make"
 							}
-							style={{
-								textAlign: "left",
-								border: `1px solid ${C.line}`,
-								background: "var(--q-c-ffffff)",
-								borderRadius: 16,
-								padding: "14px 16px",
-								color: C.ink,
-								minHeight: 84,
-								display: "flex",
-								flexDirection: "column",
-								gap: 4,
-							}}
-						>
-							<b style={{ fontWeight: 600 }}>{s.title}</b>
-							<span style={{ fontSize: 14, color: C.quiet, lineHeight: 1.35 }}>
-								{s.sub}
-							</span>
-						</button>
-					))}
+							onSend={send}
+							autoFocus
+						/>
+						{error && (
+							<p
+								style={{
+									margin: "10px 4px 0",
+									fontSize: 14,
+									color: "var(--q-c-b42318)",
+								}}
+							>
+								{error}
+							</p>
+						)}
+					</div>
+					<div
+						style={{
+							width: "100%",
+							maxWidth: 720,
+							display: "grid",
+							gridTemplateColumns: "repeat(2,minmax(0,1fr))",
+							gap: 12,
+						}}
+						className="q-starters"
+					>
+						{(kid ? STARTERS.kid : STARTERS.grownUp).map((s) => (
+							<button
+								key={s.title}
+								type="button"
+								className="q-card"
+								onClick={() =>
+									s.prompt.endsWith(" ") ? setDraft(s.prompt) : send(s.prompt)
+								}
+								style={{
+									textAlign: "left",
+									border: `1px solid ${C.line}`,
+									background: "var(--q-c-ffffff)",
+									borderRadius: 16,
+									padding: "14px 16px",
+									color: C.ink,
+									minHeight: 84,
+									display: "flex",
+									flexDirection: "column",
+									gap: 4,
+								}}
+							>
+								<b style={{ fontWeight: 600 }}>{s.title}</b>
+								<span
+									style={{ fontSize: 14, color: C.quiet, lineHeight: 1.35 }}
+								>
+									{s.sub}
+								</span>
+							</button>
+						))}
+					</div>
 				</div>
-			</div>
+			)}
 		</main>
 	);
 }

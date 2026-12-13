@@ -14,6 +14,8 @@ export interface User {
 	color: string;
 	created_at: number;
 	last_seen_at: number | null;
+	/** Kids: "reads", "early", or null to decide from age. */
+	reading?: "reads" | "early" | null;
 }
 
 export interface Chat {
@@ -372,7 +374,7 @@ export const api = {
 		id: string,
 		b: Partial<
 			Pick<User, "display_name" | "role" | "age" | "homework_style" | "color">
-		>,
+		> & { reading?: "reads" | "early" | "auto" },
 	) => request<User>("PATCH", `/users/${id}`, b),
 	resetPassword: (id: string) =>
 		request<{ user: User; temp_password: string }>(

@@ -11,6 +11,7 @@ import {
 } from "#/components/Artifacts";
 import { C } from "#/components/shell";
 import { artifactsApi, frameUrl, KIND_LABEL } from "#/lib/artifacts";
+import { useMe } from "#/lib/session";
 
 export const Route = createFileRoute("/_app/artifacts/$artifactId")({
 	validateSearch: (s: Record<string, unknown>): { v?: number } =>
@@ -19,6 +20,7 @@ export const Route = createFileRoute("/_app/artifacts/$artifactId")({
 });
 
 function FullScreen() {
+	const kid = useMe().role === "kid";
 	const { artifactId } = Route.useParams();
 	const { v } = Route.useSearch();
 	const q = useQuery({
@@ -43,7 +45,7 @@ function FullScreen() {
 			>
 				<div style={{ textAlign: "center" }}>
 					<p>That artifact isn't here any more.</p>
-					<Link to="/artifacts">Back to My artifacts</Link>
+					<Link to="/artifacts">Back to the list</Link>
 				</div>
 			</main>
 		);
@@ -71,7 +73,11 @@ function FullScreen() {
 					flexWrap: "wrap",
 				}}
 			>
-				<BackToChats to="/artifacts" label="My artifacts" compact />
+				<BackToChats
+					to="/artifacts"
+					label={kid ? "My stuff" : "My artifacts"}
+					compact
+				/>
 				{a && (
 					<span className="q-hide-phone">
 						<KindIcon kind={a.kind} size={13} />

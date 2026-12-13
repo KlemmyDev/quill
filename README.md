@@ -199,6 +199,26 @@ owner's folder (`users/<name>/code/<project>/repo`).
 - Whenever Quill needs you (a plan, a command, a question) it saves where it
   got to and stops, so a restart never loses a task: it waits for **Continue**.
 
+## Kids on the iPad
+
+Kids get their own look, in their colour, with bigger text, and a start
+screen that fits how well they read. Set it per kid in **Settings → Family
+accounts → Reading** (by default, under 8 means "just starting").
+
+- **Reads on their own:** "Hi Emma! What shall we do?", the message box, and
+  cards for homework help (hints first), quizzes, spelling and questions.
+- **Just starting:** big picture cards with "Tap to hear", a big hold-to-talk
+  button, replies read out loud automatically, and Quill's tap-to-answer
+  choices as big cards (numbers come with dots to count). Chat titles stay
+  out of the way.
+- **Talking:** the mic in the message box (everyone) and the hold-to-talk
+  button. An admin picks how speech becomes words in **Model and server →
+  Talking to Quill**: the iPad's own dictation (default; Apple or Google may
+  process it), a whisper.cpp server on your network (nothing leaves the
+  house), or off. Reading aloud always uses the device's own voices.
+- Microphones need Quill on HTTPS (your nginx), as Safari only allows them on
+  secure pages.
+
 ## How connectors work
 
 Connectors give Quill tools in chats: checking Proxmox, reading GitHub, or
@@ -242,6 +262,5 @@ Phase 1 is done:
 - a "Model offline" marker, and Home Screen icons for iPads
 
 Since then: artifacts with family sharing, Code mode, and connectors
-(Proxmox, GitHub and MCP servers). Still to come: the kids' iPad screens,
-the parent review flow and the rest of the admin model settings. The build
+(Proxmox, GitHub and MCP servers). Since then also: the kids' iPad screens and voice. Still to come: the parent review flow and the rest of the admin model settings. The build
 plan has the full list of phases.

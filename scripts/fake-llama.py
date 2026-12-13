@@ -185,6 +185,8 @@ def handler(args):
                 text = ("Happy to work that out. A couple of things first:\n\n"
                         "<ask question=\"Do you own your home?\">\n- Yes, paid off\n- Yes, with a mortgage\n- No, renting\n</ask>\n"
                         "<ask question=\"Which income will you have before 60?\" multiple>\n- Super\n- Rental property\n- Shares outside super\n- Part-time work\n</ask>")
+            elif "counting game" in last.lower():
+                text = "Roar! Let's make it.\n\n<ask question=\"How many dinosaurs should we count up to?\">\n- 5\n- 10\n- 20\n</ask>"
             elif "holiday" in last.lower():
                 text = "Sounds fun!\n\n<ask question=\"How long is the trip?\">\n- A weekend\n- One week\n- Two weeks or more\n</ask>"
             else:

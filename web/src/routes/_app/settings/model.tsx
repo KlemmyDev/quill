@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { ErrorBox } from "#/components/form";
 import { ServerStats } from "#/components/ServerStats";
 import { C } from "#/components/shell";
-import { ApiError, api, type ModelSettings } from "#/lib/api";
+import { ApiError, api, type ModelSettings, request } from "#/lib/api";
 import { meQuery } from "#/lib/session";
 
 // Admin only. Matched to canvas QModel (Overview tab); the other tabs on the
@@ -505,7 +505,188 @@ function ModelPage() {
 					</div>
 				</form>
 			)}
+			<VoiceSettings />
 		</main>
+	);
+}
+
+/** How talking to Quill turns into words: the home server, the device, or off. */
+function VoiceSettings() {
+	const qc = useQueryClient();
+	const q = useQuery({
+		queryKey: ["admin-voice"],
+		queryFn: () =>
+			request<{ mode: "server" | "device" | "off"; url: string }>(
+				"GET",
+				"/admin/voice",
+			),
+	});
+	const [mode, setMode] = useState<"server" | "device" | "off" | null>(null);
+	const [url, setUrl] = useState<string | null>(null);
+	const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+	const [busy, setBusy] = useState(false);
+	if (!q.data) return null;
+	const m = mode ?? q.data.mode;
+	const u = url ?? q.data.url;
+	const dirty = m !== q.data.mode || u !== q.data.url;
+	const opts: [typeof m, string, string][] = [
+		[
+			"device",
+			"The iPad's own dictation",
+			"Works straight away. Apple or Google may process what's said.",
+		],
+		[
+			"server",
+			"Home server (whisper.cpp)",
+			"Nothing leaves the house. Needs a whisper.cpp server running.",
+		],
+		[
+			"off",
+			"Off",
+			"No talk buttons. Kids who are just starting to read get the keyboard.",
+		],
+	];
+	return (
+		<section
+			style={{
+				marginTop: 18,
+				border: `1px solid ${C.line}`,
+				borderRadius: 18,
+				padding: 20,
+				display: "flex",
+				flexDirection: "column",
+				gap: 14,
+				maxWidth: 760,
+			}}
+		>
+			<div>
+				<h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>
+					Talking to Quill
+				</h2>
+				<p style={{ margin: "4px 0 0", fontSize: 14, color: C.quiet }}>
+					The mic in the message box, and the big hold-to-talk button for kids
+					who are just starting to read.
+				</p>
+			</div>
+			<div
+				role="radiogroup"
+				aria-label="How talking works"
+				style={{ display: "grid", gap: 8 }}
+			>
+				{opts.map(([v, label, hint]) => (
+					<label
+						key={v}
+						style={{
+							display: "flex",
+							gap: 10,
+							alignItems: "flex-start",
+							padding: "10px 12px",
+							borderRadius: 12,
+							border: `1px solid ${m === v ? C.ink : C.line}`,
+							cursor: "pointer",
+						}}
+					>
+						<input
+							type="radio"
+							name="voice-mode"
+							checked={m === v}
+							onChange={() => setMode(v)}
+							style={{ marginTop: 3 }}
+						/>
+						<span>
+							<span style={{ display: "block", fontWeight: 600, fontSize: 15 }}>
+								{label}
+							</span>
+							<span
+								style={{
+									display: "block",
+									fontSize: 13.5,
+									color: C.quiet,
+									marginTop: 2,
+								}}
+							>
+								{hint}
+							</span>
+						</span>
+					</label>
+				))}
+			</div>
+			{m === "server" && (
+				<Labeled
+					label="whisper.cpp server address"
+					hint="Start whisper.cpp's server (whisper-server) with a model, then put its address here."
+				>
+					<input
+						value={u}
+						onChange={(e) => setUrl(e.target.value)}
+						placeholder="http://192.168.0.180:8178"
+						style={{
+							border: `1px solid ${C.line2}`,
+							borderRadius: 10,
+							padding: "10px 12px",
+							font: "inherit",
+							fontSize: 15,
+							fontFamily: C.mono,
+						}}
+					/>
+				</Labeled>
+			)}
+			<div
+				style={{
+					display: "flex",
+					alignItems: "center",
+					justifyContent: "flex-end",
+					gap: 12,
+				}}
+			>
+				{msg && (
+					<span
+						style={{
+							fontSize: 14,
+							color: msg.ok ? C.good : "var(--q-c-b42318)",
+						}}
+					>
+						{msg.text}
+					</span>
+				)}
+				<button
+					type="button"
+					disabled={!dirty || busy}
+					onClick={async () => {
+						setBusy(true);
+						setMsg(null);
+						try {
+							await request("PUT", "/admin/voice", { mode: m, url: u });
+							await qc.invalidateQueries({ queryKey: ["admin-voice"] });
+							await qc.invalidateQueries({ queryKey: ["voice"] });
+							setMode(null);
+							setUrl(null);
+							setMsg({ ok: true, text: "Saved" });
+						} catch (e) {
+							setMsg({
+								ok: false,
+								text: e instanceof Error ? e.message : "Couldn't save.",
+							});
+						} finally {
+							setBusy(false);
+						}
+					}}
+					style={{
+						border: 0,
+						background: !dirty || busy ? "var(--q-c-8a8a85)" : C.ink,
+						color: "var(--q-c-ffffff)",
+						borderRadius: 10,
+						padding: "0 18px",
+						minHeight: 42,
+						fontWeight: 600,
+						fontSize: 15,
+						cursor: "pointer",
+					}}
+				>
+					Save
+				</button>
+			</div>
+		</section>
 	);
 }
 

@@ -53,6 +53,21 @@ pub struct User {
     pub color: String,
     pub created_at: i64,
     pub last_seen_at: Option<i64>,
+    /// Kids only: "reads" or "early". None means decide from age.
+    #[sqlx(default)]
+    pub reading: Option<String>,
+}
+
+impl User {
+    /// A kid who is just starting to read: voice first, replies read aloud.
+    pub fn early_reader(&self) -> bool {
+        self.role == Role::Kid
+            && match self.reading.as_deref() {
+                Some("early") => true,
+                Some(_) => false,
+                None => self.age.is_some_and(|a| a < 8),
+            }
+    }
 }
 
 pub struct NewUser<'a> {

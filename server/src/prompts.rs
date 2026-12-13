@@ -62,6 +62,16 @@ pub fn system_prompt(user: &User, today: &str, about: Option<&str>) -> String {
                 "\n\nFor homework, explain the idea fully with an example, then let them try a similar one."
             }
         });
+        if user.early_reader() {
+            p.push_str(
+                "\n\nThey are just learning to read. Their messages often come from talking, so \
+                 expect missing words and guess kindly what they mean. Your replies are read out \
+                 loud: use 1 to 3 very short sentences and words a 6-year-old knows. No tables, \
+                 headings or long lists. When they need to choose, always use an <ask> block \
+                 with 2 to 4 choices of one or two words each, or plain numbers. Games and \
+                 stories you make should be big, colourful and need almost no reading.",
+            );
+        }
     }
     if let Some(about) = about.map(str::trim).filter(|a| !a.is_empty()) {
         p.push_str(&format!(
@@ -97,7 +107,20 @@ mod tests {
             color: String::new(),
             created_at: 0,
             last_seen_at: None,
+            reading: None,
         }
+    }
+
+    #[test]
+    fn early_readers_get_short_spoken_replies() {
+        let mut leo = u(Role::Kid, None);
+        leo.age = Some(7);
+        assert!(leo.early_reader());
+        assert!(system_prompt(&leo, "Monday", None).contains("read out loud"));
+        leo.reading = Some("reads".into());
+        assert!(!leo.early_reader(), "a parent's choice wins over age");
+        let emma = u(Role::Kid, None);
+        assert!(!system_prompt(&emma, "Monday", None).contains("read out loud"));
     }
 
     #[test]

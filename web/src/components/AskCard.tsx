@@ -1,5 +1,8 @@
 import { useState } from "react";
 import { type Ask, answerText } from "#/lib/asks";
+import { useMe } from "#/lib/session";
+import { isEarlyReader } from "#/lib/voice";
+import { Dots } from "./Kid";
 import { C, Icon } from "./shell";
 
 /**
@@ -40,6 +43,8 @@ function AskCardInner({
 	const [typing, setTyping] = useState<number | null>(null);
 	const live = !!onAnswer;
 	const instant = asks.length === 1 && !asks[0].multiple;
+	// Kids just starting to read get big picture cards to tap, not chips.
+	const big = isEarlyReader(useMe()) && instant;
 
 	const answers = asks.map((_, i) =>
 		[...picked[i], own[i].trim()].filter(Boolean),
@@ -86,14 +91,18 @@ function AskCardInner({
 				asks.length > 1 ? "Questions from Quill" : "Question from Quill"
 			}
 			className="q-rise"
-			style={{
-				margin: "12px 0 4px",
-				border: `1px solid ${live ? C.line2 : C.line}`,
-				borderRadius: 18,
-				background: live ? "var(--q-c-ffffff)" : C.paper,
-				padding: "6px 16px",
-				maxWidth: 560,
-			}}
+			style={
+				big
+					? { margin: "12px 0 4px", maxWidth: 720 }
+					: {
+							margin: "12px 0 4px",
+							border: `1px solid ${live ? C.line2 : C.line}`,
+							borderRadius: 18,
+							background: live ? "var(--q-c-ffffff)" : C.paper,
+							padding: "6px 16px",
+							maxWidth: 560,
+						}
+			}
 		>
 			{asks.map((a, qi) => (
 				<fieldset
@@ -114,7 +123,7 @@ function AskCardInner({
 							width: "100%",
 							padding: 0,
 							fontWeight: 600,
-							fontSize: 15,
+							fontSize: big ? 20 : 15,
 							color: live ? C.ink : C.ink3,
 							lineHeight: 1.4,
 						}}
@@ -132,47 +141,92 @@ function AskCardInner({
 							clear: "both",
 							display: "flex",
 							flexWrap: "wrap",
-							gap: 8,
-							paddingTop: 10,
+							gap: big ? 14 : 8,
+							marginTop: big ? 14 : 10,
 						}}
 					>
-						{a.options.map((o) => {
-							const on = picked[qi].includes(o) || chosenBefore(o);
-							return (
-								<button
-									key={o}
-									type="button"
-									className={live ? "q-btn q-chip" : undefined}
-									disabled={!live}
-									aria-pressed={instant ? undefined : on}
-									onClick={() => choose(qi, o)}
-									style={{
-										display: "inline-flex",
-										alignItems: "center",
-										gap: 6,
-										border: `1px solid ${on ? C.ink : C.line2}`,
-										background: on ? C.ink : "var(--q-c-ffffff)",
-										color: on ? "var(--q-c-ffffff)" : live ? C.ink : C.quiet,
-										borderRadius: 999,
-										padding: "0 14px",
-										minHeight: 38,
-										fontSize: 14,
-										textAlign: "left",
-										cursor: live ? "pointer" : "default",
-										opacity: !live && !on ? 0.75 : 1,
-									}}
-								>
-									{on &&
-										Icon.check({
-											size: 14,
-											color: "var(--q-c-ffffff)",
-											width: 2.4,
-										})}
-									{o}
-								</button>
-							);
-						})}
+						{big &&
+							a.options.map((o) => {
+								const n = /^\d{1,2}$/.test(o.trim()) ? Number(o) : 0;
+								const on = chosenBefore(o);
+								return (
+									<button
+										key={o}
+										type="button"
+										className={live ? "q-card" : undefined}
+										disabled={!live}
+										onClick={() => choose(qi, o)}
+										style={{
+											minWidth: 120,
+											minHeight: 104,
+											padding: "14px 18px",
+											borderRadius: 22,
+											border: `2px solid ${on ? "var(--kid)" : C.line2}`,
+											background: on ? "var(--kid-soft)" : "var(--q-c-ffffff)",
+											display: "flex",
+											flexDirection: "column",
+											alignItems: "center",
+											justifyContent: "center",
+											gap: 10,
+											font: "inherit",
+											color: C.ink,
+											cursor: live ? "pointer" : "default",
+											opacity: !live && !on ? 0.6 : 1,
+										}}
+									>
+										<span
+											style={{
+												fontFamily: n ? C.serif : undefined,
+												fontSize: n ? 38 : 21,
+												fontWeight: n ? 400 : 700,
+												lineHeight: 1,
+											}}
+										>
+											{o}
+										</span>
+										{n > 0 && n <= 20 && <Dots n={n} />}
+									</button>
+								);
+							})}
+						{!big &&
+							a.options.map((o) => {
+								const on = picked[qi].includes(o) || chosenBefore(o);
+								return (
+									<button
+										key={o}
+										type="button"
+										className={live ? "q-btn q-chip" : undefined}
+										disabled={!live}
+										aria-pressed={instant ? undefined : on}
+										onClick={() => choose(qi, o)}
+										style={{
+											display: "inline-flex",
+											alignItems: "center",
+											gap: 6,
+											border: `1px solid ${on ? C.ink : C.line2}`,
+											background: on ? C.ink : "var(--q-c-ffffff)",
+											color: on ? "var(--q-c-ffffff)" : live ? C.ink : C.quiet,
+											borderRadius: 999,
+											padding: "0 14px",
+											minHeight: 38,
+											fontSize: 14,
+											textAlign: "left",
+											cursor: live ? "pointer" : "default",
+											opacity: !live && !on ? 0.75 : 1,
+										}}
+									>
+										{on &&
+											Icon.check({
+												size: 14,
+												color: "var(--q-c-ffffff)",
+												width: 2.4,
+											})}
+										{o}
+									</button>
+								);
+							})}
 						{live &&
+							!big &&
 							(typing === qi || own[qi] ? (
 								<input
 									autoFocus

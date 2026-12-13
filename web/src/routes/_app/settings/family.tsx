@@ -392,6 +392,9 @@ function PersonSettings({ user, myRole }: { user: User; myRole: Role }) {
 	const [style, setStyle] = useState<HomeworkStyle>(
 		user.homework_style ?? "hints",
 	);
+	const [reading, setReading] = useState<"reads" | "early" | "auto">(
+		user.reading ?? "auto",
+	);
 	const [temp, setTemp] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
@@ -413,7 +416,7 @@ function PersonSettings({ user, myRole }: { user: User; myRole: Role }) {
 				display_name: name,
 				...(myRole === "admin" && role !== user.role ? { role } : {}),
 				...(kid
-					? { age: age ? Number(age) : null, homework_style: style }
+					? { age: age ? Number(age) : null, homework_style: style, reading }
 					: {}),
 			});
 			if (kid && savedKid && limits) {
@@ -476,6 +479,25 @@ function PersonSettings({ user, myRole }: { user: User; myRole: Role }) {
 			)}
 			{kid && (
 				<>
+					<Label htmlFor="ps-reading">Reading</Label>
+					<select
+						id="ps-reading"
+						value={reading}
+						onChange={(e) => setReading(e.target.value as typeof reading)}
+						style={field}
+					>
+						<option value="auto">
+							Decide from age (
+							{(age ? Number(age) : 99) < 8
+								? "just starting"
+								: "reads on their own"}
+							)
+						</option>
+						<option value="reads">Reads on their own · typing first</option>
+						<option value="early">
+							Just starting · talk and listen, big picture buttons
+						</option>
+					</select>
 					<Label htmlFor="ps-style">Homework help</Label>
 					<select
 						id="ps-style"

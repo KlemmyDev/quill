@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { memo, useEffect, useState } from "react";
+import { memo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
@@ -12,6 +12,7 @@ import {
 import { liveSegments, segments } from "#/lib/artifacts";
 import { liveAsks, splitAsks } from "#/lib/asks";
 import type { ToolStep } from "#/lib/connectors";
+import { canSpeak, speak, stopSpeaking, useSpeaking } from "#/lib/speak";
 import type { LiveReply } from "#/lib/streams";
 import { RichText } from "./Artifacts";
 import { AskCard } from "./AskCard";
@@ -78,6 +79,7 @@ export function UserBubble({ m, animate }: { m: Message; animate?: boolean }) {
 function BubbleText({ text }: { text: string }) {
 	return (
 		<div
+			className="q-bubble"
 			style={{
 				background: C.bubble,
 				borderRadius: 20,
@@ -261,53 +263,14 @@ export function AssistantMessage({
 	);
 }
 
-// ---------- read aloud (the device's own voices; nothing leaves the house) ----------
-
-let speaking: string | null = null;
-const listeners = new Set<() => void>();
-function setSpeaking(id: string | null) {
-	speaking = id;
-	for (const l of listeners) l();
-}
-
-/** Markdown to plain sentences for the voice. */
-function forSpeech(md: string) {
-	return md
-		.replace(/```[\s\S]*?```/g, " (code) ")
-		.replace(/`([^`]*)`/g, "$1")
-		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-		.replace(/^\s*[|:-]+\s*$/gm, "")
-		.replace(/[|#>*_~]/g, " ")
-		.replace(/\s+/g, " ")
-		.trim();
-}
-
 function ReadAloud({ id, text }: { id: string; text: string }) {
-	const [, force] = useState(0);
-	useEffect(() => {
-		const l = () => force((n) => n + 1);
-		listeners.add(l);
-		return () => {
-			listeners.delete(l);
-		};
-	}, []);
-	if (typeof window === "undefined" || !("speechSynthesis" in window))
-		return null;
-	const on = speaking === id;
+	const now = useSpeaking();
+	if (!canSpeak()) return null;
+	const on = now === id;
 
 	function toggle() {
-		const synth = window.speechSynthesis;
-		synth.cancel();
-		if (on) {
-			setSpeaking(null);
-			return;
-		}
-		const u = new SpeechSynthesisUtterance(forSpeech(text));
-		u.rate = 1;
-		u.onend = () => speaking === id && setSpeaking(null);
-		u.onerror = () => speaking === id && setSpeaking(null);
-		setSpeaking(id);
-		synth.speak(u);
+		if (on) stopSpeaking();
+		else speak(id, text);
 	}
 
 	if (!on)

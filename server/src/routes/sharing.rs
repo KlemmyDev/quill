@@ -313,6 +313,7 @@ mod tests {
             color: String::new(),
             created_at: 0,
             last_seen_at: None,
+            reading: None,
         }
     }
 
