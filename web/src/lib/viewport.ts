@@ -12,7 +12,23 @@ export function useKeyboardHeight() {
 		const vv = window.visualViewport;
 		if (!vv) return;
 		const root = document.documentElement;
+		// Android shrinks the whole page for the keyboard, so compare with the
+		// tallest the screen has been in this orientation too.
+		let tallest = 0;
+		let wide = window.innerWidth > window.innerHeight;
 		const update = () => {
+			const nowWide = window.innerWidth > window.innerHeight;
+			if (nowWide !== wide) {
+				wide = nowWide;
+				tallest = 0;
+			}
+			tallest = Math.max(tallest, window.innerHeight, vv.height);
+			const keyboard =
+				vv.scale <= 1.01 &&
+				(window.innerHeight - vv.height > 120 || tallest - vv.height > 150);
+			// The phone's bottom bar steps aside only while the keyboard is up.
+			if (keyboard) root.dataset.keyboard = "";
+			else delete root.dataset.keyboard;
 			const covered = window.innerHeight - vv.height;
 			if (covered > 120 && vv.scale <= 1.01) {
 				root.style.setProperty("--q-app-h", `${Math.round(vv.height)}px`);
@@ -29,6 +45,7 @@ export function useKeyboardHeight() {
 			vv.removeEventListener("resize", update);
 			vv.removeEventListener("scroll", update);
 			root.style.removeProperty("--q-app-h");
+			delete root.dataset.keyboard;
 		};
 	}, []);
 }

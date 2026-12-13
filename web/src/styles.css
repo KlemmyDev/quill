@@ -880,9 +880,9 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
   .q-shell { flex-direction: column; }
   /* The bar takes the bottom edge, so the message box needn't. */
   .q-shell:has(.q-tabbar) .q-dock { padding-bottom: 10px !important; }
-  /* Typing: the keyboard is up, so the bar steps aside. */
-  .q-shell:has(textarea:focus, input:focus) .q-tabbar { display: none !important; }
-  .q-shell:has(textarea:focus, input:focus) .q-dock { padding-bottom: max(10px, env(safe-area-inset-bottom)) !important; }
+  /* The keyboard is up (lib/viewport.ts), so the bar steps aside. Focus
+     alone isn't enough: opening a chat focuses the box without a keyboard. */
+  :root[data-keyboard] .q-tabbar { display: none !important; }
   /* A round icon-only artifact button, like its neighbours. */
   .q-art-btn { width: 36px; padding: 0 !important; justify-content: center; }
 }
