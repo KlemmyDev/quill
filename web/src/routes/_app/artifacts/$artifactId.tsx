@@ -9,7 +9,7 @@ import {
 	VersionStepper,
 	when,
 } from "#/components/Artifacts";
-import { C } from "#/components/shell";
+import { C, Icon } from "#/components/shell";
 import { artifactsApi, frameUrl, KIND_LABEL } from "#/lib/artifacts";
 import { useMe } from "#/lib/session";
 
@@ -52,7 +52,7 @@ function FullScreen() {
 	const cur = a?.history.find((h) => h.version === version);
 	return (
 		<main
-			className="q-page-in"
+			className="q-page-in q-viewer"
 			style={{
 				flex: 1,
 				minWidth: 0,
@@ -61,7 +61,9 @@ function FullScreen() {
 				background: C.paper,
 			}}
 		>
+			{/* On phones this toolbar floats over the artifact as glass buttons. */}
 			<header
+				className="q-viewer-bar"
 				style={{
 					display: "flex",
 					alignItems: "center",
@@ -83,7 +85,10 @@ function FullScreen() {
 						<KindIcon kind={a.kind} size={13} />
 					</span>
 				)}
-				<div style={{ minWidth: 0, flex: "1 1 160px" }}>
+				<div
+					className="q-viewer-title"
+					style={{ minWidth: 0, flex: "1 1 160px" }}
+				>
 					<div
 						style={{
 							fontFamily: C.serif,
@@ -112,6 +117,7 @@ function FullScreen() {
 				</div>
 				{a && (
 					<div
+						className="q-viewer-actions"
 						style={{
 							display: "flex",
 							alignItems: "center",
@@ -119,7 +125,41 @@ function FullScreen() {
 							flexWrap: "wrap",
 						}}
 					>
+						{/* Phones: one button flips between the page and its code. */}
+						<button
+							type="button"
+							className="q-btn q-show-phone"
+							aria-pressed={view === "code"}
+							aria-label={
+								view === "code" ? "Show the preview" : "Show the code"
+							}
+							title={view === "code" ? "Preview" : "Code"}
+							onClick={() => setView(view === "code" ? "preview" : "code")}
+							style={{
+								display: "grid",
+								placeItems: "center",
+								border: 0,
+								cursor: "pointer",
+								background: view === "code" ? C.ink : "transparent",
+								color: view === "code" ? "var(--q-c-ffffff)" : C.ink,
+							}}
+						>
+							<svg
+								width="18"
+								height="18"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								strokeWidth="2.1"
+								strokeLinecap="round"
+								strokeLinejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M8 7l-5 5 5 5M16 7l5 5-5 5" />
+							</svg>
+						</button>
 						<span
+							className="q-hide-phone"
 							role="tablist"
 							aria-label="View"
 							style={{
@@ -185,7 +225,8 @@ function FullScreen() {
 							<Link
 								to="/chat/$chatId"
 								params={{ chatId: a.chat_id }}
-								className="q-btn"
+								className="q-btn q-viewer-change"
+								aria-label="Change it with Quill"
 								style={{
 									fontSize: 13,
 									fontWeight: 600,
@@ -196,13 +237,29 @@ function FullScreen() {
 									background: C.ink,
 								}}
 							>
-								Change it with Quill
+								<span className="q-hide-phone">Change it with Quill</span>
+								<span className="q-show-phone" style={{ display: "grid" }}>
+									{Icon.pen({
+										size: 18,
+										width: 1.9,
+										color: "var(--q-c-ffffff)",
+									})}
+								</span>
 							</Link>
 						)}
 					</div>
 				)}
 			</header>
-			<div style={{ flex: 1, minHeight: 0 }}>
+			<div
+				className="q-viewer-body"
+				// Text and code scroll under the floating buttons on phones; a page
+				// (its own scroller) starts below them instead.
+				data-under={
+					a && (view === "code" || a.kind === "markdown") ? "" : undefined
+				}
+				data-code={view === "code" ? "" : undefined}
+				style={{ flex: 1, minHeight: 0 }}
+			>
 				{a ? (
 					<ArtifactBody
 						a={a}

@@ -347,13 +347,13 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 .q-phonebar, .q-floatback-bar, .q-floatback-space { display: none; }
 /* Liquid glass, kept quiet: a light see-through tint, soft blur, a faint top
    edge and a gentle shadow, so the page shows through as it scrolls. */
-.q-glass, .q-show-panel, .q-viewer-back {
+.q-glass, .q-show-panel, .q-viewer-back, .q-viewer-actions {
   --q-glass-tint: color-mix(in srgb, var(--q-c-ffffff) 80%, transparent);
   --q-glass-edge: rgba(255,255,255,.6);
   --q-glass-line: color-mix(in srgb, var(--color-ink) 9%, transparent);
   --q-glass-drop: 0 6px 18px -10px rgba(23,24,29,.16), 0 1px 2px rgba(23,24,29,.04);
 }
-:root[data-theme="dark"] .q-glass, :root[data-theme="dark"] .q-show-panel, :root[data-theme="dark"] .q-viewer-back {
+:root[data-theme="dark"] .q-glass, :root[data-theme="dark"] .q-show-panel, :root[data-theme="dark"] .q-viewer-back, :root[data-theme="dark"] .q-viewer-actions {
   --q-glass-tint: color-mix(in srgb, var(--q-c-ffffff) 78%, transparent);
   --q-glass-edge: rgba(255,255,255,.08);
   --q-glass-line: rgba(255,255,255,.09);
@@ -389,7 +389,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 .q-phonebar .q-glass { animation: q-glass-in 420ms cubic-bezier(.32,1.28,.5,1) both; }
 .q-phonebar-group { animation-delay: 80ms !important; }
 @media (prefers-reduced-motion: reduce) {
-  .q-phonebar .q-glass, .q-floatback { animation: none !important; }
+  .q-phonebar .q-glass, .q-floatback, .q-viewer-back, .q-viewer-actions { animation: none !important; }
   .q-glass, .q-glass :is(a, button) { transition: none; }
 }
 @media (max-width: 640px) {
@@ -449,16 +449,54 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
     animation: q-glass-in 420ms cubic-bezier(.32,1.28,.5,1) both;
   }
   .q-floatback:active { transform: scale(.92); }
-  /* Artifact viewers keep their toolbar; its back arrow is a glass circle. */
-  .q-viewer-back {
-    width: 44px; height: 44px; padding: 0 !important; border-radius: 50% !important; box-sizing: border-box;
-    justify-content: center; flex: none;
+  /* Artifact viewers: the toolbar floats over the artifact as glass
+     buttons (back on the left, actions on the right); the title hides. */
+  .q-viewer { position: relative; }
+  .q-viewer-bar {
+    position: absolute !important; top: 0; left: 0; right: 0; z-index: 10;
+    background: transparent !important; border: 0 !important;
+    padding: calc(env(safe-area-inset-top) + 12px) 16px 0 !important;
+    gap: 8px !important; flex-wrap: nowrap !important; pointer-events: none;
+  }
+  .q-viewer-bar > * { pointer-events: auto; }
+  .q-viewer-title { display: none !important; }
+  .q-viewer-back, .q-viewer-actions {
     background: var(--q-glass-tint); border: 1px solid var(--q-glass-line);
     -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4);
     box-shadow: inset 0 1px 0 var(--q-glass-edge), var(--q-glass-drop);
+    animation: q-glass-in 420ms cubic-bezier(.32,1.28,.5,1) both;
+  }
+  .q-viewer-back {
+    width: 48px; height: 48px; padding: 0 !important; border-radius: 50% !important; box-sizing: border-box;
+    justify-content: center; flex: none;
     transition: transform 260ms cubic-bezier(.32,1.28,.5,1);
   }
   .q-viewer-back:active { transform: scale(.92); }
+  .q-viewer-actions {
+    margin-left: auto; height: 48px; box-sizing: border-box; padding: 0 4px 0 5px;
+    border-radius: 999px; flex-wrap: nowrap !important; gap: 4px !important; min-width: 0;
+    animation-delay: 60ms;
+  }
+  .q-viewer-actions > .q-btn { width: 38px; height: 38px; padding: 0 !important; justify-content: center; border-radius: 50% !important; flex: none; }
+  .q-viewer-change { display: grid !important; place-items: center; }
+  .q-viewer-actions .q-stepper-label { min-width: 26px !important; }
+  .q-viewer-actions > .q-btn { border-color: transparent !important; }
+  .q-viewer-actions > .q-btn[aria-label="Share with the family"] { background: transparent !important; }
+  /* What comes after the toolbar starts below the buttons... */
+  .q-viewer-bar + * { margin-top: calc(env(safe-area-inset-top) + 72px); }
+  /* ...except text and code, which scroll under them. */
+  .q-viewer-bar + .q-viewer-body[data-under] { margin-top: 0; }
+  .q-viewer-body[data-under] > * { padding-top: calc(env(safe-area-inset-top) + 76px) !important; }
+  /* Like the chat: text fades out before it reaches the buttons. */
+  .q-viewer:has(.q-viewer-body[data-under]) .q-viewer-bar::before {
+    content: ""; position: absolute; z-index: -1; pointer-events: none;
+    top: 0; left: 0; right: 0; height: calc(env(safe-area-inset-top) + 84px);
+    background: linear-gradient(var(--q-c-ffffff) 60%, color-mix(in srgb, var(--q-c-ffffff) 0%, transparent));
+  }
+  .q-viewer:has(.q-viewer-body[data-under]) .q-viewer-bar { isolation: isolate; }
+  .q-viewer:has(.q-viewer-body[data-code]) .q-viewer-bar::before {
+    background: linear-gradient(var(--q-c-1d1d1b) 60%, color-mix(in srgb, var(--q-c-1d1d1b) 0%, transparent));
+  }
   .q-floatback-space { display: block !important; flex: none; height: calc(env(safe-area-inset-top) + 68px); }
   /* Room at the top so the first message clears the bar. */
   .q-thread { padding-top: 74px !important; }
