@@ -1415,6 +1415,7 @@ function ContextRing({
 export function Disclaimer() {
 	return (
 		<div
+			className="q-disclaimer"
 			style={{
 				textAlign: "center",
 				fontSize: 13,

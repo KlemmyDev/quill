@@ -294,7 +294,6 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
   /* The chats drawer slides over the whole screen, with room to tap away. */
   .q-panel-sheet { inset: 0; }
   .q-panel-sheet > aside { width: min(86vw, 330px) !important; padding-top: max(16px, env(safe-area-inset-top)) !important; padding-bottom: max(16px, env(safe-area-inset-bottom)) !important; }
-  .q-show-panel { top: max(8px, env(safe-area-inset-top)) !important; }
   .q-main-shift { padding-top: env(safe-area-inset-top); }
   .q-thread { padding: 8px 16px 20px !important; }
   .q-composer { border-radius: 22px !important; }
@@ -325,6 +324,83 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 @media (max-width: 640px) {
   .q-chat-header { padding-left: 48px !important; padding-right: 8px !important; }
 }
+
+/* ---------- Phones: floating top bar and action sheet ----------
+   On a phone the chat runs edge to edge; the chats button, title and actions
+   float over it as small frosted pills, and the conversation scrolls under. */
+.q-phonebar { display: none; }
+.q-glass {
+  background: color-mix(in srgb, var(--q-c-ffffff) 86%, transparent);
+  -webkit-backdrop-filter: saturate(1.8) blur(16px); backdrop-filter: saturate(1.8) blur(16px);
+  border: 1px solid color-mix(in srgb, var(--color-ink) 8%, transparent);
+  box-shadow: 0 8px 24px -14px rgba(23,24,29,.35), 0 1px 2px rgba(23,24,29,.05);
+}
+@media (max-width: 640px) {
+  .q-chat-header { display: none !important; }
+  .q-phonebar {
+    display: flex; align-items: center; gap: 8px;
+    position: absolute; top: 8px; left: 0; right: 0; z-index: 6;
+    padding: 0 10px 0 58px; pointer-events: none;
+  }
+  .q-phonebar > * { pointer-events: auto; }
+  .q-phonebar-mid { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .q-phonebar-title {
+    display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%;
+    height: 40px; padding: 0 14px; border-radius: 999px; box-sizing: border-box;
+    font: inherit; font-size: 15px; font-weight: 600; color: var(--color-ink); cursor: pointer;
+  }
+  span.q-phonebar-title { cursor: default; }
+  .q-phonebar-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .q-phonebar-offline { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; }
+  .q-phonebar-offline > span { width: 8px; height: 8px; border-radius: 50%; background: var(--q-c-b42318); box-shadow: 0 0 0 3px color-mix(in srgb, var(--q-c-b42318) 18%, transparent); }
+  .q-phonebar-group { flex: none; display: flex; align-items: center; padding: 2px; border-radius: 999px; }
+  .q-phonebar-icon {
+    width: 36px; height: 36px; border: 0; border-radius: 50%; background: none;
+    display: grid; place-items: center; text-decoration: none;
+  }
+  /* The chats button joins the bar as a frosted circle. */
+  .q-show-panel {
+    top: calc(env(safe-area-inset-top) + 8px) !important; left: 10px !important;
+    border-radius: 50% !important; background: color-mix(in srgb, var(--q-c-ffffff) 86%, transparent) !important;
+    -webkit-backdrop-filter: saturate(1.8) blur(16px); backdrop-filter: saturate(1.8) blur(16px);
+    border: 1px solid color-mix(in srgb, var(--color-ink) 8%, transparent) !important;
+    box-shadow: 0 8px 24px -14px rgba(23,24,29,.35), 0 1px 2px rgba(23,24,29,.05);
+  }
+  /* Room at the top so the first message clears the bar. */
+  .q-thread { padding-top: 60px !important; }
+  .q-start { padding-top: calc(4vh + 56px) !important; }
+  /* A tighter message box, and no small print under it mid-chat. */
+  .q-dock { padding-left: 10px !important; padding-right: 10px !important; padding-bottom: max(10px, env(safe-area-inset-bottom)) !important; }
+  .q-dock .q-disclaimer { display: none; }
+  .q-composer { padding: 10px 8px 8px 14px !important; box-shadow: 0 10px 30px -14px rgba(23,24,29,.28), 0 1px 3px rgba(23,24,29,.05) !important; }
+}
+
+/* The sheet a phone's chat actions open in. */
+.q-action-sheet { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; justify-content: flex-end; }
+.q-action-scrim { position: absolute; inset: 0; border: 0; background: rgba(23,24,29,.32); opacity: 0; transition: opacity var(--q-mid) ease; cursor: default; }
+.q-action-panel {
+  position: relative; background: var(--q-c-ffffff); border-radius: 24px 24px 0 0;
+  padding: 8px 12px max(14px, env(safe-area-inset-bottom));
+  box-shadow: 0 -16px 40px -20px rgba(0,0,0,.3);
+  transform: translateY(100%); transition: transform var(--q-slow) var(--q-ease);
+}
+.q-action-sheet[data-state="open"] .q-action-scrim { opacity: 1; }
+.q-action-sheet[data-state="open"] .q-action-panel { transform: none; }
+.q-action-grip { width: 36px; height: 5px; border-radius: 3px; background: var(--q-c-dcdcd6); margin: 0 auto 10px; }
+.q-action-title { font-size: 13px; color: var(--color-quiet); text-align: center; padding: 0 24px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q-action-group { background: var(--q-c-f6f6f3); border-radius: 16px; overflow: hidden; }
+.q-action-group + .q-action-group { margin-top: 10px; }
+.q-action-row {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 52px; padding: 0 16px;
+  border: 0; background: none; font: inherit; font-size: 16px; color: var(--color-ink); text-align: left;
+}
+.q-action-row + .q-action-row { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-ink) 7%, transparent); }
+.q-action-icon { display: grid; place-items: center; width: 22px; flex: none; }
+@media (prefers-reduced-motion: reduce) { .q-action-panel { transition: none; } }
+:root[data-theme="dark"] .q-action-scrim { background: rgba(0,0,0,.55); }
+:root[data-theme="dark"] .q-action-panel { box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 -16px 40px -20px rgba(0,0,0,.7); }
+:root[data-theme="dark"] .q-action-group { background: color-mix(in srgb, var(--color-ink) 7%, transparent); }
+:root[data-theme="dark"] .q-glass, :root[data-theme="dark"] .q-show-panel { box-shadow: 0 8px 24px -12px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.06) !important; }
 
 /* Phones: settings drill down instead of tabs, sub-pages slide in. */
 @media (max-width: 640px) {
