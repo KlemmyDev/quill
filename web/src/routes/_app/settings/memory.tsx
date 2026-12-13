@@ -59,7 +59,7 @@ const darkBtn = {
 	justifyContent: "center",
 	gap: 6,
 	background: C.ink,
-	color: "#fff",
+	color: "var(--q-c-ffffff)",
 	border: 0,
 	borderRadius: 12,
 	padding: "0 16px",
@@ -69,13 +69,13 @@ const darkBtn = {
 	whiteSpace: "nowrap",
 } as const;
 const field = {
-	border: "1px solid #dcdcd6",
+	border: "1px solid var(--q-c-dcdcd6)",
 	borderRadius: 10,
 	padding: "0 12px",
 	minHeight: 40,
 	font: "inherit",
 	fontSize: 14,
-	background: "#fff",
+	background: "var(--q-c-ffffff)",
 	color: C.ink,
 	boxSizing: "border-box",
 } as const;
@@ -275,7 +275,7 @@ function MemoryPage() {
 							style={{
 								margin: 0,
 								padding: "12px 0",
-								borderTop: "1px solid #f0f0ec",
+								borderTop: "1px solid var(--q-c-f0f0ec)",
 								fontSize: 14,
 								color: C.quiet,
 								lineHeight: 1.5,
@@ -311,7 +311,7 @@ function MemoryPage() {
 							gap: 10,
 							alignItems: "center",
 							padding: "12px 0",
-							borderTop: "1px solid #f0f0ec",
+							borderTop: "1px solid var(--q-c-f0f0ec)",
 						}}
 					>
 						<input
@@ -355,13 +355,13 @@ function MemoryPage() {
 			>
 				<div
 					style={{
-						background: "#f6f8ff",
-						border: "1px solid #dfe5ff",
+						background: "var(--q-c-f6f8ff)",
+						border: "1px solid var(--q-c-dfe5ff)",
 						borderRadius: 16,
 						padding: 16,
 						fontSize: 14,
 						lineHeight: 1.55,
-						color: "#33384d",
+						color: "var(--q-c-33384d)",
 					}}
 				>
 					<b style={{ fontWeight: 600, display: "block", marginBottom: 4 }}>
@@ -412,7 +412,8 @@ function Switch({
 					width: 20,
 					height: 20,
 					borderRadius: "50%",
-					background: "#fff",
+					// White on the grey track; the page colour on the ink track.
+					background: on ? C.surface : "#ffffff", // theme: keep
 					transition: "left .15s",
 				}}
 			/>
@@ -440,7 +441,7 @@ function NoteRow({
 				alignItems: "center",
 				gap: 12,
 				padding: "11px 0",
-				borderTop: "1px solid #f0f0ec",
+				borderTop: "1px solid var(--q-c-f0f0ec)",
 			}}
 		>
 			<span style={{ flex: 1, lineHeight: 1.4, minWidth: 0 }}>
@@ -452,8 +453,8 @@ function NoteRow({
 								marginLeft: 8,
 								fontSize: 12,
 								fontWeight: 600,
-								background: "#eef1ff",
-								color: "#2840b8",
+								background: "var(--q-c-eef1ff)",
+								color: "var(--q-c-2840b8)",
 								borderRadius: 999,
 								padding: "2px 8px",
 							}}
@@ -547,7 +548,7 @@ function EditNote({
 				flexDirection: "column",
 				gap: 10,
 				padding: "12px 0",
-				borderTop: "1px solid #f0f0ec",
+				borderTop: "1px solid var(--q-c-f0f0ec)",
 			}}
 		>
 			<input
@@ -610,9 +611,9 @@ function EditNote({
 					style={{
 						...darkBtn,
 						minHeight: 40,
-						background: "#fff",
+						background: "var(--q-c-ffffff)",
 						color: C.ink,
-						border: "1px solid #dcdcd6",
+						border: "1px solid var(--q-c-dcdcd6)",
 					}}
 				>
 					Cancel

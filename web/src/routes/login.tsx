@@ -104,7 +104,7 @@ function Login() {
 							margin: 0,
 							fontSize: 14,
 							lineHeight: 1.45,
-							color: "#b42318",
+							color: "var(--q-c-b42318)",
 						}}
 					>
 						{error.text}

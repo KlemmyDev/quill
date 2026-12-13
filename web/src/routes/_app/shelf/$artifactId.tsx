@@ -105,7 +105,7 @@ function Shared() {
 					padding: "10px 16px",
 					paddingTop: "max(10px, env(safe-area-inset-top))",
 					borderBottom: `1px solid ${C.line}`,
-					background: "#fff",
+					background: "var(--q-c-ffffff)",
 				}}
 			>
 				<Link
@@ -180,8 +180,8 @@ function Shared() {
 						gap: 12,
 						flexWrap: "wrap",
 						padding: "12px 16px",
-						background: "#fffaf0",
-						borderBottom: "1px solid #f3dfb2",
+						background: "var(--q-c-fffaf0)",
+						borderBottom: "1px solid var(--q-c-f3dfb2)",
 					}}
 				>
 					<span style={{ flex: "1 1 220px", fontSize: 14.5 }}>
@@ -196,7 +196,7 @@ function Shared() {
 						onClick={() => decide(false)}
 						style={{
 							...pill,
-							background: "#fff",
+							background: "var(--q-c-ffffff)",
 							border: `1px solid ${C.line}`,
 							color: C.ink,
 						}}
@@ -208,7 +208,7 @@ function Shared() {
 						className="q-btn"
 						disabled={busy}
 						onClick={() => decide(true)}
-						style={{ ...pill, background: C.ink, color: "#fff" }}
+						style={{ ...pill, background: C.ink, color: "var(--q-c-ffffff)" }}
 					>
 						Yes, share it
 					</button>
@@ -236,7 +236,7 @@ function Shared() {
 							width: 300,
 							flex: "none",
 							borderLeft: `1px solid ${C.line}`,
-							background: "#fff",
+							background: "var(--q-c-ffffff)",
 							padding: 20,
 							overflowY: "auto",
 						}}
@@ -296,7 +296,7 @@ function Shared() {
 									width: "100%",
 									justifyContent: "center",
 									background: C.ink,
-									color: "#fff",
+									color: "var(--q-c-ffffff)",
 									padding: "11px 16px",
 									fontSize: 14.5,
 								}}
@@ -330,9 +330,9 @@ function Shared() {
 									onClick={() => setTakingDown(true)}
 									style={{
 										...pill,
-										background: "#fff",
+										background: "var(--q-c-ffffff)",
 										border: `1px solid ${C.line}`,
-										color: "#b42318",
+										color: "var(--q-c-b42318)",
 									}}
 								>
 									Take it off the shelf

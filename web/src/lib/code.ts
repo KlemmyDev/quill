@@ -166,17 +166,57 @@ export const STATUS: Record<
 	TaskStatus,
 	{ label: string; bg: string; fg: string }
 > = {
-	queued: { label: "Waiting its turn", bg: "#f0f0ec", fg: "#4a4a45" },
-	planning: { label: "Planning", bg: "#eaf1fd", fg: "#2457b3" },
-	plan_ready: { label: "Plan ready", bg: "#f1ebfd", fg: "#6b3fc4" },
-	working: { label: "Working", bg: "#eaf1fd", fg: "#2457b3" },
-	needs_you: { label: "Needs you", bg: "#fdf0e3", fg: "#a8530f" },
-	stuck: { label: "Stuck", bg: "#fdecec", fg: "#b42318" },
-	ready: { label: "Ready to review", bg: "#e8f5ee", fg: "#1c7a45" },
-	applied: { label: "Applied", bg: "#f0f0ec", fg: "#4a4a45" },
-	discarded: { label: "Discarded", bg: "#f0f0ec", fg: "#6b6b66" },
-	failed: { label: "Didn't finish", bg: "#fdecec", fg: "#b42318" },
-	stopped: { label: "Stopped", bg: "#f0f0ec", fg: "#4a4a45" },
+	queued: {
+		label: "Waiting its turn",
+		bg: "var(--q-c-f0f0ec)",
+		fg: "var(--q-c-4a4a45)",
+	},
+	planning: {
+		label: "Planning",
+		bg: "var(--q-c-eaf1fd)",
+		fg: "var(--q-c-2457b3)",
+	},
+	plan_ready: {
+		label: "Plan ready",
+		bg: "var(--q-c-f1ebfd)",
+		fg: "var(--q-c-6b3fc4)",
+	},
+	working: {
+		label: "Working",
+		bg: "var(--q-c-eaf1fd)",
+		fg: "var(--q-c-2457b3)",
+	},
+	needs_you: {
+		label: "Needs you",
+		bg: "var(--q-c-fdf0e3)",
+		fg: "var(--q-c-a8530f)",
+	},
+	stuck: { label: "Stuck", bg: "var(--q-c-fdecec)", fg: "var(--q-c-b42318)" },
+	ready: {
+		label: "Ready to review",
+		bg: "var(--q-c-e8f5ee)",
+		fg: "var(--q-c-1c7a45)",
+	},
+	applied: {
+		label: "Applied",
+		bg: "var(--q-c-f0f0ec)",
+		fg: "var(--q-c-4a4a45)",
+	},
+	discarded: {
+		label: "Discarded",
+		bg: "var(--q-c-f0f0ec)",
+		fg: "var(--q-c-6b6b66)",
+	},
+	failed: {
+		label: "Didn't finish",
+		bg: "var(--q-c-fdecec)",
+		fg: "var(--q-c-b42318)",
+	},
+	stopped: {
+		label: "Stopped",
+		bg: "var(--q-c-f0f0ec)",
+		fg: "var(--q-c-4a4a45)",
+	},
 };
 
 /** One line under a task's title saying where it is. */

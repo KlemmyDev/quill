@@ -31,6 +31,7 @@ export function Resting({
 
 	return (
 		<main
+			className="q-fixed"
 			style={{
 				flex: 1,
 				minWidth: 0,
@@ -42,8 +43,9 @@ export function Resting({
 				padding: 40,
 				boxSizing: "border-box",
 				gap: 20,
-				background: "linear-gradient(180deg,#1d2140,#2d3363)",
-				color: "#fff",
+				background:
+					"linear-gradient(180deg,var(--q-c-1d2140),var(--q-c-2d3363))",
+				color: "var(--q-c-ffffff)",
 				textAlign: "center",
 			}}
 		>
@@ -62,7 +64,7 @@ export function Resting({
 					height="60"
 					viewBox="0 0 24 24"
 					fill="none"
-					stroke="#ffe7a3"
+					stroke="var(--q-c-ffe7a3)"
 					strokeWidth="2"
 					strokeLinecap="round"
 					strokeLinejoin="round"
@@ -87,12 +89,14 @@ export function Resting({
 					margin: 0,
 					fontSize: 21,
 					lineHeight: 1.5,
-					color: "#d9dcf2",
+					color: "var(--q-c-d9dcf2)",
 					maxWidth: 560,
 				}}
 			>
 				You can use Quill again{" "}
-				<b style={{ fontWeight: 600, color: "#fff" }}>{time.back ?? "later"}</b>
+				<b style={{ fontWeight: 600, color: "var(--q-c-ffffff)" }}>
+					{time.back ?? "later"}
+				</b>
 				.{time.minutes_used > 0 ? ` Nice work today, ${name}!` : ""}
 			</p>
 			<div
@@ -126,7 +130,7 @@ export function Resting({
 						disabled={busy}
 						style={{
 							border: 0,
-							background: "#fff",
+							background: "var(--q-c-ffffff)",
 							color: C.ink,
 							borderRadius: 16,
 							padding: "0 24px",
@@ -140,9 +144,11 @@ export function Resting({
 					</button>
 				)}
 				{error && (
-					<span style={{ fontSize: 15, color: "#ffc9c0" }}>{error}</span>
+					<span style={{ fontSize: 15, color: "var(--q-c-ffc9c0)" }}>
+						{error}
+					</span>
 				)}
-				<span style={{ fontSize: 15, color: "#b9bde0" }}>
+				<span style={{ fontSize: 15, color: "var(--q-c-b9bde0)" }}>
 					Your chats are all saved.
 				</span>
 			</div>

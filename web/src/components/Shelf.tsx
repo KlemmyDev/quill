@@ -96,8 +96,8 @@ function Chip({
 				alignItems: "center",
 				gap: 7,
 				border: `1px solid ${on ? C.ink : C.line}`,
-				background: on ? C.ink : "#fff",
-				color: on ? "#fff" : C.ink,
+				background: on ? C.ink : "var(--q-c-ffffff)",
+				color: on ? "var(--q-c-ffffff)" : C.ink,
 				borderRadius: 999,
 				padding: "0 14px 0 6px",
 				minHeight: 36,
@@ -128,7 +128,7 @@ function ShelfTile({ i, delay }: { i: ShelfItem; delay: number }) {
 					display: "block",
 					textDecoration: "none",
 					color: C.ink,
-					background: "#fff",
+					background: "var(--q-c-ffffff)",
 					border: `1px solid ${C.line}`,
 					borderRadius: 20,
 					overflow: "hidden",
@@ -153,8 +153,8 @@ function ShelfTile({ i, delay }: { i: ShelfItem; delay: number }) {
 								fontWeight: 700,
 								padding: "3px 9px",
 								borderRadius: 999,
-								background: "#e07a2e",
-								color: "#fff",
+								background: "var(--q-c-e07a2e)",
+								color: "var(--q-c-ffffff)",
 							}}
 						>
 							New
@@ -223,8 +223,8 @@ function Requests({ items }: { items: ShelfItem[] }) {
 			aria-label="Waiting for a yes"
 			className="q-rise"
 			style={{
-				background: "#fffaf0",
-				border: "1px solid #f3dfb2",
+				background: "var(--q-c-fffaf0)",
+				border: "1px solid var(--q-c-f3dfb2)",
 				borderRadius: 20,
 				padding: "16px 16px 8px",
 				marginBottom: 24,
@@ -245,7 +245,7 @@ function Requests({ items }: { items: ShelfItem[] }) {
 						alignItems: "center",
 						gap: 12,
 						padding: "10px 0",
-						borderTop: "1px solid #f3e6c8",
+						borderTop: "1px solid var(--q-c-f3e6c8)",
 						flexWrap: "wrap",
 					}}
 				>
@@ -265,7 +265,7 @@ function Requests({ items }: { items: ShelfItem[] }) {
 							className="q-btn"
 							style={{
 								...pill,
-								background: "#fff",
+								background: "var(--q-c-ffffff)",
 								border: `1px solid ${C.line}`,
 								color: C.ink,
 							}}
@@ -291,7 +291,12 @@ function Requests({ items }: { items: ShelfItem[] }) {
 							className="q-btn"
 							disabled={busy === i.id}
 							onClick={() => act(i.id, true)}
-							style={{ ...pill, border: 0, background: C.ink, color: "#fff" }}
+							style={{
+								...pill,
+								border: 0,
+								background: C.ink,
+								color: "var(--q-c-ffffff)",
+							}}
 						>
 							Yes, share it
 						</button>
@@ -322,7 +327,7 @@ function EmptyShelf() {
 			style={{
 				textAlign: "center",
 				padding: "56px 24px",
-				background: "#fff",
+				background: "var(--q-c-ffffff)",
 				border: `1px dashed ${C.line}`,
 				borderRadius: 24,
 			}}

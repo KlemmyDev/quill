@@ -9,16 +9,16 @@ import { C, Icon } from "./shell";
 
 /** Memory notes have their own colour across Quill (the memory view uses it too). */
 const VIOLET = {
-	ink: "#5b45b0",
-	soft: "#f3effc",
-	line: "#e4dcf8",
-	dot: "#7b61d1",
+	ink: "var(--q-c-5b45b0)",
+	soft: "var(--q-c-f3effc)",
+	line: "var(--q-c-e4dcf8)",
+	dot: "var(--q-c-7b61d1)",
 };
 const GREEN = {
-	ink: "#1f7a4d",
-	soft: "#eaf7f0",
-	line: "#cdebd9",
-	dot: "#2f9e6a",
+	ink: "var(--q-c-1f7a4d)",
+	soft: "var(--q-c-eaf7f0)",
+	line: "var(--q-c-cdebd9)",
+	dot: "var(--q-c-2f9e6a)",
 };
 
 export type LearnedMemory = UsedMemory & { new?: boolean };
@@ -132,7 +132,7 @@ function Dot({
 					display: "grid",
 					placeItems: "center",
 					flex: "none",
-					boxShadow: "0 0 0 2px #fff",
+					boxShadow: "0 0 0 2px var(--q-c-ffffff)",
 					marginLeft: overlap ? -7 : 0,
 					position: "relative",
 				} as React.CSSProperties
@@ -378,7 +378,7 @@ function NotePopover({
 				left: 0,
 				zIndex: 30,
 				width: "min(340px, calc(100vw - 32px))",
-				background: "#fff",
+				background: "var(--q-c-ffffff)",
 				border: `1px solid ${C.line}`,
 				borderRadius: 18,
 				boxShadow:
@@ -434,7 +434,7 @@ function NotePopover({
 					className="q-btn"
 					style={{
 						border: 0,
-						background: "#fff8",
+						background: "var(--q-c-ffffff88)",
 						width: 30,
 						height: 30,
 						borderRadius: "50%",
@@ -515,7 +515,7 @@ function TopicIcon({ d }: { d: string }) {
 			height="12"
 			viewBox="0 0 24 24"
 			fill="none"
-			stroke="#fff"
+			stroke="var(--q-c-ffffff)"
 			strokeWidth="2.4"
 			strokeLinecap="round"
 			strokeLinejoin="round"
@@ -533,7 +533,7 @@ function Bulb() {
 			height="12"
 			viewBox="0 0 24 24"
 			fill="none"
-			stroke="#fff"
+			stroke="var(--q-c-ffffff)"
 			strokeWidth="2.4"
 			strokeLinecap="round"
 			strokeLinejoin="round"
@@ -550,7 +550,7 @@ function Spark() {
 			width="12"
 			height="12"
 			viewBox="0 0 24 24"
-			fill="#fff"
+			fill="var(--q-c-ffffff)"
 			aria-hidden="true"
 		>
 			<path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9z" />

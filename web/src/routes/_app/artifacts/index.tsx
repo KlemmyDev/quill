@@ -102,7 +102,7 @@ function Library() {
 							alignItems: "center",
 							gap: 8,
 							background: C.ink,
-							color: "#fff",
+							color: "var(--q-c-ffffff)",
 							textDecoration: "none",
 							borderRadius: 999,
 							padding: "10px 16px",
@@ -110,8 +110,8 @@ function Library() {
 							fontWeight: 600,
 						}}
 					>
-						{Icon.plus({ size: 15, width: 2.2, color: "#fff" })}Make something
-						new
+						{Icon.plus({ size: 15, width: 2.2, color: "var(--q-c-ffffff)" })}
+						Make something new
 					</Link>
 				</header>
 				<nav
@@ -153,7 +153,7 @@ function Library() {
 									fontWeight: 600,
 									textDecoration: "none",
 									color: on ? C.ink : C.quiet,
-									background: on ? "#fff" : "transparent",
+									background: on ? "var(--q-c-ffffff)" : "transparent",
 									boxShadow: on ? "0 1px 3px rgba(20,20,30,.12)" : "none",
 									transition: "background .2s, color .2s",
 								}}
@@ -172,8 +172,8 @@ function Library() {
 											height: 18,
 											padding: "0 5px",
 											borderRadius: 9,
-											background: "#e07a2e",
-											color: "#fff",
+											background: "var(--q-c-e07a2e)",
+											color: "var(--q-c-ffffff)",
 											fontSize: 11.5,
 											display: "grid",
 											placeItems: "center",
@@ -204,7 +204,7 @@ function Library() {
 									display: "flex",
 									alignItems: "center",
 									gap: 8,
-									background: "#fff",
+									background: "var(--q-c-ffffff)",
 									border: `1px solid ${C.line}`,
 									borderRadius: 999,
 									padding: "0 14px",
@@ -249,8 +249,8 @@ function Library() {
 											className="q-btn"
 											style={{
 												border: `1px solid ${on ? C.ink : C.line}`,
-												background: on ? C.ink : "#fff",
-												color: on ? "#fff" : C.ink,
+												background: on ? C.ink : "var(--q-c-ffffff)",
+												color: on ? "var(--q-c-ffffff)" : C.ink,
 												borderRadius: 999,
 												padding: "0 14px",
 												minHeight: 36,
@@ -317,7 +317,7 @@ function Empty() {
 			style={{
 				textAlign: "center",
 				padding: "64px 24px",
-				background: "#fff",
+				background: "var(--q-c-ffffff)",
 				border: `1px dashed ${C.line}`,
 				borderRadius: 24,
 			}}
@@ -363,7 +363,7 @@ function Empty() {
 				style={{
 					display: "inline-flex",
 					background: C.ink,
-					color: "#fff",
+					color: "var(--q-c-ffffff)",
 					textDecoration: "none",
 					borderRadius: 999,
 					padding: "10px 18px",
@@ -395,7 +395,7 @@ function Tile({ a, delay }: { a: Artifact; delay: number }) {
 					display: "block",
 					textDecoration: "none",
 					color: C.ink,
-					background: "#fff",
+					background: "var(--q-c-ffffff)",
 					border: `1px solid ${C.line}`,
 					borderRadius: 20,
 					overflow: "hidden",
@@ -501,7 +501,7 @@ function Tile({ a, delay }: { a: Artifact; delay: number }) {
 							right: 8,
 							top: 46,
 							zIndex: 21,
-							background: "#fff",
+							background: "var(--q-c-ffffff)",
 							border: `1px solid ${C.line}`,
 							borderRadius: 14,
 							padding: 5,
@@ -535,7 +535,7 @@ function Tile({ a, delay }: { a: Artifact; delay: number }) {
 									font: "inherit",
 									fontSize: 14,
 									cursor: "pointer",
-									color: label === "Delete" ? "#b42318" : C.ink,
+									color: label === "Delete" ? "var(--q-c-b42318)" : C.ink,
 								}}
 							>
 								{label}

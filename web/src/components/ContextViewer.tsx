@@ -22,25 +22,25 @@ const GROUPS: Group[] = [
 	{
 		key: "setup",
 		name: "Instructions",
-		color: "#9a9a94",
+		color: "var(--q-c-9a9a94)",
 		help: "How Quill should behave, plus anything you've told it about you.",
 	},
 	{
 		key: "summary",
 		name: "Summary",
-		color: "#c48a2c",
+		color: "var(--q-c-c48a2c)",
 		help: "The gist of earlier messages, so a long chat can keep going.",
 	},
 	{
 		key: "notes",
 		name: "Memory notes",
-		color: "#7b61d1",
+		color: "var(--q-c-7b61d1)",
 		help: "Notes Quill picked for this chat because they seemed relevant.",
 	},
 	{
 		key: "files",
 		name: "Files",
-		color: "#2f6fde",
+		color: "var(--q-c-2f6fde)",
 		help: "The text of files added to this chat.",
 	},
 	{
@@ -126,7 +126,7 @@ export function ContextViewer({
 				width: "min(440px, calc(100vw - 32px))",
 				maxHeight: "min(640px, calc(100vh - 140px))",
 				overflowY: "auto",
-				background: "#fff",
+				background: "var(--q-c-ffffff)",
 				border: `1px solid ${C.line}`,
 				borderRadius: 20,
 				boxShadow: "0 24px 60px -20px rgba(0,0,0,.28)",
@@ -191,7 +191,7 @@ export function ContextViewer({
 					style={{
 						padding: "28px 0 18px",
 						fontSize: 14,
-						color: isError ? "#912018" : C.quiet,
+						color: isError ? "var(--q-c-912018)" : C.quiet,
 					}}
 				>
 					{isError ? "Couldn't work out this chat's memory." : "Adding it up…"}
@@ -258,7 +258,7 @@ function Body({
 						fontFamily: C.serif,
 						fontSize: 46,
 						lineHeight: 1,
-						color: warn ? "#b45309" : C.ink,
+						color: warn ? "var(--q-c-b45309)" : C.ink,
 						fontVariantNumeric: "tabular-nums",
 					}}
 				>
@@ -284,7 +284,7 @@ function Body({
 					borderRadius: 7,
 					overflow: "hidden",
 					marginTop: 12,
-					background: "#fff",
+					background: "var(--q-c-ffffff)",
 					boxShadow: `inset 0 0 0 1px ${C.line}`,
 				}}
 			>
@@ -311,7 +311,7 @@ function Body({
 						style={{
 							flexGrow: writing,
 							flexBasis: 4,
-							background: "#e07a2e",
+							background: "var(--q-c-e07a2e)",
 							opacity: hot ? 0.4 : 1,
 						}}
 					/>
@@ -324,7 +324,7 @@ function Body({
 							flexGrow: room,
 							flexBasis: 4,
 							background:
-								"repeating-linear-gradient(135deg, #c9c9c3 0 3px, #fff 3px 7px)",
+								"repeating-linear-gradient(135deg, var(--q-c-c9c9c3) 0 3px, var(--q-c-ffffff) 3px 7px)",
 							opacity: hot ? 0.4 : 1,
 						}}
 					/>
@@ -353,7 +353,7 @@ function Body({
 										width: 8,
 										height: 8,
 										borderRadius: 4,
-										background: "#e07a2e",
+										background: "var(--q-c-e07a2e)",
 									}}
 								/>
 								Writing now · {fmt(writing)}
@@ -371,7 +371,7 @@ function Body({
 								height: 8,
 								borderRadius: 2,
 								background:
-									"repeating-linear-gradient(135deg, #c9c9c3 0 3px, #fff 3px 7px)",
+									"repeating-linear-gradient(135deg, var(--q-c-c9c9c3) 0 3px, var(--q-c-ffffff) 3px 7px)",
 								boxShadow: `inset 0 0 0 1px ${C.line}`,
 							}}
 						/>
@@ -479,7 +479,7 @@ function Body({
 					marginTop: 12,
 					padding: "12px 14px",
 					borderRadius: 14,
-					background: forgotten || warn ? "#fdf6ea" : C.paper,
+					background: forgotten || warn ? "var(--q-c-fdf6ea)" : C.paper,
 					fontSize: 13.5,
 					lineHeight: 1.5,
 					color: C.ink3,
@@ -488,7 +488,7 @@ function Body({
 				<span style={{ flex: "none", marginTop: 1 }}>
 					{Icon.book({
 						size: 16,
-						color: forgotten || warn ? "#8a5a0b" : C.quiet,
+						color: forgotten || warn ? "var(--q-c-8a5a0b)" : C.quiet,
 						width: 1.9,
 					})}
 				</span>
@@ -516,8 +516,8 @@ function Body({
 					minHeight: 42,
 					borderRadius: 12,
 					border: `1px solid ${warn || forgotten ? C.ink : C.line2}`,
-					background: warn || forgotten ? C.ink : "#fff",
-					color: warn || forgotten ? "#fff" : C.ink,
+					background: warn || forgotten ? C.ink : "var(--q-c-ffffff)",
+					color: warn || forgotten ? "var(--q-c-ffffff)" : C.ink,
 					fontSize: 14,
 					fontWeight: 600,
 					cursor: summing ? "wait" : "pointer",
@@ -601,9 +601,9 @@ function ChatMap({
 				{msgs.map((p, i) => {
 					const color =
 						p.kind === "file"
-							? "#2f6fde"
+							? "var(--q-c-2f6fde)"
 							: p.role === "user"
-								? "#c9c4bb"
+								? "var(--q-c-c9c4bb)"
 								: C.ink;
 					return (
 						<button
@@ -635,10 +635,12 @@ function ChatMap({
 								background: p.kept
 									? color
 									: p.folded
-										? `${color}40`
-										: `repeating-linear-gradient(135deg, ${color}55 0 3px, transparent 3px 6px)`,
+										? `color-mix(in srgb, ${color} 25%, transparent)`
+										: `repeating-linear-gradient(135deg, color-mix(in srgb, ${color} 33%, transparent) 0 3px, transparent 3px 6px)`,
 								outline:
-									p.kept || p.folded ? undefined : `1px dashed ${color}88`,
+									p.kept || p.folded
+										? undefined
+										: `1px dashed color-mix(in srgb, ${color} 53%, transparent)`,
 								outlineOffset: -1,
 								opacity: p.kept ? 1 : p.folded ? 0.85 : 0.7,
 								animation: `q-scale-in .35s var(--q-ease) ${Math.min(i, 30) * 15}ms both`,
@@ -658,10 +660,12 @@ function ChatMap({
 					flexWrap: "wrap",
 				}}
 			>
-				<Key color="#c9c4bb">You</Key>
+				<Key color="var(--q-c-c9c4bb)">You</Key>
 				<Key color={C.ink}>Quill</Key>
-				{msgs.some((p) => p.kind === "file") && <Key color="#2f6fde">File</Key>}
-				{folded > 0 && <Key color="#c9c4bb66">Summed up</Key>}
+				{msgs.some((p) => p.kind === "file") && (
+					<Key color="var(--q-c-2f6fde)">File</Key>
+				)}
+				{folded > 0 && <Key color="var(--q-c-c9c4bb66)">Summed up</Key>}
 				{gone > 0 && (
 					<Key
 						color="transparent"
@@ -689,7 +693,7 @@ function Tip({
 	const left = Math.max(0, Math.min(width - w, tip.x - w / 2));
 	return (
 		<div
-			className="q-pop"
+			className="q-pop q-fixed"
 			data-state="open"
 			style={{
 				position: "absolute",
@@ -697,7 +701,7 @@ function Tip({
 				left,
 				width: w,
 				background: C.rail,
-				color: "#fff",
+				color: "var(--q-c-ffffff)",
 				borderRadius: 12,
 				padding: "10px 12px",
 				fontSize: 12.5,
@@ -730,12 +734,12 @@ function Tip({
 				<div style={{ opacity: 0.8, marginTop: 3 }}>{tip.p.preview}</div>
 			)}
 			{tip.p.folded ? (
-				<div style={{ color: "#a7c7f0", marginTop: 4 }}>
+				<div style={{ color: "var(--q-c-a7c7f0)", marginTop: 4 }}>
 					Summed up. Quill remembers the gist.
 				</div>
 			) : (
 				!tip.p.kept && (
-					<div style={{ color: "#f5c46b", marginTop: 4 }}>
+					<div style={{ color: "var(--q-c-f5c46b)", marginTop: 4 }}>
 						Too old to fit. Quill can't see this now.
 					</div>
 				)
@@ -937,7 +941,7 @@ function UnknownSize() {
 				marginTop: 12,
 				padding: "12px 14px",
 				borderRadius: 14,
-				background: "#fdf6ea",
+				background: "var(--q-c-fdf6ea)",
 				fontSize: 13.5,
 				lineHeight: 1.5,
 				color: C.ink3,
@@ -970,7 +974,7 @@ function UnknownSize() {
 							minHeight: 38,
 							font: "inherit",
 							fontSize: 14,
-							background: "#fff",
+							background: "var(--q-c-ffffff)",
 						}}
 					/>
 					<button
@@ -980,7 +984,7 @@ function UnknownSize() {
 						style={{
 							border: 0,
 							background: C.ink,
-							color: "#fff",
+							color: "var(--q-c-ffffff)",
 							borderRadius: 10,
 							padding: "0 14px",
 							minHeight: 38,
@@ -994,7 +998,7 @@ function UnknownSize() {
 				</div>
 			)}
 			{error && (
-				<div style={{ color: "#912018", marginTop: 6, fontSize: 13 }}>
+				<div style={{ color: "var(--q-c-912018)", marginTop: 6, fontSize: 13 }}>
 					{error}
 				</div>
 			)}

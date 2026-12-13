@@ -228,8 +228,8 @@ function ChatsPanel({
 							width: 36,
 							height: 36,
 							boxSizing: "border-box",
-							border: "1px solid #e2e2dd",
-							background: "#fff",
+							border: "1px solid var(--q-c-e2e2dd)",
+							background: "var(--q-c-ffffff)",
 							borderRadius: 10,
 							display: "grid",
 							placeItems: "center",
@@ -255,7 +255,7 @@ function ChatsPanel({
 						display: "flex",
 						alignItems: "center",
 						gap: 8,
-						background: "#fff",
+						background: "var(--q-c-ffffff)",
 						border: `1px solid ${C.ink}`,
 						color: C.quiet,
 						borderRadius: 10,
@@ -394,7 +394,7 @@ function ChatRow({ chat }: { chat: Chat }) {
 					borderRadius: 9,
 					fontSize: 14,
 					color: active ? C.ink : C.ink2,
-					background: active ? "#ececE8" : undefined,
+					background: active ? "var(--q-c-ecece8)" : undefined,
 					fontWeight: active ? 600 : 400,
 				}}
 			>
@@ -480,7 +480,7 @@ function ChatRow({ chat }: { chat: Chat }) {
 							top: 34,
 							zIndex: 20,
 							width: 200,
-							background: "#fff",
+							background: "var(--q-c-ffffff)",
 							border: `1px solid ${C.line}`,
 							borderRadius: 14,
 							boxShadow: "0 12px 32px -12px rgba(0,0,0,.25)",
@@ -524,7 +524,7 @@ function ChatRow({ chat }: { chat: Chat }) {
 								height="16"
 								viewBox="0 0 24 24"
 								fill="none"
-								stroke="#b42318"
+								stroke="var(--q-c-b42318)"
 								strokeWidth="1.8"
 								strokeLinecap="round"
 								strokeLinejoin="round"

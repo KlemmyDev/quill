@@ -13,6 +13,7 @@ import {
 	testPush,
 } from "#/lib/push";
 import { meQuery, useMe } from "#/lib/session";
+import { setTheme, type ThemeChoice, useTheme } from "#/lib/theme";
 
 // Matched to canvas QAccount ("6 · Settings").
 
@@ -20,6 +21,7 @@ export const Route = createFileRoute("/_app/settings/account")({
 	component: Account,
 });
 
+// theme: keep-start (saved as the person's colour, so they stay plain)
 const COLOURS = [
 	"#c2337a",
 	"#2b59ff",
@@ -28,22 +30,22 @@ const COLOURS = [
 	"#7a5cd6",
 	"#27a35a",
 	"#e2552d",
-];
+]; // theme: keep-end
 
 const input = {
 	font: "inherit",
 	fontSize: 16,
 	minHeight: 42,
-	border: "1px solid #dcdcd6",
+	border: "1px solid var(--q-c-dcdcd6)",
 	borderRadius: 10,
 	padding: "0 12px",
 	boxSizing: "border-box",
-	background: "#fff",
+	background: "var(--q-c-ffffff)",
 	color: C.ink,
 } as const;
 const quietBtn = {
-	border: "1px solid #dcdcd6",
-	background: "#fff",
+	border: "1px solid var(--q-c-dcdcd6)",
+	background: "var(--q-c-ffffff)",
 	borderRadius: 10,
 	padding: "0 14px",
 	minHeight: 42,
@@ -141,7 +143,7 @@ function Account() {
 			<div
 				style={{
 					maxWidth: 860,
-					background: "#fff",
+					background: "var(--q-c-ffffff)",
 					border: `1px solid ${C.line}`,
 					borderRadius: 18,
 					padding: "8px 28px 20px",
@@ -206,13 +208,20 @@ function Account() {
 										background: c,
 										boxShadow:
 											color === c
-												? `0 0 0 3px #fff,0 0 0 5px ${C.ink}`
+												? `0 0 0 3px var(--q-c-ffffff),0 0 0 5px ${C.ink}`
 												: undefined,
 									}}
 								/>
 							))}
 						</fieldset>
 					</div>
+				</Row>
+
+				<Row
+					label="Appearance"
+					hint="Auto follows this device's light or dark setting. Saved on this device only, and changes straight away."
+				>
+					<ThemePicker />
 				</Row>
 
 				<Row
@@ -239,7 +248,7 @@ function Account() {
 								display: "flex",
 								alignItems: "center",
 								width: 220,
-								background: "#f7f7f5",
+								background: "var(--q-c-f7f7f5)",
 								color: C.ink3,
 							}}
 						>
@@ -281,7 +290,7 @@ function Account() {
 							font: "inherit",
 							fontSize: 16,
 							lineHeight: 1.5,
-							border: "1px solid #dcdcd6",
+							border: "1px solid var(--q-c-dcdcd6)",
 							borderRadius: 10,
 							padding: "10px 12px",
 							resize: "vertical",
@@ -331,7 +340,7 @@ function Account() {
 					<Link
 						to="/signout"
 						style={{
-							color: "#5f5f5a",
+							color: "var(--q-c-5f5f5a)",
 							minHeight: 40,
 							display: "flex",
 							alignItems: "center",
@@ -351,8 +360,8 @@ function Account() {
 							disabled={!dirty || busy}
 							style={{
 								border: 0,
-								background: !dirty || busy ? "#8a8a85" : C.ink,
-								color: "#fff",
+								background: !dirty || busy ? "var(--q-c-8a8a85)" : C.ink,
+								color: "var(--q-c-ffffff)",
 								borderRadius: 10,
 								padding: "0 18px",
 								minHeight: 42,
@@ -445,7 +454,7 @@ function Notifications() {
 							width: 34,
 							height: 20,
 							borderRadius: 999,
-							background: state === "on" ? C.ink : "#d6d6d0",
+							background: state === "on" ? C.ink : "var(--q-c-d6d6d0)",
 							position: "relative",
 							transition: "background-color .2s",
 							flex: "none",
@@ -459,7 +468,7 @@ function Notifications() {
 								width: 16,
 								height: 16,
 								borderRadius: "50%",
-								background: "#fff",
+								background: "var(--q-c-ffffff)",
 								transition: "left .2s var(--q-ease)",
 							}}
 						/>
@@ -546,7 +555,7 @@ function PasswordForm({ min, onDone }: { min: number; onDone: () => void }) {
 				style={{
 					border: 0,
 					background: C.ink,
-					color: "#fff",
+					color: "var(--q-c-ffffff)",
 					borderRadius: 10,
 					padding: "0 16px",
 					minHeight: 42,
@@ -562,12 +571,99 @@ function PasswordForm({ min, onDone }: { min: number; onDone: () => void }) {
 						flexBasis: "100%",
 						margin: 0,
 						fontSize: 14,
-						color: msg.ok ? C.good : "#b42318",
+						color: msg.ok ? C.good : "var(--q-c-b42318)",
 					}}
 				>
 					{msg.text}
 				</p>
 			)}
 		</form>
+	);
+}
+
+const THEMES: { value: ThemeChoice; label: string; icon: ReactNode }[] = [
+	{
+		value: "light",
+		label: "Light",
+		icon: (
+			<>
+				<circle cx="12" cy="12" r="4" />
+				<path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+			</>
+		),
+	},
+	{
+		value: "dark",
+		label: "Dark",
+		icon: <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />,
+	},
+	{
+		value: "auto",
+		label: "Auto",
+		icon: (
+			<>
+				<circle cx="12" cy="12" r="8" />
+				<path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" />
+			</>
+		),
+	},
+];
+
+function ThemePicker() {
+	const theme = useTheme();
+	return (
+		<div
+			role="toolbar"
+			aria-label="Appearance"
+			style={{
+				display: "inline-flex",
+				gap: 4,
+				padding: 4,
+				borderRadius: 12,
+				background: C.wash,
+				border: `1px solid ${C.line}`,
+			}}
+		>
+			{THEMES.map((t) => {
+				const on = theme === t.value;
+				return (
+					<button
+						key={t.value}
+						type="button"
+						aria-pressed={on}
+						onClick={() => setTheme(t.value)}
+						style={{
+							display: "inline-flex",
+							alignItems: "center",
+							gap: 8,
+							border: 0,
+							borderRadius: 9,
+							padding: "0 16px",
+							minHeight: 40,
+							fontSize: 15,
+							fontWeight: on ? 600 : 500,
+							background: on ? C.surface : "transparent",
+							color: on ? C.ink : C.quiet,
+							boxShadow: on ? "0 1px 3px rgba(0,0,0,.12)" : undefined,
+						}}
+					>
+						<svg
+							width="16"
+							height="16"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							strokeWidth="2"
+							strokeLinecap="round"
+							strokeLinejoin="round"
+							aria-hidden="true"
+						>
+							{t.icon}
+						</svg>
+						{t.label}
+					</button>
+				);
+			})}
+		</div>
 	);
 }

@@ -139,7 +139,7 @@ function NewChat() {
 				minWidth: 0,
 				display: "flex",
 				flexDirection: "column",
-				background: "#fff",
+				background: "var(--q-c-ffffff)",
 			}}
 		>
 			<ChatHeader />
@@ -189,7 +189,13 @@ function NewChat() {
 						autoFocus
 					/>
 					{error && (
-						<p style={{ margin: "10px 4px 0", fontSize: 14, color: "#b42318" }}>
+						<p
+							style={{
+								margin: "10px 4px 0",
+								fontSize: 14,
+								color: "var(--q-c-b42318)",
+							}}
+						>
 							{error}
 						</p>
 					)}
@@ -215,7 +221,7 @@ function NewChat() {
 							style={{
 								textAlign: "left",
 								border: `1px solid ${C.line}`,
-								background: "#fff",
+								background: "var(--q-c-ffffff)",
 								borderRadius: 16,
 								padding: "14px 16px",
 								color: C.ink,

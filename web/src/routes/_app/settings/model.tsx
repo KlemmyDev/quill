@@ -21,7 +21,7 @@ export const Route = createFileRoute("/_app/settings/model")({
 
 const chip = {
 	fontSize: 13,
-	background: "#f1f0ec",
+	background: "var(--q-c-f1f0ec)",
 	borderRadius: 999,
 	padding: "4px 10px",
 } as const;
@@ -29,10 +29,10 @@ const field = {
 	font: "inherit",
 	fontSize: 15,
 	minHeight: 42,
-	border: "1px solid #dcdcd6",
+	border: "1px solid var(--q-c-dcdcd6)",
 	borderRadius: 10,
 	padding: "0 12px",
-	background: "#fff",
+	background: "var(--q-c-ffffff)",
 	color: C.ink,
 	boxSizing: "border-box",
 	width: "100%",
@@ -150,8 +150,8 @@ function ModelPage() {
 							gap: 7,
 							fontSize: 14,
 							fontWeight: 600,
-							color: running ? "#1f7a45" : "#b42318",
-							background: running ? "#eef7f1" : "#fdf3f1",
+							color: running ? "var(--q-c-1f7a45)" : "var(--q-c-b42318)",
+							background: running ? "var(--q-c-eef7f1)" : "var(--q-c-fdf3f1)",
 							borderRadius: 999,
 							padding: "5px 12px",
 						}}
@@ -161,7 +161,7 @@ function ModelPage() {
 								width: 8,
 								height: 8,
 								borderRadius: "50%",
-								background: running ? "#1f7a45" : "#b42318",
+								background: running ? "var(--q-c-1f7a45)" : "var(--q-c-b42318)",
 							}}
 						/>
 						{running ? "Model running" : "Model not answering"}
@@ -235,9 +235,15 @@ function ModelPage() {
 									style={{
 										...chip,
 										...(seen && seen.how !== "native"
-											? { background: "#fdf4e7", color: "#7a4a12" }
+											? {
+													background: "var(--q-c-fdf4e7)",
+													color: "var(--q-c-7a4a12)",
+												}
 											: seen?.how === "native"
-												? { background: "#e8f5ec", color: "#1c6b3d" }
+												? {
+														background: "var(--q-c-e8f5ec)",
+														color: "var(--q-c-1c6b3d)",
+													}
 												: {}),
 									}}
 									title={
@@ -270,9 +276,9 @@ function ModelPage() {
 							display: "inline-flex",
 							alignItems: "center",
 							gap: 6,
-							background: "#fff",
+							background: "var(--q-c-ffffff)",
 							color: C.ink,
-							border: "1px solid #dcdcd6",
+							border: "1px solid var(--q-c-dcdcd6)",
 							borderRadius: 12,
 							padding: "0 16px",
 							minHeight: 44,
@@ -304,7 +310,7 @@ function ModelPage() {
 						gap: 20,
 						marginTop: 18,
 						paddingTop: 16,
-						borderTop: "1px solid #f0f0ec",
+						borderTop: "1px solid var(--q-c-f0f0ec)",
 					}}
 				>
 					<Stat
@@ -330,7 +336,7 @@ function ModelPage() {
 							margin: "14px 0 0",
 							fontFamily: C.mono,
 							fontSize: 12,
-							color: "#912018",
+							color: "var(--q-c-912018)",
 							overflowWrap: "anywhere",
 						}}
 					>
@@ -421,12 +427,12 @@ function ModelPage() {
 										className="q-btn"
 										style={{
 											border: `1px solid ${C.line2}`,
-											background: "#fff",
+											background: "var(--q-c-ffffff)",
 											borderRadius: 10,
 											padding: "0 12px",
 											fontSize: 14,
 											fontWeight: 600,
-											color: removeKey ? C.ink : "#b42318",
+											color: removeKey ? C.ink : "var(--q-c-b42318)",
 											whiteSpace: "nowrap",
 										}}
 									>
@@ -485,8 +491,8 @@ function ModelPage() {
 							disabled={!dirty || busy}
 							style={{
 								border: 0,
-								background: !dirty || busy ? "#8a8a85" : C.ink,
-								color: "#fff",
+								background: !dirty || busy ? "var(--q-c-8a8a85)" : C.ink,
+								color: "var(--q-c-ffffff)",
 								borderRadius: 10,
 								padding: "0 18px",
 								minHeight: 42,
@@ -543,7 +549,7 @@ function Labeled({
 				gap: 6,
 			}}
 		>
-			<span style={{ fontSize: 13, color: "#5f5f5a" }}>{label}</span>
+			<span style={{ fontSize: 13, color: "var(--q-c-5f5f5a)" }}>{label}</span>
 			{children}
 			{hint && <span style={{ fontSize: 12.5, color: C.quiet }}>{hint}</span>}
 		</label>

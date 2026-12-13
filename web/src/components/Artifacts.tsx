@@ -22,9 +22,9 @@ import { C, Icon } from "./shell";
 
 /** Each kind of artifact has its own tile colour. */
 export const KIND_TONE: Record<ArtifactKind, { bg: string; ink: string }> = {
-	html: { bg: "#fdf1e7", ink: "#c2611f" },
-	markdown: { bg: "#ebf3fd", ink: "#1d5fb8" },
-	svg: { bg: "#f3effc", ink: "#5b45b0" },
+	html: { bg: "var(--q-c-fdf1e7)", ink: "var(--q-c-c2611f)" },
+	markdown: { bg: "var(--q-c-ebf3fd)", ink: "var(--q-c-1d5fb8)" },
+	svg: { bg: "var(--q-c-f3effc)", ink: "var(--q-c-5b45b0)" },
 };
 
 export function KindIcon({
@@ -104,7 +104,7 @@ const card = {
 	padding: "12px 14px",
 	borderRadius: 18,
 	border: `1px solid ${C.line}`,
-	background: "#fff",
+	background: "var(--q-c-ffffff)",
 	textAlign: "left" as const,
 	font: "inherit",
 	color: C.ink,
@@ -171,7 +171,7 @@ export function ArtifactCard({ id, version }: { id: string; version: number }) {
 					padding: "7px 12px",
 					borderRadius: 999,
 					background: active ? C.ink : C.wash,
-					color: active ? "#fff" : C.ink,
+					color: active ? "var(--q-c-ffffff)" : C.ink,
 					flex: "none",
 				}}
 			>
@@ -231,7 +231,8 @@ function BuildingCard({
 						height: "100%",
 						width: `${pct}%`,
 						borderRadius: 4,
-						background: "linear-gradient(90deg,#e07a2e,#f2b04a)",
+						background:
+							"linear-gradient(90deg,var(--q-c-e07a2e),var(--q-c-f2b04a))",
 						transition: "width .4s var(--q-ease)",
 					}}
 				/>
@@ -260,8 +261,8 @@ export function ArtifactBody({
 					height: "100%",
 					overflow: "auto",
 					padding: "16px 18px",
-					background: "#1d1d1b",
-					color: "#e9e7e1",
+					background: "var(--q-c-1d1d1b)",
+					color: "var(--q-c-e9e7e1)",
 					fontSize: 12.5,
 					lineHeight: 1.55,
 					fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
@@ -279,7 +280,7 @@ export function ArtifactBody({
 					height: "100%",
 					overflow: "auto",
 					padding: "22px 26px",
-					background: "#fff",
+					background: "var(--q-c-ffffff)",
 				}}
 			>
 				<div
@@ -306,7 +307,7 @@ export function ArtifactBody({
 				border: 0,
 				width: "100%",
 				height: "100%",
-				background: "#fff",
+				background: "var(--q-c-ffffff)",
 				display: "block",
 			}}
 		/>
@@ -346,7 +347,7 @@ function Seg({
 						fontWeight: 600,
 						cursor: "pointer",
 						font: "inherit",
-						background: value === v ? "#fff" : "transparent",
+						background: value === v ? "var(--q-c-ffffff)" : "transparent",
 						color: value === v ? C.ink : C.quiet,
 						boxShadow: value === v ? "0 1px 3px rgba(20,20,30,.12)" : "none",
 					}}
@@ -496,7 +497,7 @@ function Panel({
 							display: "flex",
 							flexDirection: "column",
 							borderLeft: `1px solid ${C.line}`,
-							background: "#fff",
+							background: "var(--q-c-ffffff)",
 							minHeight: 0,
 						}
 					: {
@@ -505,7 +506,7 @@ function Panel({
 							zIndex: 80,
 							display: "flex",
 							flexDirection: "column",
-							background: "#fff",
+							background: "var(--q-c-ffffff)",
 						}
 			}
 		>
@@ -719,9 +720,9 @@ export function ShareButton({
 					display: "inline-flex",
 					alignItems: "center",
 					gap: 6,
-					border: `1px solid ${on ? "#b7e0c8" : C.line}`,
-					background: on ? "#e8f5ee" : "#fff",
-					color: on ? "#1f7a4a" : C.ink,
+					border: `1px solid ${on ? "var(--q-c-b7e0c8)" : C.line}`,
+					background: on ? "var(--q-c-e8f5ee)" : "var(--q-c-ffffff)",
+					color: on ? "var(--q-c-1f7a4a)" : C.ink,
 					borderRadius: 999,
 					padding: "6px 12px",
 					font: "inherit",
@@ -779,7 +780,7 @@ export function Thumb({ a, shelf = false }: { a: Artifact; shelf?: boolean }) {
 			>
 				<div
 					style={{
-						background: "#fff",
+						background: "var(--q-c-ffffff)",
 						borderRadius: "10px 10px 0 0",
 						height: "100%",
 						padding: "14px 16px",
@@ -791,7 +792,7 @@ export function Thumb({ a, shelf = false }: { a: Artifact; shelf?: boolean }) {
 							height: 9,
 							width: "62%",
 							borderRadius: 4,
-							background: "#d5e2f4",
+							background: "var(--q-c-d5e2f4)",
 							marginBottom: 10,
 						}}
 					/>
@@ -802,7 +803,7 @@ export function Thumb({ a, shelf = false }: { a: Artifact; shelf?: boolean }) {
 								height: 6,
 								width: `${w}%`,
 								borderRadius: 3,
-								background: "#ebf0f7",
+								background: "var(--q-c-ebf0f7)",
 								marginBottom: 7,
 							}}
 						/>
@@ -841,7 +842,7 @@ export function Thumb({ a, shelf = false }: { a: Artifact; shelf?: boolean }) {
 					transform: "scale(.25)",
 					transformOrigin: "0 0",
 					pointerEvents: "none",
-					background: "#fff",
+					background: "var(--q-c-ffffff)",
 				}}
 			/>
 		</div>

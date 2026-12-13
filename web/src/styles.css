@@ -5,6 +5,7 @@
 @import "@fontsource/instrument-serif/400.css";
 @import "@fontsource/sora/400.css";
 @import "@fontsource/jetbrains-mono/400.css";
+@import "./theme.css";
 
 /* Quill design tokens, taken from the design canvas. */
 @theme {
@@ -28,13 +29,13 @@
 
 html, body { min-height: 100%; }
 /* Safari takes the colour behind its bars from the page: say white. */
-html { background: #fff; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html { background: var(--q-c-ffffff); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 button { font: inherit; cursor: pointer; }
 button:disabled { cursor: default; }
 body {
   margin: 0;
   font-size: 15px;
-  background: #fff;
+  background: var(--q-c-ffffff);
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -51,9 +52,9 @@ body {
 .prose-quill ul { list-style: disc; padding-left: 22px; }
 .prose-quill ol { list-style: decimal; padding-left: 22px; }
 .prose-quill li + li { margin-top: 0.25em; }
-.prose-quill a { color: #2563eb; text-decoration: underline; text-underline-offset: 2px; }
+.prose-quill a { color: var(--q-c-2563eb); text-decoration: underline; text-underline-offset: 2px; }
 .prose-quill code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88em; background: var(--color-wash); padding: 0.1em 0.35em; border-radius: 5px; }
-.prose-quill pre { background: #17181d; color: #e9e9e4; padding: 14px 16px; border-radius: 10px; overflow-x: auto; }
+.prose-quill pre { background: #17181d; color: #e9e9e4; padding: 14px 16px; border-radius: 10px; overflow-x: auto; } /* theme: keep (dark code panel) */
 .prose-quill pre code { background: none; padding: 0; color: inherit; }
 .prose-quill table { border-collapse: collapse; font-size: 0.94em; display: block; overflow-x: auto; }
 .prose-quill th, .prose-quill td { border: 1px solid var(--color-line); padding: 6px 10px; text-align: left; }
@@ -61,18 +62,18 @@ body {
 .prose-quill blockquote { border-left: 3px solid var(--color-line-2); padding-left: 12px; color: var(--color-quiet); }
 
 /* The canvas's writing caret sits at the end of the last line. */
-.caret .prose-quill > :is(p,h1,h2,h3):last-child::after, .caret .prose-quill > :is(ul,ol):last-child > li:last-child::after { content: ""; display: inline-block; width: 9px; height: 18px; margin-left: 3px; vertical-align: -3px; background: #1a1a1a; animation: blink 1s steps(2) infinite; }
+.caret .prose-quill > :is(p,h1,h2,h3):last-child::after, .caret .prose-quill > :is(ul,ol):last-child > li:last-child::after { content: ""; display: inline-block; width: 9px; height: 18px; margin-left: 3px; vertical-align: -3px; background: var(--q-c-1a1a1a); animation: blink 1s steps(2) infinite; }
 @keyframes blink { to { opacity: 0; } }
 @keyframes qspin { to { transform: rotate(360deg); } }
-.q-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #f3c2b8; border-top-color: #b2321b; animation: qspin .8s linear infinite; }
+.q-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--q-c-f3c2b8); border-top-color: var(--q-c-b2321b); animation: qspin .8s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .q-spin { animation-duration: 2.4s; } }
 
 .sr-only-q { position: absolute; left: -9999px; }
 @media (hover: hover) {
-  .q-row:hover { background: #f0f0ec; }
+  .q-row:hover { background: var(--q-c-f0f0ec); }
 }
 @keyframes qdot { 0%, 80%, 100% { opacity: .3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
-.q-input:focus { outline: 2px solid #1a1a1a; outline-offset: 1px; }
+.q-input:focus { outline: 2px solid var(--q-c-1a1a1a); outline-offset: 1px; }
 .q-auth-brand { display: flex; }
 .q-auth-mobile-mark { display: none; align-items: center; gap: 10px; }
 @media (max-width: 1000px) {
@@ -82,7 +83,7 @@ body {
 .q-setup-side { display: flex; }
 @media (max-width: 1000px) {
   .q-setup { flex-direction: column; }
-  .q-setup-side { width: auto !important; border-right: 0 !important; border-bottom: 1px solid #ececE8; padding: 20px !important; }
+  .q-setup-side { width: auto !important; border-right: 0 !important; border-bottom: 1px solid var(--q-c-ecece8); padding: 20px !important; }
   .q-setup-side h2, .q-setup-side p, .q-setup-side ol { display: none !important; }
   .q-setup-main { padding: 32px 24px !important; }
 }
@@ -93,7 +94,7 @@ body {
   .q-settings-nav { display: none; }
   .q-settings-tabs { display: flex; }
 }
-.q-setting-row { display: grid; grid-template-columns: 220px minmax(0,1fr); gap: 24px; padding: 18px 0; border-bottom: 1px solid #f0f0ec; }
+.q-setting-row { display: grid; grid-template-columns: 220px minmax(0,1fr); gap: 24px; padding: 18px 0; border-bottom: 1px solid var(--q-c-f0f0ec); }
 @media (max-width: 700px) { .q-setting-row { grid-template-columns: 1fr; gap: 10px; } }
 @media (max-width: 760px) {
   .q-pad { padding: 20px 16px !important; }
@@ -120,9 +121,9 @@ button, a, input, select, textarea {
     opacity var(--q-fast) ease, transform var(--q-fast) var(--q-ease);
 }
 button:not(:disabled):not(.q-row):active { transform: scale(.97); }
-.q-row:active { background: #e9e9e4; }
+.q-row:active { background: var(--q-c-e9e9e4); }
 @media (hover: hover) {
-  .q-btn:hover { background-color: #f6f6f3; }
+  .q-btn:hover { background-color: var(--q-c-f6f6f3); }
 }
 /* Press feedback lands the instant a finger touches, and eases out on release.
    (With the normal fade, a quick tap is over before the press ever shows.) */
@@ -153,7 +154,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 
 /* The message box lifts a little when you're typing in it. */
 .q-composer { transition: border-color var(--q-mid) ease, box-shadow var(--q-mid) ease; }
-.q-composer:focus-within { border-color: #c9c9c3 !important; box-shadow: 0 10px 30px -12px rgba(0,0,0,.18) !important; }
+.q-composer:focus-within { border-color: var(--q-c-c9c9c3) !important; box-shadow: 0 10px 30px -12px rgba(0,0,0,.18) !important; }
 
 /* Menus and popovers: scale and fade from where they open. */
 .q-pop { transition: opacity var(--q-fast) ease, transform var(--q-mid) var(--q-ease); }
@@ -187,7 +188,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 /* Suggestion cards lift on hover. */
 .q-card { transition: transform var(--q-mid) var(--q-ease), box-shadow var(--q-mid) ease, border-color var(--q-fast) ease, background-color var(--q-fast) ease; }
 @media (hover: hover) {
-  .q-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -14px rgba(0,0,0,.22); border-color: #d6d6d0 !important; }
+  .q-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -14px rgba(0,0,0,.22); border-color: var(--q-c-d6d6d0) !important; }
 }
 .q-card:active { transform: translateY(0) scale(.99); }
 
@@ -216,7 +217,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 .q-rail-item { transition: color var(--q-fast) ease; }
 .q-rail-item > span { transition: background-color var(--q-mid) ease, transform var(--q-fast) var(--q-ease); }
 @media (hover: hover) {
-  .q-rail-item:hover { color: #fff !important; }
+  .q-rail-item:hover { color: var(--q-c-ffffff) !important; }
   .q-rail-item:hover > span { background-color: rgba(255,255,255,.08); }
   .q-rail-item[aria-current="page"]:hover > span { background-color: rgba(255,255,255,.16); }
 }
@@ -245,7 +246,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 .q-fill { transition: width .6s var(--q-ease, ease); }
 @keyframes q-pop-check { 0% { transform: scale(.4); opacity: 0; } 60% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
 .q-pop-check { animation: q-pop-check .5s var(--q-spring, ease-out) both; }
-.q-log { scrollbar-width: thin; scrollbar-color: #3a3b42 transparent; }
+.q-log { scrollbar-width: thin; scrollbar-color: var(--q-c-3a3b42) transparent; }
 @media (prefers-reduced-motion: reduce) {
   .q-pulse, .q-flow, .q-pop-check { animation: none; }
 }
@@ -261,13 +262,13 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 
 /* Read aloud: little level bars. */
 .q-bars { display: inline-flex; align-items: center; gap: 2px; height: 12px; }
-.q-bars i { display: block; width: 2px; height: 100%; background: #fff; border-radius: 1px; animation: q-bar .9s ease-in-out infinite; transform-origin: center; }
+.q-bars i { display: block; width: 2px; height: 100%; background: var(--q-c-ffffff); border-radius: 1px; animation: q-bar .9s ease-in-out infinite; transform-origin: center; }
 .q-bars i:nth-child(2) { animation-delay: -.3s; }
 .q-bars i:nth-child(3) { animation-delay: -.6s; }
 .q-bars i:nth-child(4) { animation-delay: -.15s; }
 @keyframes q-bar { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
 .q-chip { transition: background-color .15s ease, border-color .15s ease, transform .15s var(--q-ease); }
-@media (hover: hover) { .q-chip:hover { border-color: #c9c9c3 !important; } }
+@media (hover: hover) { .q-chip:hover { border-color: var(--q-c-c9c9c3) !important; } }
 .q-chip:active { transform: scale(.97); }
 /* Jump to the newest message. */
 .q-latest { transition: opacity var(--q-mid) ease, transform var(--q-mid) var(--q-ease); }
@@ -279,7 +280,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
    which turns it dark to match while it's open. */
 .q-status-strip { display: none; }
 @media (max-width: 640px) {
-  .q-status-strip { display: block; position: fixed; top: 0; left: 0; right: 0; height: max(1px, env(safe-area-inset-top)); background: #fff; z-index: 25; pointer-events: none; transition: background-color var(--q-slow) var(--q-ease); }
+  .q-status-strip { display: block; position: fixed; top: 0; left: 0; right: 0; height: max(1px, env(safe-area-inset-top)); background: var(--q-c-ffffff); z-index: 25; pointer-events: none; transition: background-color var(--q-slow) var(--q-ease); }
   body:has(.q-panel-sheet[data-open="true"]) .q-status-strip { background: #17181d; }
 }
 /* A chat that reaches its end doesn't drag the page along with it. */
@@ -364,7 +365,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 @keyframes q-aura-spin { to { transform: translate(-50%, -50%) rotate(360deg); } }
 .q-aura-in {
   display: flex; align-items: center; gap: 9px; min-width: 0; max-width: 100%; box-sizing: border-box;
-  background: #fff; border-radius: 999px; padding: 4px 13px 4px 4px; font-size: 13.5px; line-height: 1.3;
+  background: var(--q-c-ffffff); border-radius: 999px; padding: 4px 13px 4px 4px; font-size: 13.5px; line-height: 1.3;
 }
 .q-aura-preview { font-size: 13px; color: var(--color-quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .q-aura[aria-expanded="true"]::before { opacity: .55; }
@@ -373,7 +374,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 }
 .q-aura:active { transform: scale(.98); }
 .q-aura-ring { animation: q-aura-ring 2.4s ease-out .3s 3; }
-@keyframes q-aura-ring { 0% { box-shadow: 0 0 0 2px #fff, 0 0 0 2px color-mix(in srgb, var(--mem) 50%, transparent); } 70%, 100% { box-shadow: 0 0 0 2px #fff, 0 0 0 10px transparent; } }
+@keyframes q-aura-ring { 0% { box-shadow: 0 0 0 2px var(--q-c-ffffff), 0 0 0 2px color-mix(in srgb, var(--mem) 50%, transparent); } 70%, 100% { box-shadow: 0 0 0 2px var(--q-c-ffffff), 0 0 0 10px transparent; } }
 
 /* A row of capsules sits above the chat; while one of its lists or notes is
    open it rises over everything after it, other messages' capsules included. */
@@ -385,7 +386,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 .q-peek {
   position: absolute; top: calc(100% + 8px); left: 0; z-index: 25;
   display: flex; flex-wrap: wrap; gap: 6px; width: max-content; max-width: min(380px, calc(100vw - 48px));
-  background: #fff; border: 1px solid var(--color-line); border-radius: 16px; padding: 8px;
+  background: var(--q-c-ffffff); border: 1px solid var(--color-line); border-radius: 16px; padding: 8px;
   box-shadow: 0 18px 40px -14px rgba(20,20,30,.25), 0 2px 6px rgba(20,20,30,.05);
   opacity: 0; visibility: hidden; transform: translateY(-4px) scale(.98); transform-origin: top left;
   transition: opacity var(--q-fast) ease, transform var(--q-mid) var(--q-ease), visibility 0s linear var(--q-mid);
@@ -421,21 +422,21 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 
 /* Thinking picker options. Background lives here (not inline) so hover can win. */
 .q-effort-opt { background: transparent; }
-.q-effort-opt[aria-checked="true"] { background: #f0f0ec; }
-.q-effort-opt .q-effort-tile { background: #fbfbfa; transition: background-color var(--q-fast) ease, transform var(--q-mid) var(--q-spring); }
-.q-effort-opt[aria-checked="true"] .q-effort-tile { background: #fff; }
-.q-effort-opt .q-effort-bar[data-fill="false"] { background: #e4e4df; transition: background-color var(--q-fast) ease; }
+.q-effort-opt[aria-checked="true"] { background: var(--q-c-f0f0ec); }
+.q-effort-opt .q-effort-tile { background: var(--q-c-fbfbfa); transition: background-color var(--q-fast) ease, transform var(--q-mid) var(--q-spring); }
+.q-effort-opt[aria-checked="true"] .q-effort-tile { background: var(--q-c-ffffff); }
+.q-effort-opt .q-effort-bar[data-fill="false"] { background: var(--q-c-e4e4df); transition: background-color var(--q-fast) ease; }
 .q-effort-opt .q-effort-check { opacity: 0; transition: opacity var(--q-fast) ease; }
 .q-effort-opt[aria-checked="true"] .q-effort-check { opacity: 1; }
 @media (hover: hover) {
-  .q-effort-opt:hover { background: #f5f5f2; }
-  .q-effort-opt[aria-checked="true"]:hover { background: #ebebe6; }
-  .q-effort-opt:hover .q-effort-tile { background: #fff; transform: scale(1.06); }
-  .q-effort-opt:hover .q-effort-bar[data-fill="false"] { background: #d2d2cc; }
+  .q-effort-opt:hover { background: var(--q-c-f5f5f2); }
+  .q-effort-opt[aria-checked="true"]:hover { background: var(--q-c-ebebe6); }
+  .q-effort-opt:hover .q-effort-tile { background: var(--q-c-ffffff); transform: scale(1.06); }
+  .q-effort-opt:hover .q-effort-bar[data-fill="false"] { background: var(--q-c-d2d2cc); }
   .q-effort-opt:not([aria-checked="true"]):hover .q-effort-check { opacity: .22; }
 }
-.q-effort-opt:focus-visible { background: #f5f5f2; outline-offset: -2px; }
-.q-effort-opt.q-row:active { background: #e9e9e4; }
+.q-effort-opt:focus-visible { background: var(--q-c-f5f5f2); outline-offset: -2px; }
+.q-effort-opt.q-row:active { background: var(--q-c-e9e9e4); }
 @media (prefers-reduced-motion: reduce) { .q-effort-opt .q-effort-tile { transition: background-color var(--q-fast) ease; } .q-effort-opt:hover .q-effort-tile { transform: none; } }
 
 /* ---------- Artifacts ---------- */
@@ -474,14 +475,14 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 @media (max-width: 760px) {
 	.q-shared { flex-direction: column !important; }
 	.q-shared > div:first-child { flex: 1 1 60% !important; }
-	.q-shared-side { width: auto !important; border-left: 0 !important; border-top: 1px solid var(--q-line, #e8e6e0); flex: none !important; max-height: 44%; }
+	.q-shared-side { width: auto !important; border-left: 0 !important; border-top: 1px solid var(--q-line, var(--q-c-e8e6e0)); flex: none !important; max-height: 44%; }
 }
 
 /* Code mode */
 @keyframes q-code-pulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
 .q-code-live { animation: q-code-pulse 1.4s ease-in-out infinite; }
 @keyframes q-code-spin { to { transform: rotate(360deg); } }
-.q-code-spin { width: 18px; height: 18px; margin: 4px; border-radius: 50%; border: 2px solid #e4e4df; border-top-color: #1a1a1a; animation: q-code-spin .8s linear infinite; flex: none; }
+.q-code-spin { width: 18px; height: 18px; margin: 4px; border-radius: 50%; border: 2px solid var(--q-c-e4e4df); border-top-color: var(--q-c-1a1a1a); animation: q-code-spin .8s linear infinite; flex: none; }
 @media (max-width: 760px) { .q-rules { grid-template-columns: minmax(0, 1fr) !important; } }
 @media (prefers-reduced-motion: reduce) { .q-code-live, .q-code-spin { animation: none; } }
 @media (hover: none) {
@@ -496,3 +497,5 @@ body:has(.q-panel-sheet[data-open="true"]) .q-install-tip { display: none !impor
   .q-composer-row { gap: 4px !important; }
   .q-ring-pct { display: none; }
 }
+/* Dark-by-design pieces need an edge to stand off a dark page. */
+:root[data-theme="dark"] .q-install-tip { box-shadow: 0 0 0 1px rgba(255,255,255,.14), 0 12px 32px -12px rgba(0,0,0,.6) !important; }

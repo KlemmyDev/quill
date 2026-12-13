@@ -5,6 +5,7 @@ import {
 	Scripts,
 } from "@tanstack/react-router";
 import { Mark } from "#/components/shell";
+import { THEME_SCRIPT } from "#/lib/theme";
 import appCss from "../styles.css?url";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
@@ -41,8 +42,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootDocument({ children }: { children: React.ReactNode }) {
 	return (
-		<html lang="en">
+		<html lang="en" suppressHydrationWarning>
 			<head>
+				{/* Pick light or dark before anything draws. */}
+				<script
+					// biome-ignore lint/security/noDangerouslySetInnerHtml: a fixed inline script, no user input
+					dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }}
+				/>
 				<HeadContent />
 			</head>
 			<body>

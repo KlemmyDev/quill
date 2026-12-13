@@ -16,14 +16,20 @@ export function AuthLayout({ children }: { children: ReactNode }) {
 	});
 	const ready = data?.model_ok;
 	return (
-		<div style={{ minHeight: "100dvh", display: "flex", background: "#fff" }}>
+		<div
+			style={{
+				minHeight: "100dvh",
+				display: "flex",
+				background: "var(--q-c-ffffff)",
+			}}
+		>
 			<section
-				className="q-auth-brand"
+				className="q-auth-brand q-fixed"
 				style={{
 					width: 620,
 					flex: "none",
 					background: C.rail,
-					color: "#fff",
+					color: "var(--q-c-ffffff)",
 					position: "relative",
 					overflow: "hidden",
 					flexDirection: "column",
@@ -40,7 +46,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
 						position: "relative",
 					}}
 				>
-					<Mark size={30} color="#fff" />
+					<Mark size={30} color="var(--q-c-ffffff)" />
 					<span
 						style={{
 							fontFamily: C.sora,
@@ -79,7 +85,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
 							margin: 0,
 							fontSize: 18,
 							lineHeight: 1.5,
-							color: "#c8cad1",
+							color: "var(--q-c-c8cad1)",
 							maxWidth: 400,
 						}}
 					>
@@ -95,7 +101,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
 						alignItems: "center",
 						gap: 8,
 						fontSize: 14,
-						color: "#c8cad1",
+						color: "var(--q-c-c8cad1)",
 					}}
 				>
 					<span
@@ -103,7 +109,8 @@ export function AuthLayout({ children }: { children: ReactNode }) {
 							width: 8,
 							height: 8,
 							borderRadius: "50%",
-							background: ready === false ? "#f5a524" : "#3ccf7a",
+							background:
+								ready === false ? "var(--q-c-f5a524)" : "var(--q-c-3ccf7a)",
 						}}
 					/>
 					{ready === false
@@ -202,7 +209,7 @@ export const inputStyle: CSSProperties = {
 	font: "inherit",
 	fontSize: 16,
 	color: C.ink,
-	background: "#fff",
+	background: "var(--q-c-ffffff)",
 };
 
 export function TextField({
@@ -239,7 +246,7 @@ export function TextField({
 					className="q-input"
 					style={{
 						...inputStyle,
-						border: bad ? "2px solid #b42318" : inputStyle.border,
+						border: bad ? "2px solid var(--q-c-b42318)" : inputStyle.border,
 						padding: password
 							? bad
 								? "0 49px 0 13px"
@@ -292,7 +299,7 @@ export function TextField({
 				<span
 					id={`${id}-err`}
 					role="alert"
-					style={{ fontSize: 14, lineHeight: 1.45, color: "#b42318" }}
+					style={{ fontSize: 14, lineHeight: 1.45, color: "var(--q-c-b42318)" }}
 				>
 					{error}
 				</span>
@@ -361,8 +368,8 @@ export function PrimaryButton({
 				display: "grid",
 				placeItems: "center",
 				border: 0,
-				background: off ? "#8a8a85" : C.ink,
-				color: "#fff",
+				background: off ? "var(--q-c-8a8a85)" : C.ink,
+				color: "var(--q-c-ffffff)",
 				borderRadius: 12,
 				minHeight: 52,
 				padding: "0 22px",
@@ -397,7 +404,7 @@ export function SecondaryButton({
 				display: "grid",
 				placeItems: "center",
 				border: `1px solid ${C.field}`,
-				background: "#fff",
+				background: "var(--q-c-ffffff)",
 				color: C.ink,
 				borderRadius: 12,
 				minHeight: 52,
@@ -435,7 +442,7 @@ export function Rule({ ok, children }: { ok: boolean; children: ReactNode }) {
 					flex: "none",
 				}}
 			>
-				{ok && Icon.check({ size: 12, color: "#fff", width: 3 })}
+				{ok && Icon.check({ size: 12, color: "var(--q-c-ffffff)", width: 3 })}
 			</span>
 			{children}
 		</li>
@@ -447,9 +454,9 @@ export function ErrorBox({ children }: { children: ReactNode }) {
 		<div
 			role="alert"
 			style={{
-				border: "1px solid #f3d4cf",
-				background: "#fdf3f1",
-				color: "#912018",
+				border: "1px solid var(--q-c-f3d4cf)",
+				background: "var(--q-c-fdf3f1)",
+				color: "var(--q-c-912018)",
 				borderRadius: 12,
 				padding: "12px 14px",
 				fontSize: 14,

@@ -67,7 +67,7 @@ function FullScreen() {
 					padding: "10px 16px",
 					paddingTop: "max(10px, env(safe-area-inset-top))",
 					borderBottom: `1px solid ${C.line}`,
-					background: "#fff",
+					background: "var(--q-c-ffffff)",
 					flexWrap: "wrap",
 				}}
 			>
@@ -138,7 +138,8 @@ function FullScreen() {
 										fontSize: 13,
 										fontWeight: 600,
 										cursor: "pointer",
-										background: view === x ? "#fff" : "transparent",
+										background:
+											view === x ? "var(--q-c-ffffff)" : "transparent",
 										color: view === x ? C.ink : C.quiet,
 										boxShadow:
 											view === x ? "0 1px 3px rgba(20,20,30,.12)" : "none",
@@ -167,7 +168,7 @@ function FullScreen() {
 									padding: "7px 12px",
 									borderRadius: 999,
 									border: `1px solid ${C.line}`,
-									background: "#fff",
+									background: "var(--q-c-ffffff)",
 								}}
 							>
 								Open in new tab
@@ -182,7 +183,7 @@ function FullScreen() {
 								style={{
 									fontSize: 13,
 									fontWeight: 600,
-									color: "#fff",
+									color: "var(--q-c-ffffff)",
 									textDecoration: "none",
 									padding: "7px 12px",
 									borderRadius: 999,

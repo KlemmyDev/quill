@@ -49,7 +49,7 @@ const STEPS = [
 const card: CSSProperties = {
 	border: `1px solid ${C.line}`,
 	borderRadius: 18,
-	background: "#fff",
+	background: "var(--q-c-ffffff)",
 };
 
 // ---------- small helpers ----------
@@ -324,7 +324,7 @@ const ghostBtn: CSSProperties = {
 	alignItems: "center",
 	gap: 7,
 	border: `1px solid ${C.line2}`,
-	background: "#fff",
+	background: "var(--q-c-ffffff)",
 	borderRadius: 999,
 	padding: "0 14px",
 	minHeight: 36,
@@ -339,7 +339,7 @@ const primaryBtn: CSSProperties = {
 	gap: 8,
 	border: 0,
 	background: C.ink,
-	color: "#fff",
+	color: "var(--q-c-ffffff)",
 	borderRadius: 999,
 	padding: "0 22px",
 	minHeight: 46,
@@ -544,10 +544,10 @@ function Hero({
 					>
 						{busy === "install" ? (
 							<span className="q-spin" style={{ display: "inline-flex" }}>
-								{Icon.retry({ size: 16, color: "#fff" })}
+								{Icon.retry({ size: 16, color: "var(--q-c-ffffff)" })}
 							</span>
 						) : (
-							Icon.down({ size: 16, color: "#fff" })
+							Icon.down({ size: 16, color: "var(--q-c-ffffff)" })
 						)}
 						{older ? "Switch version" : "Install update"}
 					</button>
@@ -580,12 +580,12 @@ function HeroShell({
 }) {
 	const wash =
 		tone === "good"
-			? "linear-gradient(135deg, #f1f8f3 0%, #ffffff 60%)"
+			? "linear-gradient(135deg, var(--q-c-f1f8f3) 0%, var(--q-c-ffffff) 60%)"
 			: tone === "bad"
-				? "linear-gradient(135deg, #fdf3f1 0%, #ffffff 60%)"
+				? "linear-gradient(135deg, var(--q-c-fdf3f1) 0%, var(--q-c-ffffff) 60%)"
 				: tone === "accent"
-					? "linear-gradient(135deg, #fdf1ec 0%, #ffffff 55%)"
-					: "#fff";
+					? "linear-gradient(135deg, var(--q-c-fdf1ec) 0%, var(--q-c-ffffff) 55%)"
+					: "var(--q-c-ffffff)";
 	return (
 		<section
 			className="q-rise"
@@ -640,7 +640,8 @@ function HeroSub({ children }: { children: ReactNode }) {
 }
 
 function BigMark({ tone }: { tone: "good" | "bad" | "quiet" }) {
-	const bg = tone === "good" ? C.good : tone === "bad" ? "#b42318" : C.wash;
+	const bg =
+		tone === "good" ? C.good : tone === "bad" ? "var(--q-c-b42318)" : C.wash;
 	return (
 		<span
 			className="q-pop-check"
@@ -662,9 +663,13 @@ function BigMark({ tone }: { tone: "good" | "bad" | "quiet" }) {
 			aria-hidden="true"
 		>
 			{tone === "good" ? (
-				Icon.check({ size: 30, color: "#fff", width: 2.6 })
+				Icon.check({ size: 30, color: "var(--q-c-ffffff)", width: 2.6 })
 			) : tone === "bad" ? (
-				<span style={{ color: "#fff", fontSize: 32, fontWeight: 600 }}>!</span>
+				<span
+					style={{ color: "var(--q-c-ffffff)", fontSize: 32, fontWeight: 600 }}
+				>
+					!
+				</span>
 			) : (
 				Icon.down({ size: 26, color: C.quiet })
 			)}
@@ -736,7 +741,7 @@ function VersionPath({
 										width: 9,
 										height: 9,
 										borderRadius: "50%",
-										background: "#fff",
+										background: "var(--q-c-ffffff)",
 										border: `2px solid ${C.accent}`,
 										animationDelay: `${120 + i * 50}ms`,
 									}}
@@ -779,8 +784,8 @@ function VersionTag({
 			style={{
 				flex: "none",
 				border: `1px solid ${accent ? C.accent : C.line2}`,
-				background: accent ? C.accent : "#fff",
-				color: accent ? "#fff" : C.ink,
+				background: accent ? C.accent : "var(--q-c-ffffff)",
+				color: accent ? "var(--q-c-ffffff)" : C.ink,
 				borderRadius: 14,
 				padding: "8px 12px",
 				display: "flex",
@@ -859,7 +864,7 @@ function Installing({
 				...card,
 				padding: "26px 28px 22px",
 				background:
-					"radial-gradient(120% 140% at 0% 0%, #fdf1ec 0%, #ffffff 55%)",
+					"radial-gradient(120% 140% at 0% 0%, var(--q-c-fdf1ec) 0%, var(--q-c-ffffff) 55%)",
 			}}
 		>
 			<div
@@ -982,19 +987,27 @@ function Installing({
 									borderRadius: "50%",
 									display: "grid",
 									placeItems: "center",
-									background: done ? C.ink : now_ ? C.accent : "#fff",
+									background: done
+										? C.ink
+										: now_
+											? C.accent
+											: "var(--q-c-ffffff)",
 									border: `2px solid ${done ? C.ink : now_ ? C.accent : C.line2}`,
-									color: done || now_ ? "#fff" : C.faint,
+									color: done || now_ ? "var(--q-c-ffffff)" : C.faint,
 									transition: "background .3s, border-color .3s",
 									fontWeight: 600,
 									fontSize: 15,
 								}}
 							>
 								{done ? (
-									Icon.check({ size: 18, color: "#fff", width: 2.6 })
+									Icon.check({
+										size: 18,
+										color: "var(--q-c-ffffff)",
+										width: 2.6,
+									})
 								) : now_ ? (
 									<span className="q-spin" style={{ display: "inline-flex" }}>
-										{Icon.retry({ size: 17, color: "#fff" })}
+										{Icon.retry({ size: 17, color: "var(--q-c-ffffff)" })}
 									</span>
 								) : (
 									i + 1
@@ -1065,11 +1078,11 @@ function Log({ lines }: { lines: string[] }) {
 	return (
 		<pre
 			ref={ref}
-			className="q-log"
+			className="q-log q-fixed"
 			style={{
 				margin: "10px 0 0",
 				background: C.rail,
-				color: "#d9dae0",
+				color: "var(--q-c-d9dae0)",
 				borderRadius: 12,
 				padding: "12px 14px",
 				fontFamily: C.mono,
@@ -1090,11 +1103,11 @@ function Log({ lines }: { lines: string[] }) {
 							style={{
 								display: "block",
 								color: l.startsWith("==>")
-									? "#ffffff"
+									? "var(--q-c-ffffff)"
 									: l.startsWith("xx")
-										? "#ff8a7a"
+										? "var(--q-c-ff8a7a)"
 										: l.startsWith("!!")
-											? "#f5c46b"
+											? "var(--q-c-f5c46b)"
 											: undefined,
 								fontWeight: l.startsWith("==>") ? 600 : 400,
 							}}
@@ -1234,7 +1247,7 @@ function ChangeRow({
 						width: 11,
 						height: 11,
 						borderRadius: "50%",
-						background: "#fff",
+						background: "var(--q-c-ffffff)",
 						border: `2.5px solid ${C.accent}`,
 						marginTop: 6,
 						flex: "none",
@@ -1503,7 +1516,7 @@ function ChannelCard({
 								minHeight: 36,
 								fontSize: 14,
 								fontWeight: 600,
-								background: on ? "#fff" : "transparent",
+								background: on ? "var(--q-c-ffffff)" : "transparent",
 								color: on ? C.ink : C.quiet,
 								boxShadow: on ? "0 1px 3px rgba(0,0,0,.08)" : "none",
 								transition: "background .2s, color .2s, box-shadow .2s",
@@ -1602,7 +1615,7 @@ function Switch({
 						width: 18,
 						height: 18,
 						borderRadius: "50%",
-						background: "#fff",
+						background: "#ffffff", // theme: keep (white knob in both themes)
 						boxShadow: "0 1px 3px rgba(0,0,0,.2)",
 						transition: "left .25s var(--q-spring, ease)",
 					}}
@@ -1642,13 +1655,15 @@ function History({ data }: { data: UpdateStatus }) {
 								flex: "none",
 								display: "grid",
 								placeItems: "center",
-								background: h.ok ? "#eef7f1" : "#fdf3f1",
+								background: h.ok ? "var(--q-c-eef7f1)" : "var(--q-c-fdf3f1)",
 							}}
 						>
 							{h.ok ? (
 								Icon.check({ size: 15, color: C.good, width: 2.6 })
 							) : (
-								<span style={{ color: "#b42318", fontWeight: 700 }}>!</span>
+								<span style={{ color: "var(--q-c-b42318)", fontWeight: 700 }}>
+									!
+								</span>
 							)}
 						</span>
 						<div style={{ flex: 1, minWidth: 0 }}>
@@ -1702,8 +1717,8 @@ function Notice({
 				borderRadius: 12,
 				padding: "12px 16px",
 				fontSize: 14,
-				background: tone === "bad" ? "#fdf3f1" : "#eef7f1",
-				color: tone === "bad" ? "#912018" : C.good,
+				background: tone === "bad" ? "var(--q-c-fdf3f1)" : "var(--q-c-eef7f1)",
+				color: tone === "bad" ? "var(--q-c-912018)" : C.good,
 			}}
 		>
 			{children}
@@ -1719,7 +1734,7 @@ function Skeleton() {
 				...card,
 				height: 170,
 				background:
-					"linear-gradient(90deg, #f6f6f3 0%, #fbfbfa 50%, #f6f6f3 100%)",
+					"linear-gradient(90deg, var(--q-c-f6f6f3) 0%, var(--q-c-fbfbfa) 50%, var(--q-c-f6f6f3) 100%)",
 			}}
 		/>
 	);

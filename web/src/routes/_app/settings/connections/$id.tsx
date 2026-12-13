@@ -147,7 +147,8 @@ function Detail() {
 						<span
 							style={{
 								fontWeight: 600,
-								color: c.status === "ok" ? "#1c6b3d" : "#b42318",
+								color:
+									c.status === "ok" ? "var(--q-c-1c6b3d)" : "var(--q-c-b42318)",
 							}}
 						>
 							{c.status === "ok" ? "Connected" : "Needs fixing"}
@@ -179,7 +180,7 @@ function Detail() {
 							type="button"
 							className="q-btn"
 							onClick={() => setRemoving(true)}
-							style={{ ...light, color: "#b42318" }}
+							style={{ ...light, color: "var(--q-c-b42318)" }}
 						>
 							Disconnect
 						</button>
@@ -193,24 +194,34 @@ function Detail() {
 						margin: "10px 0 0",
 						fontSize: 14,
 						color: testing.startsWith("Working")
-							? "#1c6b3d"
+							? "var(--q-c-1c6b3d)"
 							: testing === "Checking…"
 								? C.quiet
-								: "#b42318",
+								: "var(--q-c-b42318)",
 					}}
 				>
 					{testing}
 				</p>
 			)}
 			{c.status !== "ok" && c.error && (
-				<p style={{ margin: "10px 0 0", fontSize: 14, color: "#b42318" }}>
+				<p
+					style={{
+						margin: "10px 0 0",
+						fontSize: 14,
+						color: "var(--q-c-b42318)",
+					}}
+				>
 					{c.error}
 				</p>
 			)}
 			{err && (
 				<p
 					role="alert"
-					style={{ margin: "10px 0 0", fontSize: 14, color: "#b42318" }}
+					style={{
+						margin: "10px 0 0",
+						fontSize: 14,
+						color: "var(--q-c-b42318)",
+					}}
 				>
 					{err}
 				</p>
@@ -233,7 +244,7 @@ function Detail() {
 				</div>
 				<div
 					style={{
-						background: "#fff",
+						background: "var(--q-c-ffffff)",
 						border: `1px solid ${C.line}`,
 						borderRadius: 18,
 						overflow: "hidden",
@@ -257,7 +268,7 @@ function Detail() {
 											fontWeight: 700,
 											textTransform: "uppercase",
 											letterSpacing: ".06em",
-											color: g === "danger" ? "#b42318" : C.quiet,
+											color: g === "danger" ? "var(--q-c-b42318)" : C.quiet,
 										}}
 									>
 										{title}
@@ -326,7 +337,7 @@ function Detail() {
 					</p>
 					<div
 						style={{
-							background: "#fff",
+							background: "var(--q-c-ffffff)",
 							border: `1px solid ${C.line}`,
 							borderRadius: 18,
 							overflow: "hidden",
@@ -370,7 +381,7 @@ function Detail() {
 										height: 30,
 										borderRadius: 15,
 										background: p.color,
-										color: "#fff",
+										color: "var(--q-c-ffffff)",
 										display: "grid",
 										placeItems: "center",
 										fontWeight: 700,
@@ -480,7 +491,8 @@ function Detail() {
 								</code>
 								<span
 									style={{
-										color: l.outcome === "failed" ? "#b42318" : C.quiet,
+										color:
+											l.outcome === "failed" ? "var(--q-c-b42318)" : C.quiet,
 									}}
 								>
 									{OUTCOME[l.outcome] ?? l.outcome}
@@ -519,8 +531,8 @@ function Segmented({
 	disabled?: boolean;
 }) {
 	const opts: [Rule, string, string][] = [
-		["allow", "Allow", "#1c7a45"],
-		["ask", "Ask", "#b45309"],
+		["allow", "Allow", "var(--q-c-1c7a45)"],
+		["ask", "Ask", "var(--q-c-b45309)"],
 		["off", "Off", C.ink2],
 	];
 	return (
@@ -553,7 +565,7 @@ function Segmented({
 							fontSize: 13.5,
 							fontWeight: on ? 600 : 500,
 							color: on ? color : C.quiet,
-							background: on ? "#fff" : "transparent",
+							background: on ? "var(--q-c-ffffff)" : "transparent",
 							boxShadow: on ? "0 1px 3px rgba(20,20,30,.12)" : "none",
 							cursor: disabled ? "default" : "pointer",
 							transition: "background .15s, color .15s",

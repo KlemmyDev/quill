@@ -135,7 +135,11 @@ function TaskPage() {
 			{err && (
 				<p
 					role="alert"
-					style={{ color: "#b42318", fontSize: 14.5, margin: "14px 0 0" }}
+					style={{
+						color: "var(--q-c-b42318)",
+						fontSize: 14.5,
+						margin: "14px 0 0",
+					}}
 				>
 					{err}
 				</p>
@@ -145,7 +149,7 @@ function TaskPage() {
 				<Now d={d} busy={busy} act={act} />
 				<section
 					style={{
-						background: "#fff",
+						background: "var(--q-c-ffffff)",
 						border: `1px solid ${C.line}`,
 						borderRadius: 18,
 						padding: "10px 12px",
@@ -216,7 +220,7 @@ function Memory({ used, size }: { used: number | null; size: number | null }) {
 						display: "block",
 						height: "100%",
 						width: `${pct}%`,
-						background: pct > 80 ? "#d97706" : C.ink2,
+						background: pct > 80 ? "var(--q-c-d97706)" : C.ink2,
 						transition: "width .4s",
 					}}
 				/>
@@ -265,8 +269,8 @@ function Now({
 			const steps: string[] = t.plan ? JSON.parse(t.plan) : [];
 			return (
 				<Card
-					tone="#f1ebfd"
-					edge="#dccdfa"
+					tone="var(--q-c-f1ebfd)"
+					edge="var(--q-c-dccdfa)"
 					title="Here's the plan"
 					sub="Nothing has changed yet. Start it, or say what to do differently."
 				>
@@ -300,9 +304,9 @@ function Now({
 										height: 24,
 										flex: "none",
 										borderRadius: 12,
-										background: "#fff",
-										border: "1px solid #dccdfa",
-										color: "#6b3fc4",
+										background: "var(--q-c-ffffff)",
+										border: "1px solid var(--q-c-dccdfa)",
+										color: "var(--q-c-6b3fc4)",
 										fontSize: 12.5,
 										fontWeight: 700,
 										display: "grid",
@@ -337,8 +341,8 @@ function Now({
 			const cmd = d.pending?.args?.command ?? "";
 			return (
 				<Card
-					tone="#fdf0e3"
-					edge="#f6d6b4"
+					tone="var(--q-c-fdf0e3)"
+					edge="var(--q-c-f6d6b4)"
 					title="Quill wants to run a command"
 					sub="It runs in this task's copy of the project, on the home server."
 				>
@@ -347,7 +351,7 @@ function Now({
 							margin: 0,
 							padding: "12px 14px",
 							background: "#15161a",
-							color: "#e9e9e4",
+							color: "#e9e9e4", // theme: keep (dark code panel)
 							borderRadius: 12,
 							fontFamily: C.mono,
 							fontSize: 13.5,
@@ -355,7 +359,11 @@ function Now({
 							wordBreak: "break-word",
 						}}
 					>
-						<span style={{ color: "#8b8f9a" }}>$ </span>
+						<span
+							style={{ color: "#8b8f9a" /* theme: keep (dark code panel) */ }}
+						>
+							${" "}
+						</span>
 						{cmd}
 					</pre>
 					<div
@@ -384,7 +392,11 @@ function Now({
 							className="q-btn"
 							disabled={busy}
 							onClick={() => act(() => codeApi.approve(t.id, false))}
-							style={{ ...pill, background: "transparent", color: "#b42318" }}
+							style={{
+								...pill,
+								background: "transparent",
+								color: "var(--q-c-b42318)",
+							}}
 						>
 							Don't run it
 						</button>
@@ -395,8 +407,8 @@ function Now({
 		case "stuck":
 			return (
 				<Card
-					tone="#fdf4ec"
-					edge="#f4dcc4"
+					tone="var(--q-c-fdf4ec)"
+					edge="var(--q-c-f4dcc4)"
 					title="Quill has a question"
 					sub="It stopped rather than guess."
 				>
@@ -418,7 +430,7 @@ function Now({
 		case "applied":
 			return (
 				<Card
-					tone="#f4f4f1"
+					tone="var(--q-c-f4f4f1)"
 					edge={C.line}
 					title={t.undone ? "Applied, then undone" : "Applied"}
 					sub={
@@ -465,7 +477,7 @@ function Now({
 		case "stopped":
 			return (
 				<Card
-					tone="#f4f4f1"
+					tone="var(--q-c-f4f4f1)"
 					edge={C.line}
 					title={t.status === "failed" ? "This didn't finish" : "Stopped"}
 					sub={t.error ?? "You can carry on from where it got to."}
@@ -491,7 +503,7 @@ function Now({
 		case "discarded":
 			return (
 				<Card
-					tone="#f4f4f1"
+					tone="var(--q-c-f4f4f1)"
 					edge={C.line}
 					title="Discarded"
 					sub="Nothing in the project changed."
@@ -517,8 +529,8 @@ function Review({
 	const [message, setMessage] = useState(t.title);
 	return (
 		<Card
-			tone="#ecf6f0"
-			edge="#c9e6d4"
+			tone="var(--q-c-ecf6f0)"
+			edge="var(--q-c-c9e6d4)"
 			title={t.files ? "Ready to review" : "Done, with no changes"}
 			sub={
 				t.files
@@ -548,7 +560,7 @@ function Review({
 								font: "inherit",
 								fontSize: 16,
 								color: C.ink,
-								background: "#fff",
+								background: "var(--q-c-ffffff)",
 							}}
 						/>
 					</label>
@@ -670,7 +682,7 @@ function Reply({
 					flex: "1 1 240px",
 					display: "flex",
 					alignItems: "center",
-					background: "#fff",
+					background: "var(--q-c-ffffff)",
 					border: `1px solid ${C.line2}`,
 					borderRadius: 999,
 					padding: "3px 3px 3px 14px",
@@ -713,7 +725,7 @@ function Reply({
 						height="15"
 						viewBox="0 0 24 24"
 						fill="none"
-						stroke={text.trim() ? "#fff" : C.faint}
+						stroke={text.trim() ? "var(--q-c-ffffff)" : C.faint}
 						strokeWidth="2.4"
 						strokeLinecap="round"
 						strokeLinejoin="round"

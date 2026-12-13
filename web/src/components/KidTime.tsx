@@ -13,10 +13,10 @@ const timeField = {
 	font: "inherit",
 	fontSize: 15,
 	minHeight: 38,
-	border: "1px solid #d8d8d3",
+	border: "1px solid var(--q-c-d8d8d3)",
 	borderRadius: 10,
 	padding: "0 8px",
-	background: "#fff",
+	background: "var(--q-c-ffffff)",
 	color: C.ink,
 	boxSizing: "border-box",
 } as const;
@@ -197,7 +197,7 @@ export function KidHours({
 								onClick={give}
 								style={{
 									border: `1px solid ${C.line2}`,
-									background: "#fff",
+									background: "var(--q-c-ffffff)",
 									borderRadius: 999,
 									padding: "0 12px",
 									minHeight: 32,
@@ -258,7 +258,7 @@ export function TimeRequests() {
 						display: "flex",
 						alignItems: "center",
 						gap: 12,
-						background: "#fdf6ea",
+						background: "var(--q-c-fdf6ea)",
 						borderRadius: 14,
 						padding: "10px 14px",
 						flexWrap: "wrap",
@@ -282,7 +282,7 @@ export function TimeRequests() {
 						style={{
 							border: 0,
 							background: C.ink,
-							color: "#fff",
+							color: "var(--q-c-ffffff)",
 							borderRadius: 10,
 							padding: "0 14px",
 							minHeight: 38,
@@ -312,7 +312,9 @@ export function TimeRequests() {
 				</div>
 			))}
 			{error && (
-				<p style={{ margin: 0, fontSize: 13, color: "#b42318" }}>{error}</p>
+				<p style={{ margin: 0, fontSize: 13, color: "var(--q-c-b42318)" }}>
+					{error}
+				</p>
 			)}
 		</div>
 	);

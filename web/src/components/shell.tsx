@@ -11,21 +11,23 @@ import { ConnectorPicker } from "./Connectors";
 import { EffortPicker } from "./EffortPicker";
 
 export const C = {
-	ink: "#1a1a1a",
-	ink2: "#33332f",
-	ink3: "#4a4a45",
-	quiet: "#6b6b66",
-	faint: "#a9abb3",
-	line: "#e4e4df",
-	line2: "#dcdcd6",
-	line3: "#ececE8",
-	field: "#d8d8d3",
-	paper: "#fbfbfa",
-	wash: "#f0f0ec",
-	bubble: "#f1f1ee",
+	/** Cards, fields and the page: white in light, dark grey in dark. */
+	surface: "var(--q-c-ffffff)",
+	ink: "var(--q-c-1a1a1a)",
+	ink2: "var(--q-c-33332f)",
+	ink3: "var(--q-c-4a4a45)",
+	quiet: "var(--q-c-6b6b66)",
+	faint: "var(--q-c-a9abb3)",
+	line: "var(--q-c-e4e4df)",
+	line2: "var(--q-c-dcdcd6)",
+	line3: "var(--q-c-ecece8)",
+	field: "var(--q-c-d8d8d3)",
+	paper: "var(--q-c-fbfbfa)",
+	wash: "var(--q-c-f0f0ec)",
+	bubble: "var(--q-c-f1f1ee)",
 	rail: "#17181d",
-	accent: "#e2552d",
-	good: "#1c7a45",
+	accent: "var(--q-c-e2552d)",
+	good: "var(--q-c-1c7a45)",
 	serif: "'Instrument Serif',serif",
 	sans: "'Instrument Sans',system-ui,sans-serif",
 	sora: "Sora,sans-serif",
@@ -77,7 +79,7 @@ export function GhostFeather() {
 		>
 			<path
 				d={FEATHER}
-				stroke="#23252c"
+				stroke="var(--q-c-23252c)"
 				strokeWidth="2"
 				fill="none"
 				strokeLinecap="round"
@@ -267,7 +269,10 @@ export function Rail({
 	user: { display_name: string; color: string };
 	showCode: boolean;
 }) {
-	const item = (on: boolean) => ({ ...railItem, color: on ? "#fff" : C.faint });
+	const item = (on: boolean) => ({
+		...railItem,
+		color: on ? "var(--q-c-ffffff)" : C.faint,
+	});
 	const cls = "q-rail-item";
 	const box = (on: boolean) => ({
 		...railIcon,
@@ -276,7 +281,7 @@ export function Rail({
 	return (
 		<nav
 			aria-label="Main"
-			className="q-rail"
+			className="q-rail q-fixed"
 			style={{
 				width: 64,
 				flex: "none",
@@ -295,7 +300,7 @@ export function Rail({
 				aria-label="Quill home"
 				style={{ paddingBottom: 8, display: "block" }}
 			>
-				<Mark size={28} color="#fff" />
+				<Mark size={28} color="var(--q-c-ffffff)" />
 			</Link>
 			<Link
 				to="/chat"
@@ -304,7 +309,9 @@ export function Rail({
 				style={item(active === "chats")}
 			>
 				<span style={box(active === "chats")}>
-					{Icon.chat({ color: active === "chats" ? "#fff" : C.faint })}
+					{Icon.chat({
+						color: active === "chats" ? "var(--q-c-ffffff)" : C.faint,
+					})}
 				</span>
 				Chats
 			</Link>
@@ -315,7 +322,9 @@ export function Rail({
 				style={item(active === "artifacts")}
 			>
 				<span style={box(active === "artifacts")}>
-					{Icon.grid({ color: active === "artifacts" ? "#fff" : C.faint })}
+					{Icon.grid({
+						color: active === "artifacts" ? "var(--q-c-ffffff)" : C.faint,
+					})}
 				</span>
 				Artifacts
 			</Link>
@@ -327,7 +336,9 @@ export function Rail({
 					style={item(active === "code")}
 				>
 					<span style={box(active === "code")}>
-						{Icon.code({ color: active === "code" ? "#fff" : C.faint })}
+						{Icon.code({
+							color: active === "code" ? "var(--q-c-ffffff)" : C.faint,
+						})}
 					</span>
 					Code
 				</Link>
@@ -340,7 +351,9 @@ export function Rail({
 				style={item(active === "settings")}
 			>
 				<span style={box(active === "settings")}>
-					{Icon.cog({ color: active === "settings" ? "#fff" : C.faint })}
+					{Icon.cog({
+						color: active === "settings" ? "var(--q-c-ffffff)" : C.faint,
+					})}
 				</span>
 				Settings
 			</Link>
@@ -372,7 +385,7 @@ function AccountMenu({
 					padding: 0,
 					borderRadius: "50%",
 					background: user.color,
-					color: "#fff",
+					color: "#fff", // theme: keep (white on a person's colour)
 					display: "grid",
 					placeItems: "center",
 					fontWeight: 600,
@@ -407,7 +420,7 @@ function AccountMenu({
 							bottom: 0,
 							zIndex: 20,
 							width: 220,
-							background: "#fff",
+							background: "var(--q-c-ffffff)",
 							border: `1px solid ${C.line}`,
 							borderRadius: 14,
 							boxShadow: "0 12px 32px -12px rgba(0,0,0,.25)",
@@ -471,7 +484,7 @@ export function MenuButton({
 				padding: "0 10px",
 				minHeight: 38,
 				fontSize: 14,
-				color: danger ? "#b42318" : C.ink,
+				color: danger ? "var(--q-c-b42318)" : C.ink,
 				textAlign: "left",
 			}}
 		>
@@ -635,7 +648,7 @@ export function ChatHeader({ left }: { left?: ReactNode }) {
 							alignItems: "center",
 							gap: 6,
 							fontWeight: 600,
-							color: "#b42318",
+							color: "var(--q-c-b42318)",
 							textDecoration: "none",
 						}}
 					>
@@ -644,7 +657,7 @@ export function ChatHeader({ left }: { left?: ReactNode }) {
 								width: 8,
 								height: 8,
 								borderRadius: "50%",
-								background: "#b42318",
+								background: "var(--q-c-b42318)",
 							}}
 						/>
 						Model offline
@@ -694,13 +707,13 @@ export function PhoneMenu({
 		padding: "0 12px",
 		borderRadius: 12,
 		textDecoration: "none",
-		color: "#fff",
+		color: "var(--q-c-ffffff)",
 		fontSize: 16,
 	};
 	return (
 		<nav
 			aria-label="Main"
-			className="q-show-phone"
+			className="q-show-phone q-fixed"
 			style={{
 				display: "flex",
 				flexDirection: "column",
@@ -717,14 +730,14 @@ export function PhoneMenu({
 				className="q-dark-row"
 				style={{ ...row, background: "rgba(255,255,255,.13)" }}
 			>
-				{Icon.chat({ size: 20, color: "#fff" })}Chats
+				{Icon.chat({ size: 20, color: "var(--q-c-ffffff)" })}Chats
 			</Link>
 			<Link to="/artifacts" className="q-dark-row" style={row}>
-				{Icon.grid({ size: 20, color: "#fff" })}Artifacts
+				{Icon.grid({ size: 20, color: "var(--q-c-ffffff)" })}Artifacts
 			</Link>
 			{showCode && (
 				<Link to="/code" className="q-dark-row" style={row}>
-					{Icon.code({ size: 20, color: "#fff" })}Code
+					{Icon.code({ size: 20, color: "var(--q-c-ffffff)" })}Code
 				</Link>
 			)}
 			<Link to="/settings" className="q-dark-row" style={row}>
@@ -746,7 +759,7 @@ export function PhoneMenu({
 						height: 30,
 						borderRadius: "50%",
 						background: user.color,
-						color: "#fff",
+						color: "#fff", // theme: keep (white on a person's colour)
 						display: "grid",
 						placeItems: "center",
 						fontWeight: 600,
@@ -814,7 +827,7 @@ export function FileChip({
 					width: 34,
 					height: 34,
 					borderRadius: 8,
-					background: error ? "#fdecec" : "#fde8e4",
+					background: error ? "var(--q-c-fdecec)" : "var(--q-c-fde8e4)",
 					display: "grid",
 					placeItems: "center",
 					flex: "none",
@@ -823,7 +836,7 @@ export function FileChip({
 				{busy ? (
 					<span className="q-spin" aria-hidden="true" />
 				) : (
-					Icon.file({ size: 17, color: "#b2321b", width: 2 })
+					Icon.file({ size: 17, color: "var(--q-c-b2321b)", width: 2 })
 				)}
 			</span>
 			<span style={{ lineHeight: 1.25, minWidth: 0 }}>
@@ -844,7 +857,7 @@ export function FileChip({
 				<span
 					style={{
 						fontSize: 12,
-						color: error ? "#b2321b" : C.quiet,
+						color: error ? "var(--q-c-b2321b)" : C.quiet,
 						display: "block",
 						maxWidth: 260,
 					}}
@@ -858,10 +871,10 @@ export function FileChip({
 		display: "inline-flex",
 		alignItems: "center",
 		gap: 10,
-		border: `1px solid ${error ? "#f0c4bd" : C.line}`,
+		border: `1px solid ${error ? "var(--q-c-f0c4bd)" : C.line}`,
 		borderRadius: 12,
 		padding: onRemove ? "6px 6px 6px 8px" : "6px 12px 6px 8px",
-		background: "#fff",
+		background: "var(--q-c-ffffff)",
 		textDecoration: "none",
 		maxWidth: "100%",
 		boxSizing: "border-box",
@@ -1041,7 +1054,7 @@ export function Composer({
 				padding: big ? "14px 12px 10px 18px" : "12px 12px 10px 18px",
 				boxShadow: "0 4px 18px -8px rgba(0,0,0,.12)",
 				boxSizing: "border-box",
-				background: "#fff",
+				background: "var(--q-c-ffffff)",
 			}}
 		>
 			{pending.length > 0 && (
@@ -1135,7 +1148,7 @@ export function Composer({
 						width: 36,
 						height: 36,
 						border: `1px solid ${C.line}`,
-						background: "#fff",
+						background: "var(--q-c-ffffff)",
 						borderRadius: "50%",
 						display: "grid",
 						placeItems: "center",
@@ -1158,15 +1171,15 @@ export function Composer({
 						display: "flex",
 						alignItems: "center",
 						gap: 6,
-						border: `1px solid ${makeArt ? "#e07a2e" : C.line}`,
-						background: makeArt ? "#fdf1e7" : "#fff",
+						border: `1px solid ${makeArt ? "var(--q-c-e07a2e)" : C.line}`,
+						background: makeArt ? "var(--q-c-fdf1e7)" : "var(--q-c-ffffff)",
 						borderRadius: 999,
 						padding: "0 12px",
 						minHeight: 36,
 						fontSize: 14,
 						whiteSpace: "nowrap",
 						flex: "none",
-						color: makeArt ? "#a8501a" : C.ink,
+						color: makeArt ? "var(--q-c-a8501a)" : C.ink,
 						cursor: "pointer",
 						transition: "background .2s, border-color .2s, color .2s",
 					}}
@@ -1174,7 +1187,7 @@ export function Composer({
 					{Icon.grid({
 						size: 15,
 						width: 2,
-						color: makeArt ? "#c2611f" : undefined,
+						color: makeArt ? "var(--q-c-c2611f)" : undefined,
 					})}
 					<span className="q-hide-phone q-art-label">Make an artifact</span>
 				</button>
@@ -1251,8 +1264,8 @@ export function Composer({
 							width="14"
 							height="14"
 							viewBox="0 0 24 24"
-							fill="#fff"
-							stroke="#fff"
+							fill="var(--q-c-ffffff)"
+							stroke="var(--q-c-ffffff)"
 							strokeWidth="2"
 							strokeLinejoin="round"
 							aria-hidden="true"
@@ -1281,7 +1294,7 @@ export function Composer({
 							padding: 0,
 						}}
 					>
-						{Icon.send({ size: 16, color: "#fff", width: 2.6 })}
+						{Icon.send({ size: 16, color: "var(--q-c-ffffff)", width: 2.6 })}
 					</button>
 				)}
 			</div>
@@ -1305,7 +1318,7 @@ function ContextRing({
 	const said = Math.round(pct);
 	const c = 2 * Math.PI * 8;
 	const warn = pct >= 80;
-	const stroke = warn ? "#b45309" : C.ink;
+	const stroke = warn ? "var(--q-c-b45309)" : C.ink;
 	const inner = (
 		<>
 			<svg
@@ -1343,7 +1356,12 @@ function ContextRing({
 					letterSpacing: "0.01em",
 				}}
 			>
-				<span style={{ color: warn ? "#b45309" : C.ink3, fontWeight: 600 }}>
+				<span
+					style={{
+						color: warn ? "var(--q-c-b45309)" : C.ink3,
+						fontWeight: 600,
+					}}
+				>
 					{label}%
 				</span>
 				<span className="q-hide-phone" style={{ fontWeight: 450 }}>
@@ -1362,7 +1380,7 @@ function ContextRing({
 		minHeight: 36,
 		fontSize: 12,
 		fontWeight: 450,
-		color: warn ? "#b45309" : C.faint,
+		color: warn ? "var(--q-c-b45309)" : C.faint,
 	};
 	if (!onClick)
 		return (
@@ -1413,9 +1431,9 @@ export function Disclaimer() {
 // ---------- role badge (palette from the Family accounts screen) ----------
 
 const ROLE_BADGE = {
-	admin: { bg: "#1a1a1a", fg: "#fff", label: "Admin" },
-	parent: { bg: "#f1ecff", fg: "#5b3fb5", label: "Parent" },
-	kid: { bg: "#e8f5f2", fg: "#0b6656", label: "Kid" },
+	admin: { bg: "var(--q-c-1a1a1a)", fg: "var(--q-c-ffffff)", label: "Admin" },
+	parent: { bg: "var(--q-c-f1ecff)", fg: "var(--q-c-5b3fb5)", label: "Parent" },
+	kid: { bg: "var(--q-c-e8f5f2)", fg: "var(--q-c-0b6656)", label: "Kid" },
 } as const;
 
 export function RoleBadge({
@@ -1461,7 +1479,7 @@ export function Avatar({
 				height: size,
 				borderRadius: square ? 9 : "50%",
 				background: color,
-				color: "#fff",
+				color: "#fff", // theme: keep (white on a person's colour)
 				display: "grid",
 				placeItems: "center",
 				fontWeight: 600,

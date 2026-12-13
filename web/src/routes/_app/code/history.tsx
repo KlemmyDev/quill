@@ -57,7 +57,7 @@ function History() {
 				Every applied task saves an undo point first. Undo puts those files back
 				how they were, as a new change, so nothing is lost.
 			</p>
-			{err && <p style={{ color: "#b42318" }}>{err}</p>}
+			{err && <p style={{ color: "var(--q-c-b42318)" }}>{err}</p>}
 			<ol
 				style={{
 					listStyle: "none",

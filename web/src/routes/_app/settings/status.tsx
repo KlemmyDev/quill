@@ -50,7 +50,7 @@ function StatusPage() {
 									width: 84,
 									height: 84,
 									borderRadius: "50%",
-									background: ok ? "#eef7f1" : "#fff4e5",
+									background: ok ? "var(--q-c-eef7f1)" : "var(--q-c-fff4e5)",
 									display: "grid",
 									placeItems: "center",
 									flex: "none",
@@ -62,7 +62,7 @@ function StatusPage() {
 										height="40"
 										viewBox="0 0 24 24"
 										fill="none"
-										stroke="#1f7a45"
+										stroke="var(--q-c-1f7a45)"
 										strokeWidth="2.6"
 										strokeLinecap="round"
 										strokeLinejoin="round"
@@ -76,7 +76,7 @@ function StatusPage() {
 										height="38"
 										viewBox="0 0 24 24"
 										fill="none"
-										stroke="#b45309"
+										stroke="var(--q-c-b45309)"
 										strokeWidth="2.2"
 										strokeLinecap="round"
 										strokeLinejoin="round"
@@ -173,9 +173,9 @@ function StatusPage() {
 									display: "inline-flex",
 									alignItems: "center",
 									gap: 6,
-									background: ok ? "#fff" : C.ink,
-									color: ok ? C.ink : "#fff",
-									border: ok ? "1px solid #dcdcd6" : 0,
+									background: ok ? "var(--q-c-ffffff)" : C.ink,
+									color: ok ? C.ink : "var(--q-c-ffffff)",
+									border: ok ? "1px solid var(--q-c-dcdcd6)" : 0,
 									borderRadius: 12,
 									padding: "0 16px",
 									minHeight: 44,
@@ -188,7 +188,7 @@ function StatusPage() {
 									height="15"
 									viewBox="0 0 24 24"
 									fill="none"
-									stroke={ok ? C.ink : "#fff"}
+									stroke={ok ? C.ink : "var(--q-c-ffffff)"}
 									strokeWidth="2"
 									strokeLinecap="round"
 									strokeLinejoin="round"
@@ -207,7 +207,7 @@ function StatusPage() {
 									textDecoration: "none",
 									background: "none",
 									color: C.ink,
-									border: ok ? 0 : "1px solid #dcdcd6",
+									border: ok ? 0 : "1px solid var(--q-c-dcdcd6)",
 									borderRadius: 12,
 									padding: "0 16px",
 									minHeight: 44,
@@ -263,7 +263,7 @@ function Card({
 					width: 36,
 					height: 36,
 					borderRadius: 12,
-					background: "#f1f0ec",
+					background: "var(--q-c-f1f0ec)",
 					display: "grid",
 					placeItems: "center",
 					flex: "none",

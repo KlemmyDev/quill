@@ -199,7 +199,13 @@ export function AssistantMessage({
 				</p>
 			)}
 			{m.status === "error" && (
-				<p style={{ margin: "8px 0 0", fontSize: 13, color: "#b42318" }}>
+				<p
+					style={{
+						margin: "8px 0 0",
+						fontSize: 13,
+						color: "var(--q-c-b42318)",
+					}}
+				>
 					The reply was cut off.
 				</p>
 			)}
@@ -237,7 +243,7 @@ export function AssistantMessage({
 								onClick={() => onFollowUp(f.ask)}
 								style={{
 									border: `1px solid ${C.line2}`,
-									background: "#fff",
+									background: "var(--q-c-ffffff)",
 									borderRadius: 999,
 									padding: "0 14px",
 									minHeight: 36,
@@ -335,7 +341,7 @@ function ReadAloud({ id, text }: { id: string; text: string }) {
 				gap: 8,
 				border: 0,
 				background: C.ink,
-				color: "#fff",
+				color: "var(--q-c-ffffff)",
 				borderRadius: 999,
 				padding: "0 12px 0 10px",
 				minHeight: 32,
@@ -349,7 +355,7 @@ function ReadAloud({ id, text }: { id: string; text: string }) {
 				width="12"
 				height="12"
 				viewBox="0 0 24 24"
-				fill="#fff"
+				fill="var(--q-c-ffffff)"
 				aria-hidden="true"
 			>
 				<rect x="6" y="5" width="4" height="14" rx="1" />
@@ -397,8 +403,8 @@ export function LiveMessage({
 					display: "flex",
 					gap: 14,
 					alignItems: "flex-start",
-					background: "#faf6ef",
-					border: "1px solid #efe6d6",
+					background: "var(--q-c-faf6ef)",
+					border: "1px solid var(--q-c-efe6d6)",
 					borderRadius: 18,
 					padding: "16px 18px",
 				}}
@@ -408,7 +414,7 @@ export function LiveMessage({
 						width: 34,
 						height: 34,
 						borderRadius: "50%",
-						background: "#fff",
+						background: "var(--q-c-ffffff)",
 						display: "grid",
 						placeItems: "center",
 						flex: "none",
@@ -419,7 +425,7 @@ export function LiveMessage({
 						height="18"
 						viewBox="0 0 24 24"
 						fill="none"
-						stroke="#b45309"
+						stroke="var(--q-c-b45309)"
 						strokeWidth="1.9"
 						strokeLinecap="round"
 						strokeLinejoin="round"
@@ -453,7 +459,7 @@ export function LiveMessage({
 							style={{
 								border: 0,
 								background: C.ink,
-								color: "#fff",
+								color: "var(--q-c-ffffff)",
 								borderRadius: 10,
 								padding: "0 16px",
 								minHeight: 40,
@@ -470,8 +476,8 @@ export function LiveMessage({
 									display: "grid",
 									placeItems: "center",
 									textDecoration: "none",
-									border: "1px solid #d8d8d3",
-									background: "#fff",
+									border: "1px solid var(--q-c-d8d8d3)",
+									background: "var(--q-c-ffffff)",
 									color: C.ink,
 									borderRadius: 10,
 									padding: "0 16px",
@@ -531,18 +537,18 @@ export function liveStatus(reply: LiveReply | undefined) {
 				? `${reply.place} other chats`
 				: "another chat";
 		return {
-			color: "#b45309",
+			color: "var(--q-c-b45309)",
 			text: `Quill is answering ${n} in the family right now. You're next.`,
 		};
 	}
 	if (reply.phase === "retrying")
 		return {
-			color: "#b45309",
+			color: "var(--q-c-b45309)",
 			text: "That didn't go through, so Quill is trying again. No need to do anything.",
 		};
 	if (reply.phase === "waking")
 		return {
-			color: "#b45309",
+			color: "var(--q-c-b45309)",
 			text: "Waking up the model. After a quiet spell this can take up to a minute; your message will send by itself.",
 		};
 	if (reply.phase === "writing")

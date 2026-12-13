@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 import { type Ask, answerText } from "#/lib/asks";
 import { C, Icon } from "./shell";
 
@@ -38,7 +38,6 @@ function AskCardInner({
 	const [picked, setPicked] = useState<string[][]>(() => asks.map(() => []));
 	const [own, setOwn] = useState<string[]>(() => asks.map(() => ""));
 	const [typing, setTyping] = useState<number | null>(null);
-	const id = useId();
 	const live = !!onAnswer;
 	const instant = asks.length === 1 && !asks[0].multiple;
 
@@ -91,25 +90,29 @@ function AskCardInner({
 				margin: "12px 0 4px",
 				border: `1px solid ${live ? C.line2 : C.line}`,
 				borderRadius: 18,
-				background: live ? "#fff" : C.paper,
+				background: live ? "var(--q-c-ffffff)" : C.paper,
 				padding: "6px 16px",
 				maxWidth: 560,
 			}}
 		>
 			{asks.map((a, qi) => (
-				<div
-					role="group"
-					aria-labelledby={`${id}-q${qi}`}
+				<fieldset
 					// biome-ignore lint/suspicious/noArrayIndexKey: questions keep their order
 					key={qi}
 					style={{
+						border: 0,
+						margin: 0,
 						padding: "12px 0",
 						borderTop: qi ? `1px solid ${C.line3}` : 0,
+						minWidth: 0,
 					}}
 				>
-					<div
-						id={`${id}-q${qi}`}
+					{/* Floated, so the legend sits inside the box instead of on its top line. */}
+					<legend
 						style={{
+							float: "left",
+							width: "100%",
+							padding: 0,
 							fontWeight: 600,
 							fontSize: 15,
 							color: live ? C.ink : C.ink3,
@@ -123,9 +126,15 @@ function AskCardInner({
 								· pick any
 							</span>
 						)}
-					</div>
+					</legend>
 					<div
-						style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}
+						style={{
+							clear: "both",
+							display: "flex",
+							flexWrap: "wrap",
+							gap: 8,
+							paddingTop: 10,
+						}}
 					>
 						{a.options.map((o) => {
 							const on = picked[qi].includes(o) || chosenBefore(o);
@@ -142,8 +151,8 @@ function AskCardInner({
 										alignItems: "center",
 										gap: 6,
 										border: `1px solid ${on ? C.ink : C.line2}`,
-										background: on ? C.ink : "#fff",
-										color: on ? "#fff" : live ? C.ink : C.quiet,
+										background: on ? C.ink : "var(--q-c-ffffff)",
+										color: on ? "var(--q-c-ffffff)" : live ? C.ink : C.quiet,
 										borderRadius: 999,
 										padding: "0 14px",
 										minHeight: 38,
@@ -153,7 +162,12 @@ function AskCardInner({
 										opacity: !live && !on ? 0.75 : 1,
 									}}
 								>
-									{on && Icon.check({ size: 14, color: "#fff", width: 2.4 })}
+									{on &&
+										Icon.check({
+											size: 14,
+											color: "var(--q-c-ffffff)",
+											width: 2.4,
+										})}
 									{o}
 								</button>
 							);
@@ -209,7 +223,7 @@ function AskCardInner({
 								</button>
 							))}
 					</div>
-				</div>
+				</fieldset>
 			))}
 			{live && !instant && (
 				<div
@@ -233,7 +247,7 @@ function AskCardInner({
 						style={{
 							border: 0,
 							background: ready ? C.ink : C.wash,
-							color: ready ? "#fff" : C.faint,
+							color: ready ? "var(--q-c-ffffff)" : C.faint,
 							borderRadius: 10,
 							padding: "0 18px",
 							minHeight: 40,

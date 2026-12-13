@@ -103,7 +103,13 @@ export function ServerStats() {
 					Asking the model server…
 				</p>
 			) : !data?.reachable ? (
-				<p style={{ margin: "14px 0 2px", color: "#912018", fontSize: 14 }}>
+				<p
+					style={{
+						margin: "14px 0 2px",
+						color: "var(--q-c-912018)",
+						fontSize: 14,
+					}}
+				>
 					{data?.error ?? "Can't reach the model server."}
 				</p>
 			) : (
@@ -214,7 +220,7 @@ function Slots({ data }: { data: ServerStatsData }) {
 			style={{
 				marginTop: 18,
 				paddingTop: 14,
-				borderTop: "1px solid #f0f0ec",
+				borderTop: "1px solid var(--q-c-f0f0ec)",
 			}}
 		>
 			<div
@@ -252,8 +258,8 @@ function Slots({ data }: { data: ServerStatsData }) {
 							style={{
 								position: "relative",
 								overflow: "hidden",
-								border: `1px solid ${s.busy ? "#cdebd9" : C.line}`,
-								background: s.busy ? "#eaf7f0" : C.paper,
+								border: `1px solid ${s.busy ? "var(--q-c-cdebd9)" : C.line}`,
+								background: s.busy ? "var(--q-c-eaf7f0)" : C.paper,
 								borderRadius: 12,
 								padding: "9px 12px",
 								fontSize: 13.5,
@@ -269,7 +275,9 @@ function Slots({ data }: { data: ServerStatsData }) {
 									width: 8,
 									height: 8,
 									borderRadius: "50%",
-									background: s.busy ? "#2f9e6a" : "#c9c9c3",
+									background: s.busy
+										? "var(--q-c-2f9e6a)"
+										: "var(--q-c-c9c9c3)",
 									flex: "none",
 								}}
 							/>
@@ -346,7 +354,7 @@ function Pill({ children }: { children: ReactNode }) {
 		<span
 			style={{
 				fontSize: 13,
-				background: "#f1f0ec",
+				background: "var(--q-c-f1f0ec)",
 				borderRadius: 999,
 				padding: "4px 10px",
 			}}

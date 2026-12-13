@@ -223,7 +223,7 @@ function ProjectPage() {
 							background: "none",
 							font: "inherit",
 							fontSize: 14,
-							color: "#b42318",
+							color: "var(--q-c-b42318)",
 							cursor: "pointer",
 							padding: 0,
 						}}

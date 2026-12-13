@@ -98,7 +98,7 @@ export function ShareDialog({
 							style={{
 								...btn,
 								background: "none",
-								color: "#b42318",
+								color: "var(--q-c-b42318)",
 								marginRight: "auto",
 								padding: "10px 6px",
 							}}
@@ -122,7 +122,7 @@ export function ShareDialog({
 						style={{
 							...btn,
 							background: C.ink,
-							color: "#fff",
+							color: "var(--q-c-ffffff)",
 							opacity: busy || who.length === 0 ? 0.5 : 1,
 						}}
 					>
@@ -175,7 +175,7 @@ export function ShareDialog({
 								padding: "5px 14px 5px 5px",
 								borderRadius: 999,
 								border: `1.5px solid ${on ? C.ink : C.line}`,
-								background: on ? "#fff" : C.paper,
+								background: on ? "var(--q-c-ffffff)" : C.paper,
 								font: "inherit",
 								fontSize: 14.5,
 								fontWeight: 500,
@@ -204,7 +204,7 @@ export function ShareDialog({
 										height="11"
 										viewBox="0 0 24 24"
 										fill="none"
-										stroke="#fff"
+										stroke="var(--q-c-ffffff)"
 										strokeWidth="3.2"
 										strokeLinecap="round"
 										strokeLinejoin="round"
@@ -249,7 +249,7 @@ export function ShareDialog({
 							padding: "12px 14px",
 							borderRadius: 14,
 							border: `1.5px solid ${copy === v ? C.ink : C.line}`,
-							background: "#fff",
+							background: "var(--q-c-ffffff)",
 							font: "inherit",
 							cursor: "pointer",
 						}}
@@ -317,7 +317,13 @@ export function ShareDialog({
 				Update the shelf when I make a new version
 			</label>
 			{err && (
-				<p style={{ color: "#b42318", fontSize: 14, margin: "12px 0 0" }}>
+				<p
+					style={{
+						color: "var(--q-c-b42318)",
+						fontSize: 14,
+						margin: "12px 0 0",
+					}}
+				>
 					{err}
 				</p>
 			)}
@@ -348,8 +354,8 @@ export function ShareBadge({ state }: { state: "pending" | "shared" | null }) {
 				fontWeight: 600,
 				padding: "3px 9px",
 				borderRadius: 999,
-				background: pending ? "#fdf3dc" : "#e8f5ee",
-				color: pending ? "#8a5a00" : "#1f7a4a",
+				background: pending ? "var(--q-c-fdf3dc)" : "var(--q-c-e8f5ee)",
+				color: pending ? "var(--q-c-8a5a00)" : "var(--q-c-1f7a4a)",
 				whiteSpace: "nowrap",
 			}}
 		>
@@ -358,7 +364,7 @@ export function ShareBadge({ state }: { state: "pending" | "shared" | null }) {
 					width: 6,
 					height: 6,
 					borderRadius: 3,
-					background: pending ? "#d69a1c" : "#2f9e63",
+					background: pending ? "var(--q-c-d69a1c)" : "var(--q-c-2f9e63)",
 				}}
 			/>
 			{pending ? "Waiting for a parent" : "On the shelf"}

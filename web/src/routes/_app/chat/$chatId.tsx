@@ -147,7 +147,7 @@ function ChatPage() {
 							marginTop: 18,
 							textDecoration: "none",
 							background: C.ink,
-							color: "#fff",
+							color: "var(--q-c-ffffff)",
 							borderRadius: 12,
 							minHeight: 44,
 							padding: "0 18px",
@@ -189,7 +189,7 @@ function ChatPage() {
 					minHeight: 0,
 					display: "flex",
 					flexDirection: "column",
-					background: "#fff",
+					background: "var(--q-c-ffffff)",
 				}}
 			>
 				<ChatHeader />
@@ -323,7 +323,7 @@ function ChatPage() {
 									display: "flex",
 									gap: 14,
 									alignItems: "center",
-									background: "#fdf6ea",
+									background: "var(--q-c-fdf6ea)",
 									borderRadius: 16,
 									padding: "14px 16px",
 									flexWrap: "wrap",
@@ -334,13 +334,17 @@ function ChatPage() {
 										width: 34,
 										height: 34,
 										borderRadius: "50%",
-										background: "#fff",
+										background: "var(--q-c-ffffff)",
 										display: "grid",
 										placeItems: "center",
 										flex: "none",
 									}}
 								>
-									{Icon.book({ size: 18, color: "#8a5a0b", width: 1.9 })}
+									{Icon.book({
+										size: 18,
+										color: "var(--q-c-8a5a0b)",
+										width: 1.9,
+									})}
 								</span>
 								<span style={{ flex: 1, minWidth: 220, lineHeight: 1.45 }}>
 									<b style={{ fontWeight: 600, fontSize: 15 }}>
@@ -359,7 +363,7 @@ function ChatPage() {
 									style={{
 										border: 0,
 										background: C.ink,
-										color: "#fff",
+										color: "var(--q-c-ffffff)",
 										borderRadius: 10,
 										padding: "0 14px",
 										minHeight: 40,
@@ -604,7 +608,7 @@ function LatestButton({
 				alignItems: "center",
 				gap: 6,
 				border: `1px solid ${C.line}`,
-				background: "#fff",
+				background: "var(--q-c-ffffff)",
 				color: C.ink,
 				borderRadius: 999,
 				padding: "0 14px 0 10px",

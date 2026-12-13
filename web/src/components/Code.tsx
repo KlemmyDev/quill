@@ -29,10 +29,10 @@ export const pill = {
 	textDecoration: "none",
 	whiteSpace: "nowrap" as const,
 };
-export const dark = { ...pill, background: C.ink, color: "#fff" };
+export const dark = { ...pill, background: C.ink, color: "var(--q-c-ffffff)" };
 export const light = {
 	...pill,
-	background: "#fff",
+	background: "var(--q-c-ffffff)",
 	color: C.ink,
 	border: `1px solid ${C.line}`,
 };
@@ -110,7 +110,7 @@ export function TaskBox({
 		<div
 			className="q-composer"
 			style={{
-				background: "#fff",
+				background: "var(--q-c-ffffff)",
 				border: `1px solid ${C.line2}`,
 				borderRadius: 22,
 				padding: "14px 14px 10px 18px",
@@ -196,9 +196,9 @@ export function TaskBox({
 						...pill,
 						padding: "6px 12px",
 						fontWeight: 500,
-						background: plan ? "#f1ebfd" : "#fff",
-						color: plan ? "#6b3fc4" : C.quiet,
-						border: `1px solid ${plan ? "#dccdfa" : C.line}`,
+						background: plan ? "var(--q-c-f1ebfd)" : "var(--q-c-ffffff)",
+						color: plan ? "var(--q-c-6b3fc4)" : C.quiet,
+						border: `1px solid ${plan ? "var(--q-c-dccdfa)" : C.line}`,
 					}}
 				>
 					<span
@@ -207,8 +207,8 @@ export function TaskBox({
 							width: 14,
 							height: 14,
 							borderRadius: 4,
-							border: `1.5px solid ${plan ? "#6b3fc4" : C.faint}`,
-							background: plan ? "#6b3fc4" : "transparent",
+							border: `1.5px solid ${plan ? "var(--q-c-6b3fc4)" : C.faint}`,
+							background: plan ? "var(--q-c-6b3fc4)" : "transparent",
 							display: "grid",
 							placeItems: "center",
 						}}
@@ -219,7 +219,7 @@ export function TaskBox({
 								height="9"
 								viewBox="0 0 24 24"
 								fill="none"
-								stroke="#fff"
+								stroke="var(--q-c-ffffff)"
 								strokeWidth="4"
 								aria-hidden="true"
 							>
@@ -244,7 +244,13 @@ export function TaskBox({
 				</button>
 			</div>
 			{err && (
-				<p style={{ color: "#b42318", fontSize: 14, margin: "8px 0 0" }}>
+				<p
+					style={{
+						color: "var(--q-c-b42318)",
+						fontSize: 14,
+						margin: "8px 0 0",
+					}}
+				>
 					{err}
 				</p>
 			)}
@@ -348,7 +354,7 @@ export function Section({
 }
 
 export const card = {
-	background: "#fff",
+	background: "var(--q-c-ffffff)",
 	border: `1px solid ${C.line}`,
 	borderRadius: 18,
 	padding: 6,
@@ -367,7 +373,7 @@ const TOOL_LABEL: Record<string, (a: Record<string, unknown>) => string> = {
 };
 
 function ToolIcon({ name, ok }: { name: string; ok: boolean }) {
-	const color = ok ? C.good : "#b42318";
+	const color = ok ? C.good : "var(--q-c-b42318)";
 	const d: Record<string, string> = {
 		list_files: "M4 6h16M4 12h16M4 18h10",
 		read_file: "M6 3h9l4 4v14H6zM14 3v5h5",
@@ -386,7 +392,7 @@ function ToolIcon({ name, ok }: { name: string; ok: boolean }) {
 				flex: "none",
 				display: "grid",
 				placeItems: "center",
-				background: ok ? "#eef6f1" : "#fdecec",
+				background: ok ? "var(--q-c-eef6f1)" : "var(--q-c-fdecec)",
 			}}
 		>
 			<svg
@@ -480,11 +486,11 @@ export function Steps({
 								margin: "4px 0",
 								padding: "10px 12px",
 								borderRadius: 12,
-								background: "#fdf4e7",
-								border: "1px solid #f3dcb8",
+								background: "var(--q-c-fdf4e7)",
+								border: "1px solid var(--q-c-f3dcb8)",
 								fontSize: 13.5,
 								lineHeight: 1.45,
-								color: "#7a4a12",
+								color: "var(--q-c-7a4a12)",
 								display: "flex",
 								gap: 10,
 								alignItems: "flex-start",
@@ -496,7 +502,7 @@ export function Steps({
 								height="16"
 								viewBox="0 0 24 24"
 								fill="none"
-								stroke="#c27a1e"
+								stroke="var(--q-c-c27a1e)"
 								strokeWidth="2.2"
 								strokeLinecap="round"
 								strokeLinejoin="round"
@@ -514,7 +520,7 @@ export function Steps({
 							style={{
 								padding: "6px 4px 6px 38px",
 								fontSize: 13,
-								color: e.kind === "error" ? "#b42318" : C.quiet,
+								color: e.kind === "error" ? "var(--q-c-b42318)" : C.quiet,
 							}}
 						>
 							{e.data.text}
@@ -564,7 +570,11 @@ export function Steps({
 							</span>
 							{!e.data.ok && (
 								<span
-									style={{ fontSize: 12.5, color: "#b42318", flex: "none" }}
+									style={{
+										fontSize: 12.5,
+										color: "var(--q-c-b42318)",
+										flex: "none",
+									}}
 								>
 									Didn't work
 								</span>
@@ -598,7 +608,7 @@ export function Steps({
 									margin: "4px 0 8px 38px",
 									padding: "10px 12px",
 									background: "#15161a",
-									color: "#e9e9e4",
+									color: "#e9e9e4", // theme: keep (dark code panel)
 									borderRadius: 12,
 									fontFamily: C.mono,
 									fontSize: 12.5,
@@ -656,7 +666,7 @@ export function DiffView({ files }: { files: FileDiff[] }) {
 							border: `1px solid ${C.line}`,
 							borderRadius: 14,
 							overflow: "hidden",
-							background: "#fff",
+							background: "var(--q-c-ffffff)",
 						}}
 					>
 						<button
@@ -695,7 +705,11 @@ export function DiffView({ files }: { files: FileDiff[] }) {
 								+{f.adds}
 							</span>
 							<span
-								style={{ fontFamily: C.mono, fontSize: 12.5, color: "#b42318" }}
+								style={{
+									fontFamily: C.mono,
+									fontSize: 12.5,
+									color: "var(--q-c-b42318)",
+								}}
 							>
 								−{f.dels}
 							</span>
@@ -734,8 +748,8 @@ function Patch({ text }: { text: string }) {
 							key={key}
 							style={{
 								padding: "2px 14px",
-								background: "#f2f4fb",
-								color: "#5a6480",
+								background: "var(--q-c-f2f4fb)",
+								color: "var(--q-c-5a6480)",
 							}}
 						>
 							{l.replace(/^@@[^@]*@@\s?/, "") || "…"}
@@ -752,7 +766,11 @@ function Patch({ text }: { text: string }) {
 						key={key}
 						style={{
 							display: "flex",
-							background: add ? "#ecf8f0" : del ? "#fdf0f0" : "transparent",
+							background: add
+								? "var(--q-c-ecf8f0)"
+								: del
+									? "var(--q-c-fdf0f0)"
+									: "transparent",
 							whiteSpace: "pre",
 						}}
 					>
@@ -772,7 +790,7 @@ function Patch({ text }: { text: string }) {
 							style={{
 								width: 16,
 								flex: "none",
-								color: add ? C.good : del ? "#b42318" : C.faint,
+								color: add ? C.good : del ? "var(--q-c-b42318)" : C.faint,
 								userSelect: "none",
 							}}
 						>

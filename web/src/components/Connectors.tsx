@@ -35,12 +35,12 @@ export function ConnIcon({
 						: "M9 7V3M15 7V3M7 7h10v4a5 5 0 01-10 0zM12 16v5";
 	const bg =
 		kind === "proxmox"
-			? "#e7612a"
+			? "var(--q-c-e7612a)"
 			: kind === "github"
 				? C.rail
 				: home
-					? "#1f8fd6"
-					: "#5b5bd6";
+					? "var(--q-c-1f8fd6)"
+					: "var(--q-c-5b5bd6)";
 	return (
 		<span
 			aria-hidden="true"
@@ -60,7 +60,7 @@ export function ConnIcon({
 				height={size * 0.5}
 				viewBox="0 0 24 24"
 				fill="none"
-				stroke="#fff"
+				stroke="var(--q-c-ffffff)"
 				strokeWidth="2.2"
 				strokeLinecap="round"
 				strokeLinejoin="round"
@@ -76,9 +76,9 @@ export function ConnIcon({
 function stateOf(s: ToolStep["state"]): { label: string; color: string } {
 	return {
 		running: { label: "Working", color: C.quiet },
-		waiting: { label: "Waiting for you", color: "#b45309" },
+		waiting: { label: "Waiting for you", color: "var(--q-c-b45309)" },
 		done: { label: "", color: C.quiet },
-		failed: { label: "Didn't work", color: "#b42318" },
+		failed: { label: "Didn't work", color: "var(--q-c-b42318)" },
 		denied: { label: "Not run", color: C.quiet },
 	}[s];
 }
@@ -99,7 +99,7 @@ function StepIcon({ s }: { s: ToolStep["state"] }) {
 				: s === "waiting"
 					? "M12 7v5l3 2"
 					: "M5 12h14";
-	const color = s === "done" ? "#1c7a45" : stateOf(s).color;
+	const color = s === "done" ? "var(--q-c-1c7a45)" : stateOf(s).color;
 	return (
 		<span
 			aria-hidden="true"
@@ -110,7 +110,11 @@ function StepIcon({ s }: { s: ToolStep["state"] }) {
 				display: "grid",
 				placeItems: "center",
 				background:
-					s === "done" ? "#e8f5ec" : s === "waiting" ? "#fdf0e3" : C.wash,
+					s === "done"
+						? "var(--q-c-e8f5ec)"
+						: s === "waiting"
+							? "var(--q-c-fdf0e3)"
+							: C.wash,
 				flex: "none",
 			}}
 		>
@@ -159,7 +163,7 @@ export function ToolSteps({
 				margin: "2px 0 12px",
 				border: `1px solid ${C.line}`,
 				borderRadius: 16,
-				background: "#fff",
+				background: "var(--q-c-ffffff)",
 				overflow: "hidden",
 			}}
 		>
@@ -247,7 +251,7 @@ export function ToolSteps({
 										margin: "2px 6px 8px 36px",
 										padding: "10px 12px",
 										background: "#15161a",
-										color: "#e9e9e4",
+										color: "#e9e9e4", // theme: keep (dark code panel)
 										borderRadius: 10,
 										fontFamily: C.mono,
 										fontSize: 12,
@@ -297,8 +301,8 @@ export function ApprovalCard({
 				margin: "4px 0 14px",
 				padding: 16,
 				borderRadius: 18,
-				background: "#fdf0e3",
-				border: "1px solid #f6d6b4",
+				background: "var(--q-c-fdf0e3)",
+				border: "1px solid var(--q-c-f6d6b4)",
 			}}
 		>
 			<div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -312,8 +316,8 @@ export function ApprovalCard({
 					style={{
 						fontFamily: C.mono,
 						fontSize: 13.5,
-						background: "#fff",
-						border: "1px solid #f3dcb8",
+						background: "var(--q-c-ffffff)",
+						border: "1px solid var(--q-c-f3dcb8)",
 						borderRadius: 8,
 						padding: "2px 8px",
 					}}
@@ -375,14 +379,20 @@ export function ApprovalCard({
 						...approveBtn(false),
 						background: "transparent",
 						border: 0,
-						color: "#b42318",
+						color: "var(--q-c-b42318)",
 					}}
 				>
 					Deny
 				</button>
 			</div>
 			{err && (
-				<p style={{ margin: "10px 0 0", fontSize: 13.5, color: "#b42318" }}>
+				<p
+					style={{
+						margin: "10px 0 0",
+						fontSize: 13.5,
+						color: "var(--q-c-b42318)",
+					}}
+				>
 					{err}
 				</p>
 			)}
@@ -398,8 +408,8 @@ function approveBtn(primary: boolean) {
 		padding: "0 16px",
 		borderRadius: 999,
 		border: primary ? 0 : `1px solid ${C.line2}`,
-		background: primary ? C.ink : "#fff",
-		color: primary ? "#fff" : C.ink,
+		background: primary ? C.ink : "var(--q-c-ffffff)",
+		color: primary ? "var(--q-c-ffffff)" : C.ink,
 		font: "inherit",
 		fontSize: 14.5,
 		fontWeight: 600,
@@ -457,7 +467,7 @@ export function ConnectorPicker({
 							right: 0,
 							bottom: 0,
 							zIndex: 70,
-							background: "#fff",
+							background: "var(--q-c-ffffff)",
 							borderRadius: "22px 22px 0 0",
 							padding: "8px 10px max(14px, env(safe-area-inset-bottom))",
 							boxShadow: "0 -12px 40px -10px rgba(20,20,30,.25)",
@@ -468,7 +478,7 @@ export function ConnectorPicker({
 							left: 0,
 							zIndex: 40,
 							width: 320,
-							background: "#fff",
+							background: "var(--q-c-ffffff)",
 							border: `1px solid ${C.line}`,
 							borderRadius: 18,
 							padding: 6,
@@ -614,7 +624,7 @@ export function ConnectorPicker({
 					alignItems: "center",
 					gap: 6,
 					border: `1px solid ${open || active.length ? C.ink : C.line}`,
-					background: open ? C.wash : "#fff",
+					background: open ? C.wash : "var(--q-c-ffffff)",
 					borderRadius: 999,
 					padding: active.length ? "0 11px 0 6px" : 0,
 					width: active.length ? undefined : 36,
@@ -636,7 +646,7 @@ export function ConnectorPicker({
 									style={{
 										marginLeft: i ? -6 : 0,
 										borderRadius: 8,
-										boxShadow: "0 0 0 2px #fff",
+										boxShadow: "0 0 0 2px var(--q-c-ffffff)",
 										display: "flex",
 									}}
 								>
@@ -697,7 +707,7 @@ export function Switch({ on }: { on: boolean }) {
 				width: 38,
 				height: 22,
 				borderRadius: 11,
-				background: on ? "#1c7a45" : C.line2,
+				background: on ? "var(--q-c-1c7a45)" : C.line2,
 				position: "relative",
 				flex: "none",
 				transition: "background .18s",
@@ -711,7 +721,7 @@ export function Switch({ on }: { on: boolean }) {
 					width: 18,
 					height: 18,
 					borderRadius: 9,
-					background: "#fff",
+					background: "var(--q-c-ffffff)",
 					boxShadow: "0 1px 3px rgba(0,0,0,.2)",
 					transition: "left .18s var(--q-ease)",
 				}}

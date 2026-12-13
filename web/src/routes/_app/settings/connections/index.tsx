@@ -33,7 +33,7 @@ export const dark = {
 	borderRadius: 999,
 	border: 0,
 	background: C.ink,
-	color: "#fff",
+	color: "var(--q-c-ffffff)",
 	font: "inherit",
 	fontSize: 14.5,
 	fontWeight: 600,
@@ -42,7 +42,7 @@ export const dark = {
 } as const;
 export const light = {
 	...dark,
-	background: "#fff",
+	background: "var(--q-c-ffffff)",
 	color: C.ink,
 	border: `1px solid ${C.line2}`,
 } as const;
@@ -97,7 +97,7 @@ function Connections() {
 							style={{
 								padding: "36px 24px",
 								textAlign: "center",
-								background: "#fff",
+								background: "var(--q-c-ffffff)",
 								border: `1px dashed ${C.line2}`,
 								borderRadius: 22,
 							}}
@@ -210,7 +210,7 @@ function Group({ title, items }: { title: string; items: ConnCard[] }) {
 			</h2>
 			<div
 				style={{
-					background: "#fff",
+					background: "var(--q-c-ffffff)",
 					border: `1px solid ${C.line}`,
 					borderRadius: 18,
 					overflow: "hidden",
@@ -252,8 +252,14 @@ function Group({ title, items }: { title: string; items: ConnCard[] }) {
 										fontWeight: 600,
 										padding: "2px 8px",
 										borderRadius: 999,
-										background: c.status === "ok" ? "#e8f5ec" : "#fdecea",
-										color: c.status === "ok" ? "#1c6b3d" : "#b42318",
+										background:
+											c.status === "ok"
+												? "var(--q-c-e8f5ec)"
+												: "var(--q-c-fdecea)",
+										color:
+											c.status === "ok"
+												? "var(--q-c-1c6b3d)"
+												: "var(--q-c-b42318)",
 									}}
 								>
 									{c.status === "ok" ? "Connected" : "Needs fixing"}
@@ -350,7 +356,7 @@ function Browse({
 								padding: "12px 14px",
 								borderRadius: 16,
 								border: `1px solid ${C.line}`,
-								background: "#fff",
+								background: "var(--q-c-ffffff)",
 								font: "inherit",
 								cursor: "pointer",
 							}}
@@ -377,7 +383,7 @@ function Browse({
 							<span
 								style={{
 									fontSize: 12,
-									color: e.where === "internet" ? "#9a5b13" : C.quiet,
+									color: e.where === "internet" ? "var(--q-c-9a5b13)" : C.quiet,
 									flex: "none",
 								}}
 							>
@@ -400,7 +406,7 @@ const field = {
 	padding: "10px 12px",
 	font: "inherit",
 	fontSize: 16,
-	background: "#fff",
+	background: "var(--q-c-ffffff)",
 	color: C.ink,
 	boxSizing: "border-box" as const,
 	marginTop: 6,
@@ -704,7 +710,11 @@ function ConnectForm({
 			{err && (
 				<p
 					role="alert"
-					style={{ color: "#b42318", fontSize: 14, margin: "0 0 12px" }}
+					style={{
+						color: "var(--q-c-b42318)",
+						fontSize: 14,
+						margin: "0 0 12px",
+					}}
 				>
 					{err}
 				</p>
@@ -844,7 +854,7 @@ function GitHubDevice({
 				</p>
 			)}
 			{err && (
-				<p role="alert" style={{ color: "#b42318", fontSize: 14 }}>
+				<p role="alert" style={{ color: "var(--q-c-b42318)", fontSize: 14 }}>
 					{err}
 				</p>
 			)}

@@ -172,7 +172,11 @@ function SettingsLayout() {
 						style={linkStyle}
 						activeProps={{
 							className: "",
-							style: { ...linkStyle, background: "#ecece8", fontWeight: 500 },
+							style: {
+								...linkStyle,
+								background: "var(--q-c-ecece8)",
+								fontWeight: 500,
+							},
 						}}
 					>
 						{l.label}
@@ -197,7 +201,7 @@ function SettingsLayout() {
 					display: "flex",
 					flexDirection: "column",
 					overflowY: "auto",
-					background: "#fff",
+					background: "var(--q-c-ffffff)",
 				}}
 			>
 				<div
@@ -385,7 +389,7 @@ function SettingsList({ links, note }: { links: SettingLink[]; note: string }) {
 						height: 48,
 						borderRadius: "50%",
 						background: me.color,
-						color: "#fff",
+						color: "#fff", // theme: keep (white on a person's colour)
 						display: "grid",
 						placeItems: "center",
 						fontWeight: 600,
@@ -442,6 +446,7 @@ function SettingsList({ links, note }: { links: SettingLink[]; note: string }) {
 								}}
 							>
 								<span
+									className="q-fixed"
 									aria-hidden="true"
 									style={{
 										width: 34,
@@ -458,7 +463,7 @@ function SettingsList({ links, note }: { links: SettingLink[]; note: string }) {
 										height="19"
 										viewBox="0 0 24 24"
 										fill="none"
-										stroke="#fff"
+										stroke="var(--q-c-ffffff)"
 										strokeWidth="1.8"
 										strokeLinecap="round"
 										strokeLinejoin="round"
@@ -500,7 +505,7 @@ function SettingsList({ links, note }: { links: SettingLink[]; note: string }) {
 					borderRadius: 18,
 					background: C.paper,
 					textDecoration: "none",
-					color: "#b42318",
+					color: "var(--q-c-b42318)",
 					fontSize: 16,
 					fontWeight: 500,
 				}}

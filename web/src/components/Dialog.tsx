@@ -71,7 +71,7 @@ export function Dialog({
 				style={{
 					position: "relative",
 					width: "min(420px, 100%)",
-					background: "#fff",
+					background: "var(--q-c-ffffff)",
 					borderRadius: 20,
 					padding: "22px 22px 18px",
 					boxShadow:
@@ -120,8 +120,8 @@ export function Dialog({
 
 export const dialogBtn = {
 	quiet: {
-		border: "1px solid #dcdcd6",
-		background: "#fff",
+		border: "1px solid var(--q-c-dcdcd6)",
+		background: "var(--q-c-ffffff)",
 		borderRadius: 12,
 		padding: "0 16px",
 		minHeight: 42,
@@ -132,7 +132,7 @@ export const dialogBtn = {
 	dark: {
 		border: 0,
 		background: C.ink,
-		color: "#fff",
+		color: "var(--q-c-ffffff)",
 		borderRadius: 12,
 		padding: "0 18px",
 		minHeight: 42,
@@ -141,8 +141,8 @@ export const dialogBtn = {
 	},
 	danger: {
 		border: 0,
-		background: "#b42318",
-		color: "#fff",
+		background: "var(--q-c-b42318)",
+		color: "var(--q-c-ffffff)",
 		borderRadius: 12,
 		padding: "0 18px",
 		minHeight: 42,
@@ -270,7 +270,7 @@ export function PromptDialog({
 						font: "inherit",
 						fontSize: 16,
 						minHeight: 44,
-						border: "1px solid #dcdcd6",
+						border: "1px solid var(--q-c-dcdcd6)",
 						borderRadius: 12,
 						padding: "0 12px",
 						color: C.ink,

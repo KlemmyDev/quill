@@ -19,7 +19,7 @@ export function InstallTip() {
 	if (!show) return null;
 	return (
 		<div
-			className="q-install-tip"
+			className="q-fixed q-install-tip"
 			role="note"
 			style={{
 				position: "fixed",
@@ -32,7 +32,7 @@ export function InstallTip() {
 				gap: 12,
 				maxWidth: "min(560px, calc(100vw - 32px))",
 				background: C.ink,
-				color: "#fff",
+				color: "var(--q-c-ffffff)",
 				borderRadius: 16,
 				padding: "12px 12px 12px 16px",
 				boxShadow: "0 12px 32px -12px rgba(0,0,0,.4)",
@@ -64,7 +64,7 @@ export function InstallTip() {
 					flex: "none",
 				}}
 			>
-				{Icon.close({ size: 16, color: "#fff", width: 2 })}
+				{Icon.close({ size: 16, color: "var(--q-c-ffffff)", width: 2 })}
 			</button>
 		</div>
 	);

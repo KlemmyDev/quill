@@ -172,7 +172,7 @@ function CodeHome() {
 									animationDelay: `${Math.min(i, 10) * 30}ms`,
 									display: "block",
 									padding: 18,
-									background: "#fff",
+									background: "var(--q-c-ffffff)",
 									border: `1px solid ${C.line}`,
 									borderRadius: 18,
 									textDecoration: "none",
@@ -181,6 +181,7 @@ function CodeHome() {
 							>
 								<div style={{ display: "flex", alignItems: "center", gap: 10 }}>
 									<span
+										className="q-fixed"
 										aria-hidden="true"
 										style={{
 											width: 34,
@@ -198,7 +199,7 @@ function CodeHome() {
 											height="16"
 											viewBox="0 0 24 24"
 											fill="none"
-											stroke="#fff"
+											stroke="var(--q-c-ffffff)"
 											strokeWidth="2.2"
 											strokeLinecap="round"
 											strokeLinejoin="round"
@@ -232,8 +233,8 @@ function CodeHome() {
 												height: 20,
 												padding: "0 6px",
 												borderRadius: 10,
-												background: "#e07a2e",
-												color: "#fff",
+												background: "var(--q-c-e07a2e)",
+												color: "var(--q-c-ffffff)",
 												fontSize: 12,
 												fontWeight: 700,
 												display: "grid",
@@ -277,7 +278,7 @@ function FirstProject({ onMake }: { onMake: () => void }) {
 			style={{
 				textAlign: "center",
 				padding: "48px 24px",
-				background: "#fff",
+				background: "var(--q-c-ffffff)",
 				border: `1px dashed ${C.line2}`,
 				borderRadius: 24,
 			}}
@@ -361,7 +362,7 @@ export function NewProject({
 		padding: "10px 12px",
 		font: "inherit",
 		fontSize: 16,
-		background: "#fff",
+		background: "var(--q-c-ffffff)",
 		color: C.ink,
 		boxSizing: "border-box" as const,
 	};
@@ -445,7 +446,7 @@ export function NewProject({
 							padding: "11px 14px",
 							borderRadius: 14,
 							border: `1.5px solid ${start === k ? C.ink : C.line}`,
-							background: "#fff",
+							background: "var(--q-c-ffffff)",
 							font: "inherit",
 							cursor: "pointer",
 						}}
@@ -504,7 +505,13 @@ export function NewProject({
 				/>
 			)}
 			{err && (
-				<p style={{ color: "#b42318", fontSize: 14, margin: "12px 0 0" }}>
+				<p
+					style={{
+						color: "var(--q-c-b42318)",
+						fontSize: 14,
+						margin: "12px 0 0",
+					}}
+				>
 					{err}
 				</p>
 			)}

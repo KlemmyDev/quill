@@ -43,7 +43,11 @@ function Setup() {
 	return (
 		<div
 			className="q-setup"
-			style={{ minHeight: "100dvh", display: "flex", background: "#fff" }}
+			style={{
+				minHeight: "100dvh",
+				display: "flex",
+				background: "var(--q-c-ffffff)",
+			}}
 		>
 			<aside
 				className="q-setup-side"
@@ -121,7 +125,7 @@ function Setup() {
 									alignItems: "center",
 									padding: "10px 12px",
 									borderRadius: 12,
-									background: current ? "#ecece8" : undefined,
+									background: current ? "var(--q-c-ecece8)" : undefined,
 								}}
 							>
 								<span
@@ -139,13 +143,25 @@ function Setup() {
 										placeItems: "center",
 										fontSize: 13,
 										fontWeight: current ? 600 : undefined,
-										color: done ? "#fff" : current ? C.ink : C.quiet,
+										color: done
+											? "var(--q-c-ffffff)"
+											: current
+												? C.ink
+												: C.quiet,
 										flex: "none",
-										background: done ? C.ink : current ? "#fff" : undefined,
+										background: done
+											? C.ink
+											: current
+												? "var(--q-c-ffffff)"
+												: undefined,
 									}}
 								>
 									{done
-										? Icon.check({ size: 14, color: "#fff", width: 3 })
+										? Icon.check({
+												size: 14,
+												color: "var(--q-c-ffffff)",
+												width: 3,
+											})
 										: i + 1}
 								</span>
 								<span style={{ lineHeight: 1.3 }}>
@@ -274,7 +290,7 @@ const fieldInput: CSSProperties = {
 	fontFamily: "inherit",
 	fontSize: 16,
 	color: C.ink,
-	background: "#fff",
+	background: "var(--q-c-ffffff)",
 	boxSizing: "border-box",
 	width: "100%",
 };
@@ -324,7 +340,7 @@ function Note({ children }: { children: ReactNode }) {
 	return (
 		<div
 			style={{
-				background: "#f6f6f3",
+				background: "var(--q-c-f6f6f3)",
 				borderRadius: 14,
 				padding: "16px 18px",
 				fontSize: 14,
@@ -381,7 +397,7 @@ function Footer({
 					style={{
 						...btnBase,
 						border: `1px solid ${C.field}`,
-						background: "#fff",
+						background: "var(--q-c-ffffff)",
 						color: C.ink,
 						padding: "0 20px",
 					}}
@@ -398,8 +414,8 @@ function Footer({
 				style={{
 					...btnBase,
 					border: 0,
-					background: disabled || busy ? "#8a8a85" : C.ink,
-					color: "#fff",
+					background: disabled || busy ? "var(--q-c-8a8a85)" : C.ink,
+					color: "var(--q-c-ffffff)",
 					padding: "0 22px",
 				}}
 			>
@@ -502,7 +518,9 @@ function AdminStep({ onDone }: { onDone: () => void }) {
 						label="Confirm password"
 						hint={
 							mismatch ? (
-								<span style={{ color: "#b42318" }}>These don't match yet.</span>
+								<span style={{ color: "var(--q-c-b42318)" }}>
+									These don't match yet.
+								</span>
 							) : undefined
 						}
 					>
@@ -516,7 +534,7 @@ function AdminStep({ onDone }: { onDone: () => void }) {
 								required
 								style={{
 									...fieldInput,
-									borderColor: mismatch ? "#b42318" : C.field,
+									borderColor: mismatch ? "var(--q-c-b42318)" : C.field,
 								}}
 							/>
 						)}
@@ -653,7 +671,7 @@ function ModelStep({ onDone }: { onDone: (parallel: number) => void }) {
 								className="q-btn"
 								style={{
 									border: `1px solid ${C.field}`,
-									background: "#fff",
+									background: "var(--q-c-ffffff)",
 									borderRadius: 10,
 									padding: "0 16px",
 									minHeight: 46,
@@ -693,7 +711,7 @@ function ModelStep({ onDone }: { onDone: (parallel: number) => void }) {
 								...fieldInput,
 								fontFamily: C.mono,
 								fontSize: 14,
-								borderColor: info?.needs_key ? "#b42318" : undefined,
+								borderColor: info?.needs_key ? "var(--q-c-b42318)" : undefined,
 							}}
 						/>
 					)}
@@ -702,7 +720,7 @@ function ModelStep({ onDone }: { onDone: (parallel: number) => void }) {
 				{info?.reachable && (
 					<div
 						style={{
-							background: "#eef7f1",
+							background: "var(--q-c-eef7f1)",
 							borderRadius: 14,
 							padding: "16px 20px 6px",
 						}}
@@ -728,7 +746,7 @@ function ModelStep({ onDone }: { onDone: (parallel: number) => void }) {
 									placeItems: "center",
 								}}
 							>
-								{Icon.check({ size: 13, color: "#fff", width: 3 })}
+								{Icon.check({ size: 13, color: "var(--q-c-ffffff)", width: 3 })}
 							</span>
 							Connected
 						</div>
@@ -776,7 +794,7 @@ function ModelStep({ onDone }: { onDone: (parallel: number) => void }) {
 									marginTop: 4,
 									fontFamily: C.mono,
 									fontSize: 12,
-									color: "#912018",
+									color: "var(--q-c-912018)",
 								}}
 							>
 								{info.error}
@@ -816,7 +834,7 @@ function ModelStep({ onDone }: { onDone: (parallel: number) => void }) {
 									minHeight: 40,
 									fontSize: 15,
 									fontWeight: 600,
-									background: parallel === n ? "#fff" : "none",
+									background: parallel === n ? "var(--q-c-ffffff)" : "none",
 									color: parallel === n ? C.ink : C.quiet,
 									boxShadow:
 										parallel === n ? "0 1px 2px rgba(0,0,0,.1)" : undefined,
@@ -854,10 +872,10 @@ function InfoRow({ k, v }: { k: string; v: ReactNode }) {
 				alignItems: "center",
 				gap: 16,
 				padding: "11px 0",
-				borderTop: "1px solid #d6eadc",
+				borderTop: "1px solid var(--q-c-d6eadc)",
 			}}
 		>
-			<span style={{ color: "#3d5a47" }}>{k}</span>
+			<span style={{ color: "var(--q-c-3d5a47)" }}>{k}</span>
 			<b style={{ fontWeight: 600, textAlign: "right" }}>{v}</b>
 		</div>
 	);
@@ -880,10 +898,10 @@ function ModelPicker({
 			style={{
 				font: "inherit",
 				fontWeight: 600,
-				border: "1px solid #cfe3d6",
+				border: "1px solid var(--q-c-cfe3d6)",
 				borderRadius: 8,
 				padding: "4px 8px",
-				background: "#fff",
+				background: "var(--q-c-ffffff)",
 			}}
 		>
 			{models.map((m) => (
@@ -1078,7 +1096,8 @@ function FamilyStep({
 											minHeight: 40,
 											fontSize: 15,
 											fontWeight: 600,
-											background: draft.role === r ? "#fff" : "none",
+											background:
+												draft.role === r ? "var(--q-c-ffffff)" : "none",
 											color: draft.role === r ? C.ink : C.quiet,
 											boxShadow:
 												draft.role === r
@@ -1146,7 +1165,7 @@ function FamilyStep({
 									...btnBase,
 									minHeight: 42,
 									border: `1px solid ${C.field}`,
-									background: "#fff",
+									background: "var(--q-c-ffffff)",
 									color: C.ink,
 									padding: "0 16px",
 								}}
@@ -1160,8 +1179,8 @@ function FamilyStep({
 									...btnBase,
 									minHeight: 42,
 									border: 0,
-									background: busy ? "#8a8a85" : C.ink,
-									color: "#fff",
+									background: busy ? "var(--q-c-8a8a85)" : C.ink,
+									color: "var(--q-c-ffffff)",
 									padding: "0 16px",
 								}}
 							>
@@ -1179,8 +1198,8 @@ function FamilyStep({
 							alignItems: "center",
 							justifyContent: "center",
 							gap: 8,
-							border: "1px dashed #c9c9c3",
-							background: "#fff",
+							border: "1px dashed var(--q-c-c9c9c3)",
+							background: "var(--q-c-ffffff)",
 							borderRadius: 14,
 							minHeight: 52,
 							fontSize: 15,
@@ -1314,9 +1333,10 @@ function ReadyStep({
 			/>
 			<div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
 				<div
+					className="q-fixed"
 					style={{
 						background: C.rail,
-						color: "#fff",
+						color: "var(--q-c-ffffff)",
 						borderRadius: 16,
 						padding: "22px 24px",
 						display: "flex",
@@ -1344,7 +1364,7 @@ function ReadyStep({
 					>
 						{address}
 					</span>
-					<span style={{ fontSize: 14, color: "#c8cad1" }}>
+					<span style={{ fontSize: 14, color: "var(--q-c-c8cad1)" }}>
 						On an iPad: open Safari, go to the address, then Share and Add to
 						Home Screen.
 					</span>
@@ -1380,7 +1400,7 @@ function ReadyStep({
 									flex: "none",
 								}}
 							>
-								{Icon.check({ size: 12, color: "#fff", width: 3 })}
+								{Icon.check({ size: 12, color: "var(--q-c-ffffff)", width: 3 })}
 							</span>
 							{t}
 						</li>

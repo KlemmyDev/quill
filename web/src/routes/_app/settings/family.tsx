@@ -36,17 +36,17 @@ const field = {
 	font: "inherit",
 	fontSize: 16,
 	minHeight: 42,
-	border: "1px solid #dcdcd6",
+	border: "1px solid var(--q-c-dcdcd6)",
 	borderRadius: 10,
 	padding: "0 10px",
-	background: "#fff",
+	background: "var(--q-c-ffffff)",
 	color: C.ink,
 	boxSizing: "border-box",
 	width: "100%",
 } as const;
 const quietBtn = {
-	border: "1px solid #dcdcd6",
-	background: "#fff",
+	border: "1px solid var(--q-c-dcdcd6)",
+	background: "var(--q-c-ffffff)",
 	borderRadius: 10,
 	padding: "0 14px",
 	minHeight: 40,
@@ -56,7 +56,7 @@ const quietBtn = {
 const darkBtn = {
 	border: 0,
 	background: C.ink,
-	color: "#fff",
+	color: "var(--q-c-ffffff)",
 	borderRadius: 10,
 	padding: "0 16px",
 	minHeight: 40,
@@ -137,7 +137,7 @@ function Family() {
 					>
 						Family accounts
 					</h1>
-					<p style={{ margin: "6px 0 0", color: "#5f5f5a" }}>
+					<p style={{ margin: "6px 0 0", color: "var(--q-c-5f5f5a)" }}>
 						Everyone signs in with their own username and password, and has
 						their own private chats.
 					</p>
@@ -155,7 +155,7 @@ function Family() {
 
 			<div
 				style={{
-					background: "#fff",
+					background: "var(--q-c-ffffff)",
 					border: `1px solid ${C.line}`,
 					borderRadius: 16,
 					overflow: "hidden",
@@ -169,7 +169,7 @@ function Family() {
 						padding: "10px 18px",
 						fontSize: 13,
 						color: C.quiet,
-						borderBottom: "1px solid #ececE7",
+						borderBottom: "1px solid var(--q-c-ecece7)",
 					}}
 				>
 					<span>Account</span>
@@ -209,7 +209,7 @@ function Family() {
 											style={{
 												display: "block",
 												fontSize: 12,
-												color: "#b45309",
+												color: "var(--q-c-b45309)",
 											}}
 										>
 											Hasn't picked a password yet
@@ -232,8 +232,8 @@ function Family() {
 						padding: "12px 18px",
 						alignItems: "center",
 						borderBottom:
-							i < users.length - 1 ? "1px solid #f0f0ec" : undefined,
-						background: on ? "#fff4ef" : undefined,
+							i < users.length - 1 ? "1px solid var(--q-c-f0f0ec)" : undefined,
+						background: on ? "var(--q-c-fff4ef)" : undefined,
 						width: "100%",
 						textAlign: "left",
 						border: 0,
@@ -266,7 +266,7 @@ function Family() {
 				<div
 					style={{
 						flex: 1,
-						background: "#fff",
+						background: "var(--q-c-ffffff)",
 						border: `1px solid ${C.line}`,
 						borderRadius: 16,
 						padding: "20px 22px",
@@ -314,7 +314,7 @@ function Family() {
 						width: 470,
 						maxWidth: "100%",
 						flex: "none",
-						background: "#fff",
+						background: "var(--q-c-ffffff)",
 						border: `1px solid ${C.line}`,
 						borderRadius: 16,
 						padding: "20px 22px",
@@ -377,7 +377,7 @@ function Label({
 	return (
 		<label
 			htmlFor={htmlFor}
-			style={{ fontSize: 13, color: "#5f5f5a", marginBottom: -8 }}
+			style={{ fontSize: 13, color: "var(--q-c-5f5f5a)", marginBottom: -8 }}
 		>
 			{children}
 		</label>
@@ -504,7 +504,7 @@ function PersonSettings({ user, myRole }: { user: User; myRole: Role }) {
 						>
 							<label
 								htmlFor="ps-age"
-								style={{ fontSize: 13, color: "#5f5f5a" }}
+								style={{ fontSize: 13, color: "var(--q-c-5f5f5a)" }}
 							>
 								Age
 							</label>
@@ -537,7 +537,7 @@ function PersonSettings({ user, myRole }: { user: User; myRole: Role }) {
 			{temp && (
 				<div
 					style={{
-						background: "#f6f6f3",
+						background: "var(--q-c-f6f6f3)",
 						borderRadius: 12,
 						padding: "12px 14px",
 						fontSize: 14,
@@ -548,7 +548,7 @@ function PersonSettings({ user, myRole }: { user: User; myRole: Role }) {
 					<code
 						style={{
 							fontFamily: C.mono,
-							background: "#fff",
+							background: "var(--q-c-ffffff)",
 							borderRadius: 6,
 							padding: "2px 8px",
 						}}
@@ -700,7 +700,10 @@ function AddPerson({
 				<div
 					style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6 }}
 				>
-					<label htmlFor="ap-name" style={{ fontSize: 13, color: "#5f5f5a" }}>
+					<label
+						htmlFor="ap-name"
+						style={{ fontSize: 13, color: "var(--q-c-5f5f5a)" }}
+					>
 						Name
 					</label>
 					<input
@@ -715,7 +718,10 @@ function AddPerson({
 				<div
 					style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6 }}
 				>
-					<label htmlFor="ap-user" style={{ fontSize: 13, color: "#5f5f5a" }}>
+					<label
+						htmlFor="ap-user"
+						style={{ fontSize: 13, color: "var(--q-c-5f5f5a)" }}
+					>
 						Username
 					</label>
 					<input
@@ -755,7 +761,10 @@ function AddPerson({
 							gap: 6,
 						}}
 					>
-						<label htmlFor="ap-age" style={{ fontSize: 13, color: "#5f5f5a" }}>
+						<label
+							htmlFor="ap-age"
+							style={{ fontSize: 13, color: "var(--q-c-5f5f5a)" }}
+						>
 							Age
 						</label>
 						<input
@@ -779,7 +788,7 @@ function AddPerson({
 					>
 						<label
 							htmlFor="ap-style"
-							style={{ fontSize: 13, color: "#5f5f5a" }}
+							style={{ fontSize: 13, color: "var(--q-c-5f5f5a)" }}
 						>
 							Homework help
 						</label>

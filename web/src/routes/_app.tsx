@@ -34,7 +34,7 @@ function AppShell() {
 				height: "var(--q-app-h, 100dvh)",
 				display: "flex",
 				overflow: "hidden",
-				background: "#fff",
+				background: "var(--q-c-ffffff)",
 				position: "relative",
 			}}
 		>

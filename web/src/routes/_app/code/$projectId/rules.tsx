@@ -84,7 +84,7 @@ function Rules() {
 							: "Save"}
 				</button>
 			</header>
-			{err && <p style={{ color: "#b42318" }}>{err}</p>}
+			{err && <p style={{ color: "var(--q-c-b42318)" }}>{err}</p>}
 			<div
 				className="q-rules"
 				style={{
@@ -127,7 +127,7 @@ function Rules() {
 						items={allow}
 						onChange={setAllow}
 						placeholder="bash tests/run.sh"
-						tone="#1c7a45"
+						tone="var(--q-c-1c7a45)"
 					/>
 					<ListEditor
 						title="Never run"
@@ -135,7 +135,7 @@ function Rules() {
 						items={deny}
 						onChange={setDeny}
 						placeholder="rm -rf"
-						tone="#b42318"
+						tone="var(--q-c-b42318)"
 					/>
 					<ListEditor
 						title="Files Quill can't open"
@@ -143,7 +143,7 @@ function Rules() {
 						items={hidden}
 						onChange={setHidden}
 						placeholder="config/mail.env"
-						tone="#6b6b66"
+						tone="var(--q-c-6b6b66)"
 					/>
 				</div>
 			</div>
@@ -152,7 +152,7 @@ function Rules() {
 }
 
 const box = {
-	background: "#fff",
+	background: "var(--q-c-ffffff)",
 	border: `1px solid ${C.line}`,
 	borderRadius: 18,
 	padding: 18,
