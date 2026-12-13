@@ -381,29 +381,29 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
   .q-phonebar {
     display: flex; align-items: center; gap: 8px;
     position: absolute; top: 12px; left: 0; right: 0; z-index: 20;
-    padding: 0 16px 0 66px; pointer-events: none;
+    padding: 0 16px 0 74px; pointer-events: none;
   }
   .q-phonebar > * { pointer-events: auto; }
   .q-phonebar-mid { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px; }
   .q-phonebar-title {
     display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%;
-    height: 40px; padding: 0 14px; border-radius: 999px; box-sizing: border-box;
-    font: inherit; font-size: 15px; font-weight: 600; color: var(--color-ink); cursor: pointer;
+    height: 48px; padding: 0 16px; border-radius: 999px; box-sizing: border-box;
+    font: inherit; font-size: 16px; font-weight: 600; color: var(--color-ink); cursor: pointer;
   }
   span.q-phonebar-title { cursor: default; }
   .q-phonebar-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .q-phonebar-offline { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; }
+  .q-phonebar-offline { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; }
   .q-phonebar-offline > span { width: 8px; height: 8px; border-radius: 50%; background: var(--q-c-b42318); box-shadow: 0 0 0 3px color-mix(in srgb, var(--q-c-b42318) 18%, transparent); }
   .q-phonebar-group { flex: none; display: flex; align-items: center; padding: 2px; border-radius: 999px; }
   .q-phonebar-icon {
-    width: 36px; height: 36px; border: 0; border-radius: 50%; background: none;
+    width: 42px; height: 42px; border: 0; border-radius: 50%; background: none;
     position: relative; display: grid; place-items: center; text-decoration: none;
   }
   .q-mini-ring circle { transition: stroke-dashoffset 500ms var(--q-ease), stroke var(--q-mid) ease; }
   /* The chats button joins the bar as a frosted circle. */
   .q-show-panel {
     top: calc(env(safe-area-inset-top) + 12px) !important; left: 16px !important;
-    z-index: 21 !important; border-radius: 50% !important;
+    width: 48px !important; height: 48px !important; z-index: 21 !important; border-radius: 50% !important;
     background: var(--q-glass-tint) !important;
     -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4);
     border: 1px solid var(--q-glass-line) !important;
@@ -412,13 +412,14 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
     transition: transform 260ms cubic-bezier(.32,1.28,.5,1), opacity var(--q-mid) ease !important;
   }
   .q-show-panel:active { transform: scale(.92); }
+  .q-show-panel svg { width: 24px; height: 24px; }
 
   /* Plain back link at the top of phone pages (settings, artifacts, code). */
   .q-pageback { display: flex !important; align-items: center; flex: none; min-height: 52px; padding: env(safe-area-inset-top) 8px 0; }
   .q-pageback-link { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 10px 0 4px; border-radius: 12px; color: var(--color-ink); text-decoration: none; font-size: 16px; }
   /* Room at the top so the first message clears the bar. */
-  .q-thread { padding-top: 66px !important; }
-  .q-start { padding-top: calc(4vh + 56px) !important; }
+  .q-thread { padding-top: 74px !important; }
+  .q-start { padding-top: calc(4vh + 62px) !important; }
   /* A tighter message box, and no small print under it mid-chat. */
   .q-dock { padding-left: 10px !important; padding-right: 10px !important; padding-bottom: max(10px, env(safe-area-inset-bottom)) !important; }
   .q-dock .q-disclaimer { display: none; }
