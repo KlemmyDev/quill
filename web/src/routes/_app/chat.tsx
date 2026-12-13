@@ -404,7 +404,7 @@ function ChatRow({ chat }: { chat: Chat }) {
 					borderRadius: 9,
 					fontSize: 14,
 					color: active ? C.ink : C.ink2,
-					background: active ? "var(--q-c-ecece8)" : undefined,
+					background: active ? "var(--q-accent-soft)" : undefined,
 					fontWeight: active ? 600 : 400,
 				}}
 			>

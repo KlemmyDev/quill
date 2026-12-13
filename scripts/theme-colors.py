@@ -43,10 +43,16 @@ KEEP = {"17181d", "15161a"}
 
 # Hand-tuned dark values, where the formula isn't quite right.
 OVERRIDES = {
-    "ffffff": "#1f1f1e",  # page background
-    "fbfbfa": "#232322",  # paper (side panel)
-    "1a1a1a": "#ececea",  # ink
-    "e2552d": "#ef6a43",  # accent
+    "ffffff": "#121215",  # page background: near-black, a touch cool
+    "fbfbfa": "#16161a",  # paper (side panel)
+    "f0f0ec": "#1c1c21",  # wash
+    "f1f1ee": "#1e1e23",  # bubble
+    "ecece8": "#202026",  # active row
+    "e4e4df": "#26262c",  # line
+    "dcdcd6": "#2d2d34",  # line2
+    "1a1a1a": "#ededf0",  # ink
+    "e2552d": "#f0714b",  # accent
+    "b8441f": "#f59a78",  # accent as text
 }
 
 # A hex colour where CSS or a style value would have one, not a link
@@ -113,9 +119,13 @@ def dark(h: str) -> str:
         C2 = C
     else:
         # Greys and pale tints: flip the lightness.
-        L2 = 0.93 - (L - 0.18) / 0.82 * 0.715
-        L2 = min(max(L2, 0.2), 0.95)
+        L2 = 0.93 - (L - 0.18) / 0.82 * 0.77
+        L2 = min(max(L2, 0.16), 0.95)
         C2 = C * (0.85 if L > 0.85 else 1.0)
+        # Near-greys that become dark surfaces get a faint cool tint, so
+        # dark mode reads as deep blue-black rather than muddy brown.
+        if C < 0.02 and L2 < 0.45:
+            C2, H = 0.008, 275.0
     rgb2 = from_oklch(L2, C2, H)
     while not in_gamut(rgb2) and C2 > 0.001:
         C2 *= 0.95

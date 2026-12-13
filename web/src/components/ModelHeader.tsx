@@ -108,7 +108,7 @@ export function ModelHeader({ tab }: { tab: Tab }) {
 								whiteSpace: "nowrap",
 								color: on ? C.ink : C.quiet,
 								fontWeight: on ? 600 : 400,
-								boxShadow: on ? `inset 0 -2px 0 ${C.ink}` : undefined,
+								boxShadow: on ? "inset 0 -2px 0 var(--q-accent)" : undefined,
 								transition: "color .15s",
 							}}
 						>

@@ -208,7 +208,7 @@ function SettingsLayout() {
 							className: "",
 							style: {
 								...linkStyle,
-								background: "var(--q-c-ecece8)",
+								background: "var(--q-accent-soft)",
 								fontWeight: 500,
 							},
 						}}
@@ -275,7 +275,7 @@ function SettingsLayout() {
 								style: {
 									color: C.ink,
 									fontWeight: 600,
-									boxShadow: `inset 0 -2px 0 ${C.ink}`,
+									boxShadow: "inset 0 -2px 0 var(--q-accent)",
 								},
 							}}
 						>

@@ -174,7 +174,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 }
 
 /* Focus rings fade in rather than snapping. */
-:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--q-accent); outline-offset: 2px; }
 .q-field:focus { outline: none; border-color: var(--color-ink) !important; box-shadow: 0 0 0 3px rgba(26,26,26,.08); }
 
 /* The message box lifts a little when you're typing in it. */
@@ -256,7 +256,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 @media (hover: hover) {
   .q-rail-item:hover { color: var(--q-c-ffffff) !important; }
   .q-rail-item:hover > span { background-color: rgba(255,255,255,.08); }
-  .q-rail-item[aria-current="page"]:hover > span { background-color: rgba(255,255,255,.16); }
+  .q-rail-item[aria-current="page"]:hover > span { background-color: rgba(240,113,75,.32); }
 }
 .q-rail-item:active > span { transform: scale(.94); }
 
@@ -836,3 +836,17 @@ body:has(.q-panel-sheet[data-open="true"]) .q-install-tip { display: none !impor
 .q-indeterminate::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 35%; border-radius: 4px; background: var(--q-c-1a1a17); animation: q-indet 1.3s var(--q-ease) infinite; }
 @keyframes q-indet { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 @media (prefers-reduced-motion: reduce) { .q-indeterminate::after { animation: none; width: 100%; opacity: .35; } }
+
+/* Accent: Quill's coral, used sparingly for focus, the current place and links */
+:root {
+  --q-accent: var(--q-c-e2552d);
+  --q-accent-text: var(--q-c-b8441f);
+  --q-accent-soft: color-mix(in oklab, var(--q-c-e2552d) 9%, transparent);
+  --q-accent-line: color-mix(in oklab, var(--q-c-e2552d) 40%, transparent);
+}
+::selection { background: color-mix(in oklab, var(--q-c-e2552d) 26%, transparent); }
+a.q-link, button.q-link { color: var(--q-accent-text); text-decoration-color: var(--q-accent-line); text-underline-offset: 3px; }
+a.q-link:hover, button.q-link:hover { text-decoration-color: currentColor; }
+input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color: var(--q-c-e2552d); }
+/* In dark mode the rail sits a shade below the page, with a hairline edge */
+:root[data-theme="dark"] .q-rail { background: #0a0a0d !important; box-shadow: inset -1px 0 0 rgba(255,255,255,.05); } /* theme: keep */

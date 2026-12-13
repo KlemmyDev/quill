@@ -278,7 +278,7 @@ export function Rail({
 	const cls = "q-rail-item";
 	const box = (on: boolean) => ({
 		...railIcon,
-		background: on ? "rgba(255,255,255,.13)" : undefined,
+		background: on ? "rgba(240,113,75,.24)" : undefined, // theme: keep
 	});
 	return (
 		<nav
