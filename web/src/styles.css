@@ -328,7 +328,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 /* ---------- Phones: floating top bar and action sheet ----------
    On a phone the chat runs edge to edge; the chats button, title and actions
    float over it as small frosted pills, and the conversation scrolls under. */
-.q-phonebar { display: none; }
+.q-phonebar, .q-floatback-bar, .q-floatback-space { display: none; }
 /* Liquid glass, kept quiet: a light see-through tint, soft blur, a faint top
    edge and a gentle shadow, so the page shows through as it scrolls. */
 .q-glass, .q-show-panel {
@@ -373,7 +373,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 .q-phonebar .q-glass { animation: q-glass-in 420ms cubic-bezier(.32,1.28,.5,1) both; }
 .q-phonebar-group { animation-delay: 80ms !important; }
 @media (prefers-reduced-motion: reduce) {
-  .q-phonebar .q-glass { animation: none !important; }
+  .q-phonebar .q-glass, .q-floatback { animation: none !important; }
   .q-glass, .q-glass :is(a, button) { transition: none; }
 }
 @media (max-width: 640px) {
@@ -417,6 +417,19 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
   /* Plain back link at the top of phone pages (settings, artifacts, code). */
   .q-pageback { display: flex !important; align-items: center; flex: none; min-height: 52px; padding: env(safe-area-inset-top) 8px 0; }
   .q-pageback-link { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 10px 0 4px; border-radius: 12px; color: var(--color-ink); text-decoration: none; font-size: 16px; }
+  /* Settings sub-pages: a round glass back button floats over the page. */
+  .q-floatback-bar {
+    display: block !important; position: sticky; top: 0; z-index: 8; height: 0; flex: none;
+    pointer-events: none;
+  }
+  .q-floatback {
+    position: absolute; top: calc(env(safe-area-inset-top) + 12px); left: 16px;
+    width: 48px; height: 48px; border-radius: 50%; box-sizing: border-box;
+    display: grid; place-items: center; text-decoration: none; pointer-events: auto;
+    animation: q-glass-in 420ms cubic-bezier(.32,1.28,.5,1) both;
+  }
+  .q-floatback:active { transform: scale(.92); }
+  .q-floatback-space { display: block !important; flex: none; height: calc(env(safe-area-inset-top) + 68px); }
   /* Room at the top so the first message clears the bar. */
   .q-thread { padding-top: 74px !important; }
   .q-start { padding-top: calc(4vh + 62px) !important; }
