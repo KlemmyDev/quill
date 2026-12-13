@@ -430,6 +430,16 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
     padding: 0 16px 0 74px; pointer-events: none;
   }
   .q-phonebar > * { pointer-events: auto; }
+  /* The chat blurs as it scrolls up behind the buttons: a frosted band from
+     the top of the screen that thins out below them, like a native app. */
+  .q-phonebar::before {
+    content: ""; position: absolute; z-index: -1; pointer-events: none;
+    top: calc(-1 * (var(--q-safe-top) + 12px)); left: 0; right: 0;
+    height: calc(var(--q-safe-top) + 12px + 76px);
+    background: linear-gradient(color-mix(in srgb, var(--q-c-ffffff) 70%, transparent), color-mix(in srgb, var(--q-c-ffffff) 0%, transparent));
+    -webkit-backdrop-filter: blur(10px) saturate(1.4); backdrop-filter: blur(10px) saturate(1.4);
+    -webkit-mask-image: linear-gradient(#000 45%, transparent); mask-image: linear-gradient(#000 45%, transparent);
+  }
   .q-phonebar-mid { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px; }
   .q-phonebar-title {
     display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%;
