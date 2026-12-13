@@ -110,6 +110,9 @@ body {
      so its content gets the full width instead of a card inside a margin. */
   .q-unframe { border: 0 !important; background: transparent !important; padding: 0 !important; border-radius: 0 !important; }
   .q-card-pad { padding: 20px 18px !important; }
+  /* Updates: the running → new version path fits the card. */
+  .q-vpath { min-width: 0 !important; flex: 1 1 auto !important; max-width: none !important; width: 100%; }
+  .q-vpath > div:first-child, .q-vpath > div:last-child { min-width: 0 !important; }
 }
 
 /* ---------- Motion ----------
