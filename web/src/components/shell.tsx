@@ -749,26 +749,29 @@ export function PhoneTabs({
 	] as const;
 	return (
 		<nav aria-label="Main" className="q-tabbar q-show-phone">
-			{tabs.map((t) => {
-				const on = t.key === active;
-				return (
-					<Link
-						key={t.key}
-						to={t.to}
-						aria-current={on ? "page" : undefined}
-						className="q-tab"
-					>
-						<span className="q-tab-icon">
+			<div className="q-tabbar-pill">
+				{tabs.map((t) => {
+					const on = t.key === active;
+					return (
+						<Link
+							key={t.key}
+							to={t.to}
+							aria-current={on ? "page" : undefined}
+							aria-label={t.label}
+							className="q-tab"
+						>
 							{t.icon({
-								size: 21,
+								size: 20,
 								width: on ? 2.1 : 1.8,
-								color: on ? "var(--q-accent)" : C.quiet,
+								color: on ? "var(--q-accent-text)" : C.quiet,
 							})}
-						</span>
-						{t.label}
-					</Link>
-				);
-			})}
+							<span className="q-tab-label" aria-hidden="true">
+								{t.label}
+							</span>
+						</Link>
+					);
+				})}
+			</div>
 		</nav>
 	);
 }
