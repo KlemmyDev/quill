@@ -260,6 +260,26 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 
 /* Page changes crossfade (browsers with view transitions). */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 180ms; animation-timing-function: ease; }
+/* Phones: the floating buttons stay put through a page change (their icons
+   crossfade in place), and an open chats drawer slides away instead of
+   ghosting over the next page. */
+@media (max-width: 640px) {
+  .q-show-panel, .q-floatback, .q-viewer-back { view-transition-name: q-nav-btn; }
+  .q-phonebar-group, .q-floatback-actions, .q-viewer-actions { view-transition-name: q-nav-actions; }
+  .q-panel-sheet > aside { view-transition-name: q-sheet; }
+  .q-panel-sheet > .q-scrim { view-transition-name: q-scrim; }
+}
+::view-transition-group(q-nav-btn), ::view-transition-group(q-nav-actions) { animation-duration: 220ms; animation-timing-function: var(--q-ease); }
+::view-transition-old(q-nav-btn), ::view-transition-new(q-nav-btn),
+::view-transition-old(q-nav-actions), ::view-transition-new(q-nav-actions) { animation-duration: 180ms; }
+::view-transition-group(q-sheet), ::view-transition-group(q-scrim) { animation: none; }
+::view-transition-new(q-sheet), ::view-transition-new(q-scrim) { animation: none; opacity: 0; }
+/* Leaving the chats for another section: the drawer's picture slides away.
+   Staying in chats, the drawer itself is still there and slides closed. */
+::view-transition-old(q-sheet) { animation: none; }
+::view-transition-old(q-sheet):only-child { animation: q-sheet-away var(--q-slow) var(--q-ease) both; }
+::view-transition-old(q-scrim) { animation: q-in var(--q-slow) ease reverse both; }
+@keyframes q-sheet-away { to { transform: translateX(-100%); } }
 
 @media (prefers-reduced-motion: reduce) {
   *:not(.q-spin), *::before, *::after {
@@ -268,6 +288,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
     transition-duration: 1ms !important;
   }
   ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+  ::view-transition-old(*), ::view-transition-new(*), ::view-transition-group(*) { animation: none !important; }
 }
 
 /* ---------- Updates page ---------- */
