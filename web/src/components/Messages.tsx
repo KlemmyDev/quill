@@ -5,6 +5,7 @@ import remarkGfm from "remark-gfm";
 import {
 	attachmentsOf,
 	carriedFrom,
+	isPicture,
 	learnedMemories,
 	type Message,
 	usedMemories,
@@ -18,7 +19,7 @@ import { RichText } from "./Artifacts";
 import { AskCard } from "./AskCard";
 import { ApprovalCard, ToolSteps } from "./Connectors";
 import { MemoryChips } from "./MemoryChips";
-import { attachmentDetail, C, FileChip, Icon } from "./shell";
+import { attachmentDetail, C, FileChip, Icon, SentPicture } from "./shell";
 
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
 	return (
@@ -38,7 +39,9 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
 });
 
 export function UserBubble({ m, animate }: { m: Message; animate?: boolean }) {
-	const files = attachmentsOf(m);
+	const all = attachmentsOf(m);
+	const pictures = all.filter(isPicture);
+	const files = all.filter((f) => !isPicture(f));
 	return (
 		<div
 			data-mid={m.id}
@@ -52,6 +55,20 @@ export function UserBubble({ m, animate }: { m: Message; animate?: boolean }) {
 				gap: 8,
 			}}
 		>
+			{pictures.length > 0 && (
+				<div
+					style={{
+						display: "flex",
+						flexWrap: "wrap",
+						gap: 8,
+						justifyContent: "flex-end",
+					}}
+				>
+					{pictures.map((f) => (
+						<SentPicture key={f.id} file={f} />
+					))}
+				</div>
+			)}
 			{files.length > 0 && (
 				<div
 					style={{

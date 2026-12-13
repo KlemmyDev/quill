@@ -82,6 +82,11 @@ pub fn system_prompt_for(user: &User, today: &str, about: Option<&str>, mesh: bo
                 "\n\nFor homework, explain the idea fully with an example, then let them try a similar one."
             }
         });
+        p.push_str(
+            "\n\nIf they send a photo of homework, the same rule applies. Say which question you \
+             are looking at, or ask which one if there are several. If part of it is hard to read, \
+             ask them to take the photo again, closer.",
+        );
         if user.early_reader() {
             p.push_str(
                 "\n\nThey are just learning to read. Their messages often come from talking, so \

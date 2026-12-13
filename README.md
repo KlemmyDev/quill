@@ -14,6 +14,8 @@ browser and on iPads from the Home Screen. Nothing leaves your network.
 - **Built for local models.** Replies stream as they're written, and only as
   many people chat at once as the model has slots. Long chats are trimmed to
   fit the context window. When the slots are full, people wait in a queue.
+  With a vision model, Quill can look at pictures too, like a photo of
+  homework. See [Pictures](#pictures).
 
 The design is on the [Quill design canvas](https://claude.ai/artifact/9awLqLmjzVFGCHMNTpoiow),
 and the screens are built to match it.
@@ -224,6 +226,31 @@ accounts → Reading** (by default, under 8 means "just starting").
 - Microphones need Quill on HTTPS (your nginx), as Safari only allows them on
   secure pages.
 
+## Pictures
+
+Anyone can attach a picture to a message: a photo of homework, a screenshot,
+a label to read. On an iPad the attach button offers the camera too.
+
+- **It needs a vision model.** Load one with its projector file, for example
+  `llama-server -m gemma-3-12b.gguf --mmproj mmproj-gemma-3-12b.gguf --jinja ...`
+  (Gemma 3, Qwen2.5-VL and Mistral Small 3.1 all work). Settings → Model and
+  server shows "sees pictures" when llama.cpp says the model can. If it says it
+  can't, Quill refuses a picture as soon as it's attached, with a note on what
+  to change, rather than after it's sent.
+- **Pictures are made smaller.** The browser shrinks camera photos (iPhone HEIC
+  included) before uploading, and Quill scales every picture to at most 1280
+  pixels on its longest side and saves it as JPEG (PNG if it has see-through
+  parts). That's enough to read a worksheet and costs the model about 1,500
+  tokens per picture.
+- **The newest 6 pictures in a chat go to the model.** Older ones are named in
+  words only, so a long homework chat doesn't fill up with photos. Chat
+  summaries note "[sent a picture]".
+- **Pictures take the careful route** on Auto, since the quick model is often a
+  small text-only helper.
+- **Kids:** homework photos follow the same hints-first rule, and Quill says
+  which question it's looking at. Parents see the pictures when they read a
+  kid's chat.
+
 ## Routing and model testing
 
 Settings → Model and server, admins only:
@@ -327,12 +354,13 @@ Phase 1 is done:
 - family chat, accounts and roles, setup, settings and memory notes
 - attaching PDFs, Word documents (.docx) and text files to a message. Quill
   reads the text when the file is uploaded and keeps the file in the person's
-  own folder (`users/<name>/uploads`). Pictures need a vision model and come later.
+  own folder (`users/<name>/uploads`).
 - "New chat with a summary" when a chat gets long
 - kids' hours: allowed times and a daily limit for school days and weekends,
   a "Quill is resting" screen, and asking a parent for 15 more minutes
 - a "Model offline" marker, and Home Screen icons for iPads
 
-Since then: artifacts with family sharing, Code mode, and connectors
-(Proxmox, GitHub and MCP servers). Since then also: the kids' iPad screens and voice. Still to come: the parent review flow and the rest of the admin model settings. The build
-plan has the full list of phases.
+Since then: artifacts with family sharing, Code mode, connectors (Proxmox,
+GitHub and MCP servers), the kids' iPad screens and voice, looking after the
+kids, the admin model settings, MeshChats and pictures (with a vision model).
+The build plan has the full list of phases.

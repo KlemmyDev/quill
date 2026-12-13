@@ -108,7 +108,8 @@ async fn run(s: &AppState, user: &User, chat_id: &str, slot: usize) -> anyhow::R
     for &i in fold {
         let m = &history[i];
         let who = if m.role == "user" { user.display_name.as_str() } else { "Quill" };
-        transcript.push_str(&format!("{who}: {}\n\n", m.content.chars().take(4000).collect::<String>()));
+        let pics = crate::files::picture_note(m.attachments.as_deref());
+        transcript.push_str(&format!("{who}: {}{pics}\n\n", m.content.chars().take(4000).collect::<String>()));
     }
     // One request has to fit: keep the newest part if it's too long.
     let budget = slot.saturating_sub(1500) * CHARS_PER_TOKEN;
@@ -124,7 +125,7 @@ async fn run(s: &AppState, user: &User, chat_id: &str, slot: usize) -> anyhow::R
         format!("The summary so far:\n{earlier}\n\nWhat was said after that:\n\n{transcript}\n\nWrite one updated summary that covers both.")
     };
     let messages = vec![
-        ChatMessage {
+        ChatMessage { images: vec![],
             role: "system".into(),
             content: format!(
                 "You keep a running summary of a long chat between {name} and Quill, their family's assistant, \
@@ -134,7 +135,7 @@ async fn run(s: &AppState, user: &User, chat_id: &str, slot: usize) -> anyhow::R
                 name = user.display_name
             ),
         },
-        ChatMessage { role: "user".into(), content: ask },
+        ChatMessage { images: vec![], role: "user".into(), content: ask },
     ];
 
     // Wait for a free slot like any reply, so this never jumps the queue.

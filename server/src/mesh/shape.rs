@@ -162,7 +162,7 @@ async fn shorten(s: &AppState, text: &str) -> Result<String, crate::error::AppEr
     let model = store::model_settings(&s.db, &s.cfg).await?;
     let _slot = s.slots.acquire_as(Holder::quill("Shortening a mesh reply"), |_| {}).await;
     let messages = vec![
-        ChatMessage {
+        ChatMessage { images: vec![],
             role: "system".into(),
             content: format!(
                 "Rewrite the message for a slow radio link in under {TARGET} characters. \
@@ -170,7 +170,7 @@ async fn shorten(s: &AppState, text: &str) -> Result<String, crate::error::AppEr
                  the main point. Reply with the rewritten message only."
             ),
         },
-        ChatMessage { role: "user".into(), content: text.to_string() },
+        ChatMessage { images: vec![], role: "user".into(), content: text.to_string() },
     ];
     llm::complete(&s.http, &model.base_url, &model.api_key, &model.model, messages, TARGET * 3).await
 }

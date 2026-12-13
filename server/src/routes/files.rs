@@ -11,7 +11,9 @@ use crate::{
     auth::ReadyUser,
     error::{AppError, AppResult},
     files::{self, Attachment, StoredFile},
+    llm,
     state::AppState,
+    store::{self, Role},
     util::{new_id, now},
 };
 
@@ -31,30 +33,72 @@ pub async fn upload(State(s): State<AppState>, ReadyUser(who): ReadyUser, Query(
     }
     let name = files::clean_name(&q.name);
     let kind = files::kind_of(&name, &body).map_err(|m| AppError::bad("unsupported", m))?;
-    let mime = files::mime_for(&kind, &name).to_string();
-    let bytes = body.to_vec();
-    let (text, pages) = tokio::task::spawn_blocking(move || files::extract(&kind, &bytes))
-        .await
-        .map_err(anyhow::Error::from)?
-        .map_err(|m| AppError::bad("unreadable", m))?;
-
-    let f = StoredFile { id: new_id(), user_id: who.user.id.clone(), chat_id: None, name, mime, size: body.len() as i64, pages, text, created_at: now() };
-    let path = files::path(&s.cfg.data_dir, &who.user.username, &f.id);
+    let id = new_id();
+    let path = files::path(&s.cfg.data_dir, &who.user.username, &id);
     if let Some(dir) = path.parent() {
         tokio::fs::create_dir_all(dir).await.map_err(anyhow::Error::from)?;
     }
-    tokio::fs::write(&path, &body).await.map_err(anyhow::Error::from)?;
+
+    let f = if kind == files::Kind::Picture {
+        // Say so now, not after sending, when the model is known not to see.
+        let model = store::model_settings(&s.db, &s.cfg).await?;
+        if llm::sees_pictures(&s.http, &model.base_url, &model.api_key, &model.model).await == Some(false) {
+            let msg = if who.user.role == Role::Admin {
+                "The model can't look at pictures. Load a vision model with its --mmproj file (see Settings → Model and server)."
+            } else {
+                "Quill's model can't look at pictures yet. Ask whoever looks after Quill to add one that can."
+            };
+            return Err(AppError::bad("no_vision", msg));
+        }
+        let bytes = body.to_vec();
+        let pic = tokio::task::spawn_blocking(move || files::prepare_picture(&bytes))
+            .await
+            .map_err(anyhow::Error::from)?
+            .map_err(|m| AppError::bad("unreadable", m))?;
+        tokio::fs::write(&path, &pic.bytes).await.map_err(anyhow::Error::from)?;
+        StoredFile {
+            id, user_id: who.user.id.clone(), chat_id: None, name, mime: pic.mime.into(), size: pic.bytes.len() as i64, pages: None, text: String::new(),
+            created_at: now(), width: Some(pic.width.into()), height: Some(pic.height.into()),
+        }
+    } else {
+        let mime = files::mime_for(&kind, &name).to_string();
+        let bytes = body.to_vec();
+        let (text, pages) = tokio::task::spawn_blocking(move || files::extract(&kind, &bytes))
+            .await
+            .map_err(anyhow::Error::from)?
+            .map_err(|m| AppError::bad("unreadable", m))?;
+        tokio::fs::write(&path, &body).await.map_err(anyhow::Error::from)?;
+        StoredFile { id, user_id: who.user.id.clone(), chat_id: None, name, mime, size: body.len() as i64, pages, text, created_at: now(), width: None, height: None }
+    };
     files::insert(&s.db, &f).await?;
     Ok(Json((&f).into()))
 }
 
-/// Download one of your own files.
+/// Download one of your own files, or one in the chat of a kid you look
+/// after (parents read kids' chats, pictures included). Pictures open in
+/// the browser; other files download.
 pub async fn download(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>) -> AppResult<Response> {
-    let f = files::own_file(&s.db, &who.user.id, &id).await?;
-    let bytes = tokio::fs::read(files::path(&s.cfg.data_dir, &who.user.username, &f.id)).await.map_err(|_| AppError::NotFound)?;
-    let disposition = format!("attachment; filename=\"{}\"", f.name.replace(['"', '\\'], "_"));
+    let f = files::by_id(&s.db, &id).await.map_err(|_| AppError::NotFound)?;
+    let owner = if f.user_id == who.user.id {
+        who.user.clone()
+    } else {
+        let owner = store::user_by_id(&s.db, &f.user_id).await.map_err(|_| AppError::NotFound)?;
+        if owner.role != Role::Kid || !who.can_manage(&owner) || f.chat_id.is_none() {
+            return Err(AppError::NotFound);
+        }
+        owner
+    };
+    let bytes = tokio::fs::read(files::path(&s.cfg.data_dir, &owner.username, &f.id)).await.map_err(|_| AppError::NotFound)?;
+    let how = if f.is_picture() { "inline" } else { "attachment" };
+    let disposition = format!("{how}; filename=\"{}\"", f.name.replace(['"', '\\'], "_"));
     Ok((
-        [(header::CONTENT_TYPE, f.mime), (header::CONTENT_DISPOSITION, disposition), (header::X_CONTENT_TYPE_OPTIONS, "nosniff".into())],
+        [
+            (header::CONTENT_TYPE, f.mime),
+            (header::CONTENT_DISPOSITION, disposition),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff".into()),
+            // A file never changes once uploaded.
+            (header::CACHE_CONTROL, "private, max-age=31536000, immutable".into()),
+        ],
         bytes,
     )
         .into_response())

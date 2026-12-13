@@ -180,7 +180,7 @@ async fn prompt_for(s: &AppState, admin: &User, q: &Question) -> Vec<ChatMessage
         system.push_str("\n\n");
         system.push_str(prompts::MAKE_ARTIFACT);
     }
-    vec![ChatMessage { role: "system".into(), content: system }, ChatMessage { role: "user".into(), content: q.text.clone() }]
+    vec![ChatMessage { images: vec![], role: "system".into(), content: system }, ChatMessage { images: vec![], role: "user".into(), content: q.text.clone() }]
 }
 
 async fn ask(s: &AppState, model: &str, msgs: Vec<ChatMessage>, effort: Effort, kind: &str, kid: bool) -> Answer {
@@ -258,7 +258,7 @@ pub fn start(s: AppState, admin: User, model_a: String, model_b: String, qs: Vec
             // Same thinking as Auto would give this question, for both models.
             let route = routing::decide(
                 &rules,
-                &routing::Ask { text: &q.text, file_chars: 0, files: 0, retry: false, kid: q.kid, artifact: q.kind == "artifact" },
+                &routing::Ask { text: &q.text, file_chars: 0, files: 0, pictures: 0, retry: false, kid: q.kid, artifact: q.kind == "artifact" },
             );
             let effort = if route.mode == routing::Mode::Think { Effort::Medium } else { Effort::Off };
             for side in 0..2 {

@@ -145,6 +145,7 @@ def handler(args):
                     "default_generation_settings": gen,
                     "total_slots": args.slots,
                     "chat_template": "{% if tools %}...{% endif %}",
+                    **({} if args.vision == "unknown" else {"modalities": {"vision": args.vision == "yes", "audio": False}}),
                 })
             else:
                 self._json({"error": "not found"}, 404)
@@ -156,6 +157,17 @@ def handler(args):
                 return self._json({"error": "not found"}, 404)
             n = int(self.headers.get("content-length", 0))
             req = json.loads(self.rfile.read(n) or b"{}")
+            # Pictures come as OpenAI content parts: flatten them to text and count them.
+            pictures = []
+            for m in req.get("messages", []):
+                if isinstance(m.get("content"), list):
+                    for part in m["content"]:
+                        if part.get("type") == "image_url":
+                            url = part["image_url"]["url"]
+                            pictures.append((url.split(";")[0].removeprefix("data:"), len(url)))
+                    m["content"] = " ".join(x.get("text", "") for x in m["content"] if x.get("type") == "text")
+            if pictures and args.vision == "no":
+                return self._json({"error": {"code": 500, "message": "image input is not supported - hint: if this is unexpected, you may need to provide the mmproj", "type": "server_error"}}, 500)
             if req.get("chat_template_kwargs") or req.get("reasoning_effort"):
                 print("thinking:", req.get("chat_template_kwargs"), req.get("reasoning_effort"), "| model:", req.get("model"), "| temperature:", req.get("temperature"), flush=True)
             if req.get("tools"):
@@ -194,6 +206,9 @@ def handler(args):
                 text = "Sounds fun!\n\n<ask question=\"How long is the trip?\">\n- A weekend\n- One week\n- Two weeks or more\n</ask>"
             else:
                 text = f"You said: {last}\n\nThis is the fake model talking. Everything works."
+            if pictures:
+                seen = ", ".join(f"{kind} ({size // 1024} KB as text)" for kind, size in pictures)
+                text = f"I can see {len(pictures)} picture{'s' if len(pictures) != 1 else ''} in this chat: {seen}.\n\nYou said: {last}"
             if "Sum up this chat" in last:
                 text = "- Tess is planning December school events.\n- Book Week parade is Friday 18 December."
             files = re.findall(r'<file name="([^"]+)"', last)
@@ -241,6 +256,8 @@ if __name__ == "__main__":
     p.add_argument("--fail-first", type=int, default=0, help="fail this many chat replies with a 500 first")
     p.add_argument("--props", default="default", choices=["default", "params", "none", "swap"],
                    help="where /props puts the context size (builds differ)")
+    p.add_argument("--vision", default="yes", choices=["yes", "no", "unknown"],
+                   help="whether /props says the model sees pictures (unknown: leaves it out, like older builds)")
     a = p.parse_args()
     TEXT_TOOLS = a.text_tools
     print(f"fake llama-server on http://127.0.0.1:{a.port}")
