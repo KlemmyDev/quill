@@ -93,6 +93,7 @@ function KidLimits() {
 				to="/settings/kids/$kidId"
 				params={{ kidId }}
 				search={{}}
+				className="q-hide-phone"
 				style={{ fontSize: 13.5, color: C.quiet, textDecoration: "none" }}
 			>
 				‹ {kid ? `${kid.display_name}'s chats` : "Back"}

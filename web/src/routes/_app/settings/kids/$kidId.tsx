@@ -72,6 +72,7 @@ function KidChats() {
 				<div style={{ padding: "22px 18px 10px" }}>
 					<Link
 						to="/settings/kids"
+						className="q-hide-phone"
 						style={{ fontSize: 13.5, color: C.quiet, textDecoration: "none" }}
 					>
 						‹ Kids
