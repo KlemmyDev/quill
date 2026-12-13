@@ -14,9 +14,20 @@ static KEY: OnceLock<[u8; 32]> = OnceLock::new();
 
 pub fn init(data_dir: &Path) -> anyhow::Result<()> {
     let path = data_dir.join("secret.key");
+    // Only a missing file gets a new key. Anything else (unreadable, the
+    // wrong size) stops Quill, because replacing the key would make every
+    // saved connector key unreadable.
     let key: [u8; 32] = match std::fs::read(&path) {
         Ok(b) if b.len() == 32 => b.try_into().unwrap(),
-        _ => {
+        Ok(b) => anyhow::bail!(
+            "{} should be 32 bytes but is {}. Restore it from a backup, or delete it to start over (saved connector keys will then need entering again).",
+            path.display(),
+            b.len()
+        ),
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            anyhow::bail!("couldn't read {}: {e}", path.display())
+        }
+        Err(_) => {
             let k: [u8; 32] = rand::random();
             std::fs::write(&path, k)?;
             #[cfg(unix)]
