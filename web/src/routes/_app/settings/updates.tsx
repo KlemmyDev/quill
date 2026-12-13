@@ -691,6 +691,7 @@ function VersionPath({
 	return (
 		<div
 			aria-hidden="true"
+			className="q-vpath"
 			style={{
 				display: "flex",
 				alignItems: "center",
@@ -1022,13 +1023,30 @@ function Installing({
 							>
 								{s.name}
 							</span>
-							<span style={{ fontSize: 12, color: C.quiet, maxWidth: 150 }}>
+							<span
+								className="q-hide-phone"
+								style={{ fontSize: 12, color: C.quiet, maxWidth: 150 }}
+							>
 								{now_ && s.id === "build" && toolsNote ? toolsNote : s.hint}
 							</span>
 						</li>
 					);
 				})}
 			</ol>
+			{STEPS[at] && (
+				<p
+					className="q-show-phone"
+					style={{
+						margin: "12px 0 0",
+						fontSize: 13.5,
+						color: C.quiet,
+						textAlign: "center",
+					}}
+				>
+					<b style={{ color: C.ink, fontWeight: 600 }}>{STEPS[at].name}:</b>{" "}
+					{STEPS[at].id === "build" && toolsNote ? toolsNote : STEPS[at].hint}
+				</p>
+			)}
 
 			<div style={{ marginTop: 14 }}>
 				<button
@@ -1641,7 +1659,7 @@ function History({ data }: { data: UpdateStatus }) {
 						key={i}
 						style={{
 							display: "flex",
-							alignItems: "center",
+							alignItems: "flex-start",
 							gap: 14,
 							padding: "12px 0",
 							borderTop: i ? `1px solid ${C.line3}` : 0,
@@ -1684,10 +1702,32 @@ function History({ data }: { data: UpdateStatus }) {
 									{h.to && h.to !== h.from ? ` → ${short(h.to)}` : ""}
 								</span>
 								{h.by ? ` · by ${h.by}` : ""}
-								{h.error ? ` · ${h.error}` : ""}
+								<span className="q-show-phone">
+									{" · "}
+									{ago(h.finished_at)}
+									{h.started_at && h.finished_at
+										? ` · took ${clock(h.finished_at - h.started_at)}`
+										: ""}
+								</span>
 							</div>
+							{h.error && (
+								<div
+									style={{
+										marginTop: 6,
+										fontSize: 12.5,
+										color: "var(--q-c-b42318)",
+										fontFamily: C.mono,
+										wordBreak: "break-word",
+									}}
+								>
+									{h.error}
+								</div>
+							)}
 						</div>
-						<span style={{ fontSize: 13, color: C.quiet, flex: "none" }}>
+						<span
+							className="q-hide-phone"
+							style={{ fontSize: 13, color: C.quiet, flex: "none" }}
+						>
 							{ago(h.finished_at)}
 							{h.started_at && h.finished_at
 								? ` · ${clock(h.finished_at - h.started_at)}`
