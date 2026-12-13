@@ -131,13 +131,16 @@ pub struct ShelfItem {
     shelf_version: i64,
     /// Names of who it's shared with (only for my own, and for grown-ups).
     shared_with_names: Vec<String>,
+    /// Shared with me (or mine). False when a grown-up sees it as a parent.
+    for_me: bool,
 }
 
 fn can_see(a: &Artifact, viewer: &User, shared_with: &[String]) -> bool {
     a.user_id == viewer.id
         || (a.share_state.as_deref() == Some("shared") && shared_with.contains(&viewer.id))
-        // Grown-ups see kids' pending requests so they can decide.
-        || (a.share_state.as_deref() == Some("pending") && viewer.role.is_grown_up())
+        // Parents and admins see everything on the shelf, and kids' pending
+        // requests so they can decide.
+        || (a.share_state.is_some() && viewer.role.is_grown_up())
 }
 
 /// What's on my shelf: things shared with me, things I've shared, and, for
@@ -172,9 +175,10 @@ pub async fn shelf(State(s): State<AppState>, ReadyUser(who): ReadyUser) -> AppR
             vec![]
         };
         let new = !mine && matches!(seen.get(&a.id), Some(None));
+        let for_me = mine || with.contains(&who.user.id);
         let pending = a.share_state.as_deref() == Some("pending");
         a.shared_with = if mine { with } else { vec![] };
-        let item = ShelfItem { shelf_version: a.shelf_version(), owner: Person::from(owner), mine, new, shared_with_names: names, artifact: a };
+        let item = ShelfItem { shelf_version: a.shelf_version(), owner: Person::from(owner), mine, new, shared_with_names: names, for_me, artifact: a };
         if pending && !mine {
             requests.push(item);
         } else {
@@ -225,12 +229,13 @@ pub async fn shelf_get(State(s): State<AppState>, ReadyUser(who): ReadyUser, Pat
     } else {
         vec![]
     };
+    let for_me = mine || with.contains(&who.user.id);
     a.shared_with = if mine { with } else { vec![] };
     Ok(Json(ShelfDetail {
         can_manage: !mine && who.user.role.is_grown_up(),
         content: v.content,
         version_at: v.created_at,
-        item: ShelfItem { shelf_version: a.shelf_version(), owner: Person::from(&owner), mine, new: false, shared_with_names: names, artifact: a },
+        item: ShelfItem { shelf_version: a.shelf_version(), owner: Person::from(&owner), mine, new: false, shared_with_names: names, for_me, artifact: a },
     }))
 }
 
@@ -239,7 +244,8 @@ pub async fn copy(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id)
     let a = artifacts::any(&s.db, &id).await?.ok_or(AppError::NotFound)?;
     let with = artifacts::shared_with(&s.db, &a.id).await?;
     let mine = a.user_id == who.user.id;
-    if !mine && !(a.share_state.as_deref() == Some("shared") && with.contains(&who.user.id)) {
+    let on_shelf = a.share_state.as_deref() == Some("shared");
+    if !mine && !(on_shelf && (with.contains(&who.user.id) || who.user.role.is_grown_up())) {
         return Err(AppError::NotFound);
     }
     if !mine && !a.share_allow_copy {
@@ -316,7 +322,9 @@ mod tests {
         let pending = art("emma", Some("pending"));
         let with = vec!["leo".to_string()];
         assert!(can_see(&shared, &user("leo", Role::Kid), &with));
-        assert!(!can_see(&shared, &user("mom", Role::Parent), &with), "not shared with mom");
+        assert!(can_see(&shared, &user("mom", Role::Parent), &with), "parents see the whole shelf");
+        assert!(!can_see(&shared, &user("kit", Role::Kid), &with), "not shared with kit");
+        assert!(!can_see(&art("emma", None), &user("mom", Role::Parent), &[]), "private stays private");
         assert!(!can_see(&pending, &user("leo", Role::Kid), &with), "waiting for a parent");
         assert!(can_see(&pending, &user("mom", Role::Parent), &with), "parents decide");
         assert!(can_see(&art("emma", None), &user("emma", Role::Kid), &[]));

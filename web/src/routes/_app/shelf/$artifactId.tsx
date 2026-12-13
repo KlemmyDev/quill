@@ -264,6 +264,12 @@ function Shared() {
 								lineHeight: 1.45,
 							}}
 						>
+							{!d.for_me && (
+								<li style={{ color: C.quiet }}>
+									Shared with {d.shared_with_names.join(", ") || "the family"}.
+									You can see it because you're a parent.
+								</li>
+							)}
 							<li>
 								You can use it. Only {d.mine ? "you" : name} can change it.
 							</li>

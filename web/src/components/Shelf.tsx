@@ -193,7 +193,9 @@ function ShelfTile({ i, delay }: { i: ShelfItem; delay: number }) {
 							}}
 						>
 							{i.mine ? "You" : i.owner.display_name} ·{" "}
-							{when(i.shared_at ?? i.updated_at)}
+							{i.for_me
+								? when(i.shared_at ?? i.updated_at)
+								: `for ${i.shared_with_names.join(", ") || "the family"}`}
 						</div>
 					</div>
 				</div>

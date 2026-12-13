@@ -32,6 +32,8 @@ export type ShelfItem = Artifact & {
 	new: boolean;
 	shelf_version: number;
 	shared_with_names: string[];
+	/** Shared with me (or mine). False when a parent sees it as a parent. */
+	for_me: boolean;
 };
 
 export type ShelfDetail = ShelfItem & {
