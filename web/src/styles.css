@@ -861,12 +861,13 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
    underneath. The current place sits in a soft coral pill. */
 .q-tabbar {
   flex: none; display: flex; justify-content: center;
-  padding: 0 16px max(12px, env(safe-area-inset-bottom));
+  /* Same side gaps and width as the message box (.q-dock on phones). */
+  padding: 0 10px max(12px, env(safe-area-inset-bottom));
   pointer-events: none;
 }
 .q-tabbar-pill {
   display: flex; align-items: center; gap: 4px;
-  width: 100%; max-width: 360px; padding: 5px;
+  width: 100%; max-width: 720px; padding: 5px;
   border-radius: 999px; pointer-events: auto;
   background: var(--q-glass-sheen), var(--q-glass-tint);
   -webkit-backdrop-filter: var(--q-glass-filter);
