@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useEscape, usePresence } from "#/lib/motion";
 import { C } from "./shell";
 
@@ -33,15 +34,23 @@ export function Dialog({
 		}
 	}, [open]);
 	if (!mounted) return null;
-	return (
+	// On <body>, so no page layer (or the phone's tab bar) can sit above it.
+	return createPortal(
 		<div
 			style={{
 				position: "fixed",
 				inset: 0,
 				zIndex: 100,
 				display: "grid",
+				// One row the height of the screen, so the dialog can't outgrow it.
+				gridTemplateRows: "minmax(0, 1fr)",
+				gridTemplateColumns: "minmax(0, 1fr)",
 				placeItems: "center",
-				padding: 20,
+				padding:
+					"max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom))",
+				// Sized to what's visible, so it fits above the keyboard too.
+				height: "var(--q-app-h, 100dvh)",
+				boxSizing: "border-box",
 			}}
 		>
 			<button
@@ -71,6 +80,11 @@ export function Dialog({
 				style={{
 					position: "relative",
 					width: "min(420px, 100%)",
+					// Never taller than the screen: the title and buttons stay put
+					// and the middle scrolls.
+					maxHeight: "100%",
+					display: "flex",
+					flexDirection: "column",
 					background: "var(--q-c-ffffff)",
 					borderRadius: 20,
 					padding: "22px 22px 18px",
@@ -87,17 +101,26 @@ export function Dialog({
 						fontWeight: 400,
 						fontSize: 28,
 						lineHeight: 1.15,
+						flex: "none",
 					}}
 				>
 					{title}
 				</h2>
 				{children && (
 					<div
+						className="q-dialog-body"
 						style={{
 							marginTop: 10,
 							fontSize: 15,
 							lineHeight: 1.5,
 							color: C.ink3,
+							flex: "1 1 auto",
+							minHeight: 0,
+							overflowY: "auto",
+							overscrollBehavior: "contain",
+							// Room for focus rings at the scroll edges.
+							margin: "10px -6px 0",
+							padding: "0 6px",
 						}}
 					>
 						{children}
@@ -109,12 +132,14 @@ export function Dialog({
 						justifyContent: "flex-end",
 						gap: 8,
 						marginTop: 20,
+						flex: "none",
 					}}
 				>
 					{actions}
 				</div>
 			</div>
-		</div>
+		</div>,
+		document.body,
 	);
 }
 

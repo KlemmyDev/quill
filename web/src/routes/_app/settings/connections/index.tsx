@@ -370,9 +370,28 @@ function Browse({
 							<ConnIcon kind={e.kind} name={e.name} size={36} />
 							<span style={{ flex: 1, minWidth: 0 }}>
 								<span
-									style={{ display: "block", fontWeight: 600, fontSize: 15 }}
+									style={{
+										display: "flex",
+										alignItems: "baseline",
+										flexWrap: "wrap",
+										columnGap: 8,
+										rowGap: 2,
+									}}
 								>
-									{e.name}
+									<span style={{ fontWeight: 600, fontSize: 15 }}>
+										{e.name}
+									</span>
+									<span
+										style={{
+											fontSize: 12,
+											color:
+												e.where === "internet" ? "var(--q-c-9a5b13)" : C.faint,
+										}}
+									>
+										{e.where === "internet"
+											? "Uses the internet"
+											: "On your network"}
+									</span>
 								</span>
 								<span
 									style={{
@@ -385,17 +404,6 @@ function Browse({
 								>
 									{e.blurb}
 								</span>
-							</span>
-							<span
-								style={{
-									fontSize: 12,
-									color: e.where === "internet" ? "var(--q-c-9a5b13)" : C.quiet,
-									flex: "none",
-								}}
-							>
-								{e.where === "internet"
-									? "Uses the internet"
-									: "On your network"}
 							</span>
 						</button>
 					))}
