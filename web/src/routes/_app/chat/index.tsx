@@ -1,11 +1,12 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { KidHome } from "#/components/Kid";
 import { TimeRequests } from "#/components/KidTime";
 import { PhoneBar } from "#/components/PhoneBar";
 import { C, ChatHeader, Composer, Mark } from "#/components/shell";
 import { ApiError, type Attachment, api } from "#/lib/api";
+import { connApi } from "#/lib/connectors";
 import { useMe } from "#/lib/session";
 import { startReply } from "#/lib/streams";
 
@@ -109,6 +110,18 @@ function NewChat() {
 	const [draft, setDraft] = useState("");
 	const [tools, setTools] = useState<string[]>([]);
 	const kid = me.role === "kid";
+	// Connectors this person set to "On in new chats" start switched on, once
+	// the list arrives; after that the message box's picker is in charge.
+	const conns = useQuery({ queryKey: ["connectors"], queryFn: connApi.list });
+	const [seeded, setSeeded] = useState(false);
+	useEffect(() => {
+		if (seeded || !conns.data) return;
+		setSeeded(true);
+		const auto = [...conns.data.mine, ...conns.data.shared]
+			.filter((c) => c.auto_on && c.status === "ok")
+			.map((c) => c.id);
+		if (auto.length) setTools((t) => [...new Set([...t, ...auto])]);
+	}, [conns.data, seeded]);
 
 	async function send(text: string, files: Attachment[] = []) {
 		setError(null);

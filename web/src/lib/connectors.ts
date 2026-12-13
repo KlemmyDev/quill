@@ -16,6 +16,8 @@ export interface ConnCard {
 	mine: boolean;
 	owner: string;
 	shared_with: number;
+	/** Switched on in this person's new chats. */
+	auto_on: boolean;
 }
 
 export interface ConnList {
@@ -116,6 +118,10 @@ export const connApi = {
 			"POST",
 			`/connectors/${id}/test`,
 		),
+	setAutoOn: (id: string, on: boolean) =>
+		request<{ ok: true; auto_on: boolean }>("PUT", `/connectors/${id}/auto`, {
+			on,
+		}),
 	remove: (id: string) => request<{ ok: true }>("DELETE", `/connectors/${id}`),
 	githubStart: () =>
 		request<{
