@@ -6,7 +6,7 @@ import {
 	useLocation,
 } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
-import { FloatBack, PageBack } from "#/components/PageBack";
+import { FloatBack } from "#/components/PageBack";
 import { C, initial, RoleBadge } from "#/components/shell";
 import { useMe } from "#/lib/session";
 
@@ -209,7 +209,7 @@ function SettingsLayout() {
 				}}
 			>
 				{atList ? (
-					<PageBack to="/chat" label="Chats" />
+					<FloatBack to="/chat" label="Chats" />
 				) : deeper && current ? (
 					<FloatBack to={current.to} label={current.label} />
 				) : (

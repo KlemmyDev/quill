@@ -45,7 +45,13 @@ function Rules() {
 		}
 	}
 	return (
-		<CodeShell>
+		<CodeShell
+			back={{
+				to: "/code/$projectId",
+				params: { projectId },
+				label: q.data?.project.name ?? "Project",
+			}}
+		>
 			<BackLink
 				to="/code/$projectId"
 				params={{ projectId }}

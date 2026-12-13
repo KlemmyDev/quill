@@ -111,7 +111,7 @@ function Shared() {
 				<Link
 					to="/artifacts"
 					search={{ tab: "shelf" }}
-					className="q-row"
+					className="q-row q-viewer-back"
 					aria-label="Back to the Family shelf"
 					style={{
 						display: "inline-flex",
