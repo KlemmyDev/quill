@@ -38,7 +38,7 @@ function AppShell() {
 				active={
 					pathname.startsWith("/settings")
 						? "settings"
-						: pathname.startsWith("/artifacts")
+						: pathname.startsWith("/artifacts") || pathname.startsWith("/shelf")
 							? "artifacts"
 							: "chats"
 				}

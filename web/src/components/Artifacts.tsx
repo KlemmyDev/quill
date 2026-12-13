@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+	type Artifact,
 	type ArtifactDetail,
 	type ArtifactKind,
 	artifactsApi,
@@ -11,10 +12,12 @@ import {
 	KIND_LABEL,
 	openArtifact,
 	type Segment,
+	shelfApi,
 	useOpenArtifact,
 } from "#/lib/artifacts";
 import { useEscape, usePresence } from "#/lib/motion";
 import { Markdown } from "./Messages";
+import { ShareDialog } from "./Sharing";
 import { C, Icon } from "./shell";
 
 /** Each kind of artifact has its own tile colour. */
@@ -581,6 +584,7 @@ function Panel({
 						onChange={setVersion}
 					/>
 					<span style={{ flex: 1 }} />
+					<ShareButton a={a} />
 					<Link
 						to="/artifacts/$artifactId"
 						aria-label="Full screen"
@@ -691,5 +695,155 @@ export function BackToChats({
 			</svg>
 			{compact ? <span className="q-hide-phone">{label}</span> : label}
 		</Link>
+	);
+}
+
+/** Opens the share dialog; shows where it stands on the shelf. */
+export function ShareButton({
+	a,
+	label = true,
+}: {
+	a: ArtifactDetail;
+	label?: boolean;
+}) {
+	const [open, setOpen] = useState(false);
+	const on = !!a.share_state;
+	return (
+		<>
+			<button
+				type="button"
+				className="q-btn"
+				onClick={() => setOpen(true)}
+				aria-label={on ? "Sharing settings" : "Share with the family"}
+				style={{
+					display: "inline-flex",
+					alignItems: "center",
+					gap: 6,
+					border: `1px solid ${on ? "#b7e0c8" : C.line}`,
+					background: on ? "#e8f5ee" : "#fff",
+					color: on ? "#1f7a4a" : C.ink,
+					borderRadius: 999,
+					padding: "6px 12px",
+					font: "inherit",
+					fontSize: 13,
+					fontWeight: 600,
+					cursor: "pointer",
+					whiteSpace: "nowrap",
+				}}
+			>
+				<svg
+					width="14"
+					height="14"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					strokeWidth="2.2"
+					strokeLinecap="round"
+					strokeLinejoin="round"
+					aria-hidden="true"
+				>
+					<path d="M16 8a3 3 0 1 0-2.8-4M8 12a3 3 0 1 0 0 .1M16 16a3 3 0 1 0 2.8 4M10.7 10.6l2.6-1.4M10.7 13.4l2.6 1.4" />
+				</svg>
+				{label && (
+					<span className={on ? undefined : "q-hide-phone"}>
+						{a.share_state === "pending" ? "Waiting" : on ? "Shared" : "Share"}
+					</span>
+				)}
+			</button>
+			<ShareDialog a={a} open={open} onClose={() => setOpen(false)} />
+		</>
+	);
+}
+
+/** A live, shrunken preview of an artifact for library tiles. */
+export function Thumb({ a, shelf = false }: { a: Artifact; shelf?: boolean }) {
+	const tone = KIND_TONE[a.kind];
+	const d = useQuery({
+		queryKey: ["thumb", a.id, a.versions, shelf],
+		queryFn: async () =>
+			shelf
+				? (await shelfApi.get(a.id, true)).content
+				: ((await artifactsApi.get(a.id)).history.at(-1)?.content ?? ""),
+		enabled: a.kind !== "markdown",
+		staleTime: 60_000,
+	});
+	if (a.kind === "markdown") {
+		return (
+			<div
+				style={{
+					position: "absolute",
+					inset: 0,
+					background: tone.bg,
+					padding: "18px 18px 0",
+				}}
+			>
+				<div
+					style={{
+						background: "#fff",
+						borderRadius: "10px 10px 0 0",
+						height: "100%",
+						padding: "14px 16px",
+						boxShadow: "0 2px 8px rgba(20,40,80,.08)",
+					}}
+				>
+					<div
+						style={{
+							height: 9,
+							width: "62%",
+							borderRadius: 4,
+							background: "#d5e2f4",
+							marginBottom: 10,
+						}}
+					/>
+					{[90, 80, 86, 70, 78].map((w) => (
+						<div
+							key={w}
+							style={{
+								height: 6,
+								width: `${w}%`,
+								borderRadius: 3,
+								background: "#ebf0f7",
+								marginBottom: 7,
+							}}
+						/>
+					))}
+				</div>
+			</div>
+		);
+	}
+	// A live, shrunken copy of the page. It can't be clicked or reach anything.
+	const doc = d.data;
+	if (!doc)
+		return (
+			<div style={{ position: "absolute", inset: 0, background: tone.bg }} />
+		);
+	return (
+		<div
+			style={{
+				position: "absolute",
+				inset: 0,
+				background: tone.bg,
+				overflow: "hidden",
+			}}
+		>
+			<iframe
+				title={`Preview of ${a.title}`}
+				aria-hidden="true"
+				tabIndex={-1}
+				loading="lazy"
+				srcDoc={frameDoc(a.kind, doc)}
+				sandbox="allow-scripts"
+				referrerPolicy="no-referrer"
+				style={{
+					border: 0,
+					width: "400%",
+					height: "400%",
+					transform: "scale(.25)",
+					transformOrigin: "0 0",
+					pointerEvents: "none",
+					background: "#fff",
+				}}
+			/>
+		</div>
 	);
 }

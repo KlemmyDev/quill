@@ -15,6 +15,7 @@ mod limits;
 mod memory;
 mod model;
 mod setup;
+mod sharing;
 mod updates;
 mod users;
 
@@ -65,6 +66,12 @@ pub fn router(state: AppState) -> Router {
         .route("/artifacts", get(artifacts::list))
         .route("/artifacts/{id}", get(artifacts::get).patch(artifacts::update).delete(artifacts::delete))
         .route("/artifacts/{id}/v/{v}/frame", get(artifacts::frame))
+        .route("/artifacts/{id}/share", put(sharing::share).delete(sharing::unshare))
+        .route("/artifacts/{id}/share/approve", post(sharing::approve))
+        .route("/artifacts/{id}/copy", post(sharing::copy))
+        .route("/family", get(sharing::family))
+        .route("/shelf", get(sharing::shelf))
+        .route("/shelf/{id}", get(sharing::shelf_get))
         .route("/chats", get(chats::list).post(chats::create))
         .route("/chats/{id}", get(chats::get).patch(chats::update).delete(chats::delete))
         .route("/chats/{id}/messages", post(chats::send))

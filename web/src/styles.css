@@ -424,3 +424,8 @@ button:not(:disabled):not(.q-row):active { transform: scale(.97); }
 .q-seg-live { animation: q-seg-live 1.2s ease-in-out infinite; }
 @keyframes q-seg-live { 50% { filter: brightness(1.18); } }
 @media (prefers-reduced-motion: reduce) { .q-seg-live { animation: none; } }
+@media (max-width: 760px) {
+	.q-shared { flex-direction: column !important; }
+	.q-shared > div:first-child { flex: 1 1 60% !important; }
+	.q-shared-side { width: auto !important; border-left: 0 !important; border-top: 1px solid var(--q-line, #e8e6e0); flex: none !important; max-height: 44%; }
+}

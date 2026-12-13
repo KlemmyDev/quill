@@ -36,6 +36,22 @@ export interface LiveReply {
 
 const live = new Map<string, LiveReply>();
 const lastContext = new Map<string, { used: number; size: number | null }>();
+/**
+ * Quill counts tokens roughly (characters / 3); the model counts them for
+ * real when a reply finishes. Per chat, how far off the rough count was last
+ * time, so live counts land close to the real one instead of jumping at the end.
+ */
+const scale = new Map<string, number>();
+
+/** Rough tokens of the reply written so far (its thinking included). */
+export function writtenTokens(reply: LiveReply) {
+	return Math.ceil((reply.text.length + reply.reasoning.length) / 3);
+}
+
+/** Multiply Quill's rough token counts by this to match the model's for a chat. */
+export function contextScale(chatId: string) {
+	return scale.get(chatId) ?? 1;
+}
 const listeners = new Set<() => void>();
 let version = 0;
 
@@ -58,10 +74,13 @@ export function useLiveReply(chatId: string) {
 	const reply = live.get(chatId);
 	// While a reply is being written, fill the ring as the words arrive.
 	if (reply && reply.phase !== "error" && reply.prompt !== undefined) {
-		const written = Math.ceil((reply.text.length + reply.reasoning.length) / 3);
+		const rough = reply.prompt + writtenTokens(reply);
 		return {
 			reply,
-			context: { used: reply.prompt + written, size: reply.size ?? null },
+			context: {
+				used: Math.round(rough * contextScale(chatId)),
+				size: reply.size ?? null,
+			},
 		};
 	}
 	return { reply, context: lastContext.get(chatId) };
@@ -200,7 +219,19 @@ export async function startReply(
 										() => void qc.invalidateQueries({ queryKey: key }),
 										ms,
 									);
-								if (e.context) lastContext.set(chatId, e.context);
+								if (e.context) {
+									lastContext.set(chatId, e.context);
+									const cur = live.get(chatId);
+									const rough =
+										cur?.prompt !== undefined
+											? cur.prompt + writtenTokens(cur)
+											: 0;
+									if (rough > 0 && e.context.used > 0)
+										scale.set(
+											chatId,
+											Math.min(2.5, Math.max(0.4, e.context.used / rough)),
+										);
+								}
 								live.delete(chatId);
 								emit();
 								break;

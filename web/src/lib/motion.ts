@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * Keep something on screen long enough to animate out.
@@ -41,4 +41,34 @@ export function useEscape(open: boolean, onClose: () => void) {
 		window.addEventListener("keydown", h);
 		return () => window.removeEventListener("keydown", h);
 	}, [open, onClose]);
+}
+
+/**
+ * A number that glides to each new value instead of jumping. A new value
+ * mid-glide carries on from what is on screen, so a count that changes many
+ * times a second (a reply streaming in) climbs smoothly, never backwards.
+ */
+export function useTween(target: number, ms = 500): number {
+	const [shown, setShown] = useState(target);
+	const cur = useRef(target);
+	useEffect(() => {
+		const from = cur.current;
+		if (from === target) return;
+		if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+			cur.current = target;
+			setShown(target);
+			return;
+		}
+		const start = performance.now();
+		let raf = 0;
+		const step = (t: number) => {
+			const k = Math.min(1, (t - start) / ms);
+			cur.current = from + (target - from) * (1 - (1 - k) ** 3);
+			setShown(cur.current);
+			if (k < 1) raf = requestAnimationFrame(step);
+		};
+		raf = requestAnimationFrame(step);
+		return () => cancelAnimationFrame(raf);
+	}, [target, ms]);
+	return shown;
 }

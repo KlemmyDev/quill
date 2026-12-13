@@ -1,18 +1,22 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { BackToChats, KIND_TONE, KindIcon, when } from "#/components/Artifacts";
+import { BackToChats, KindIcon, Thumb, when } from "#/components/Artifacts";
 import { ConfirmDialog, PromptDialog } from "#/components/Dialog";
+import { ShareBadge } from "#/components/Sharing";
+import { ShelfView } from "#/components/Shelf";
 import { C, Icon } from "#/components/shell";
 import {
 	type Artifact,
 	type ArtifactKind,
 	artifactsApi,
-	frameDoc,
 	KIND_LABEL,
+	shelfApi,
 } from "#/lib/artifacts";
 
 export const Route = createFileRoute("/_app/artifacts/")({
+	validateSearch: (s: Record<string, unknown>): { tab?: "shelf" } =>
+		s.tab === "shelf" ? { tab: "shelf" } : {},
 	component: Library,
 });
 
@@ -24,7 +28,12 @@ const FILTERS: { key: "all" | ArtifactKind; label: string }[] = [
 ];
 
 function Library() {
+	const { tab } = Route.useSearch();
+	const onShelf = tab === "shelf";
 	const q = useQuery({ queryKey: ["artifacts"], queryFn: artifactsApi.list });
+	const shelfQ = useQuery({ queryKey: ["shelf"], queryFn: shelfApi.list });
+	const shelfNew = (shelfQ.data?.items ?? []).filter((i) => i.new).length;
+	const requests = shelfQ.data?.requests.length ?? 0;
 	const [filter, setFilter] = useState<"all" | ArtifactKind>("all");
 	const [search, setSearch] = useState("");
 	const all = q.data?.artifacts ?? [];
@@ -76,10 +85,12 @@ function Library() {
 								letterSpacing: "-0.01em",
 							}}
 						>
-							My artifacts
+							{onShelf ? "Family shelf" : "My artifacts"}
 						</h1>
 						<p style={{ margin: "6px 0 0", color: C.quiet, fontSize: 15 }}>
-							Everything Quill has made for you. Private to you, saved at home.
+							{onShelf
+								? "Open anything to use it. Make your own copy to change it."
+								: "Everything Quill has made for you. Private to you, saved at home."}
 						</p>
 					</div>
 					<Link
@@ -103,114 +114,196 @@ function Library() {
 						new
 					</Link>
 				</header>
-				<div
+				<nav
+					aria-label="Artifacts"
 					style={{
-						display: "flex",
-						gap: 10,
-						alignItems: "center",
-						margin: "26px 0 20px",
-						flexWrap: "wrap",
+						display: "inline-flex",
+						gap: 4,
+						marginTop: 24,
+						padding: 4,
+						borderRadius: 999,
+						background: C.wash,
 					}}
 				>
-					<label
-						style={{
-							display: "flex",
-							alignItems: "center",
-							gap: 8,
-							background: "#fff",
-							border: `1px solid ${C.line}`,
-							borderRadius: 999,
-							padding: "0 14px",
-							minHeight: 40,
-							flex: "1 1 220px",
-							maxWidth: 340,
-						}}
-					>
-						{Icon.search({ size: 15, color: C.quiet })}
-						<input
-							value={search}
-							onChange={(e) => setSearch(e.target.value)}
-							placeholder="Search artifacts"
-							aria-label="Search artifacts"
-							style={{
-								border: 0,
-								outline: "none",
-								font: "inherit",
-								fontSize: 16,
-								flex: 1,
-								minWidth: 0,
-								background: "transparent",
-							}}
-						/>
-					</label>
-					<div
-						className="q-chip-row"
-						style={{ display: "flex", gap: 6, overflowX: "auto" }}
-					>
-						{FILTERS.map((f) => {
-							const n =
-								f.key === "all"
-									? all.length
-									: all.filter((a) => a.kind === f.key).length;
-							const on = filter === f.key;
-							return (
-								<button
-									key={f.key}
-									type="button"
-									aria-pressed={on}
-									onClick={() => setFilter(f.key)}
-									className="q-btn"
-									style={{
-										border: `1px solid ${on ? C.ink : C.line}`,
-										background: on ? C.ink : "#fff",
-										color: on ? "#fff" : C.ink,
-										borderRadius: 999,
-										padding: "0 14px",
-										minHeight: 36,
-										fontSize: 14,
-										font: "inherit",
-										cursor: "pointer",
-										whiteSpace: "nowrap",
-									}}
+					{(
+						[
+							[undefined, "Mine", all.length, 0],
+							[
+								"shelf",
+								"Family shelf",
+								shelfQ.data?.items.length ?? 0,
+								shelfNew + requests,
+							],
+						] as const
+					).map(([t, label, n, dot]) => {
+						const on = (t === "shelf") === onShelf;
+						return (
+							<Link
+								key={label}
+								to="/artifacts"
+								search={t ? { tab: t } : {}}
+								aria-current={on ? "page" : undefined}
+								style={{
+									display: "inline-flex",
+									alignItems: "center",
+									gap: 7,
+									padding: "8px 16px",
+									borderRadius: 999,
+									fontSize: 14.5,
+									fontWeight: 600,
+									textDecoration: "none",
+									color: on ? C.ink : C.quiet,
+									background: on ? "#fff" : "transparent",
+									boxShadow: on ? "0 1px 3px rgba(20,20,30,.12)" : "none",
+									transition: "background .2s, color .2s",
+								}}
+							>
+								{label}
+								<span
+									style={{ opacity: 0.55, fontVariantNumeric: "tabular-nums" }}
 								>
-									{f.label}
+									{n}
+								</span>
+								{dot > 0 && (
 									<span
+										title={`${dot} new`}
 										style={{
-											opacity: 0.55,
-											marginLeft: 6,
-											fontVariantNumeric: "tabular-nums",
+											minWidth: 18,
+											height: 18,
+											padding: "0 5px",
+											borderRadius: 9,
+											background: "#e07a2e",
+											color: "#fff",
+											fontSize: 11.5,
+											display: "grid",
+											placeItems: "center",
 										}}
 									>
-										{n}
+										{dot}
 									</span>
-								</button>
-							);
-						})}
-					</div>
-				</div>
-				{q.isLoading ? (
-					<div style={{ color: C.quiet, padding: 24 }}>Loading…</div>
-				) : all.length === 0 ? (
-					<Empty />
-				) : shown.length === 0 ? (
-					<div
-						style={{ color: C.quiet, padding: "40px 0", textAlign: "center" }}
-					>
-						Nothing matches that.
-					</div>
+								)}
+							</Link>
+						);
+					})}
+				</nav>
+				{onShelf ? (
+					<ShelfView data={shelfQ.data} loading={shelfQ.isLoading} />
 				) : (
-					<div
-						className="q-lib-grid"
-						style={{
-							display: "grid",
-							gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
-							gap: 18,
-						}}
-					>
-						{shown.map((a, i) => (
-							<Tile key={a.id} a={a} delay={Math.min(i, 12) * 30} />
-						))}
-					</div>
+					<>
+						<div
+							style={{
+								display: "flex",
+								gap: 10,
+								alignItems: "center",
+								margin: "26px 0 20px",
+								flexWrap: "wrap",
+							}}
+						>
+							<label
+								style={{
+									display: "flex",
+									alignItems: "center",
+									gap: 8,
+									background: "#fff",
+									border: `1px solid ${C.line}`,
+									borderRadius: 999,
+									padding: "0 14px",
+									minHeight: 40,
+									flex: "1 1 220px",
+									maxWidth: 340,
+								}}
+							>
+								{Icon.search({ size: 15, color: C.quiet })}
+								<input
+									value={search}
+									onChange={(e) => setSearch(e.target.value)}
+									placeholder="Search artifacts"
+									aria-label="Search artifacts"
+									style={{
+										border: 0,
+										outline: "none",
+										font: "inherit",
+										fontSize: 16,
+										flex: 1,
+										minWidth: 0,
+										background: "transparent",
+									}}
+								/>
+							</label>
+							<div
+								className="q-chip-row"
+								style={{ display: "flex", gap: 6, overflowX: "auto" }}
+							>
+								{FILTERS.map((f) => {
+									const n =
+										f.key === "all"
+											? all.length
+											: all.filter((a) => a.kind === f.key).length;
+									const on = filter === f.key;
+									return (
+										<button
+											key={f.key}
+											type="button"
+											aria-pressed={on}
+											onClick={() => setFilter(f.key)}
+											className="q-btn"
+											style={{
+												border: `1px solid ${on ? C.ink : C.line}`,
+												background: on ? C.ink : "#fff",
+												color: on ? "#fff" : C.ink,
+												borderRadius: 999,
+												padding: "0 14px",
+												minHeight: 36,
+												fontSize: 14,
+												font: "inherit",
+												cursor: "pointer",
+												whiteSpace: "nowrap",
+											}}
+										>
+											{f.label}
+											<span
+												style={{
+													opacity: 0.55,
+													marginLeft: 6,
+													fontVariantNumeric: "tabular-nums",
+												}}
+											>
+												{n}
+											</span>
+										</button>
+									);
+								})}
+							</div>
+						</div>
+						{q.isLoading ? (
+							<div style={{ color: C.quiet, padding: 24 }}>Loading…</div>
+						) : all.length === 0 ? (
+							<Empty />
+						) : shown.length === 0 ? (
+							<div
+								style={{
+									color: C.quiet,
+									padding: "40px 0",
+									textAlign: "center",
+								}}
+							>
+								Nothing matches that.
+							</div>
+						) : (
+							<div
+								className="q-lib-grid"
+								style={{
+									display: "grid",
+									gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
+									gap: 18,
+								}}
+							>
+								{shown.map((a, i) => (
+									<Tile key={a.id} a={a} delay={Math.min(i, 12) * 30} />
+								))}
+							</div>
+						)}
+					</>
 				)}
 			</div>
 		</main>
@@ -284,95 +377,6 @@ function Empty() {
 	);
 }
 
-function Thumb({ a }: { a: Artifact }) {
-	const tone = KIND_TONE[a.kind];
-	const d = useQuery({
-		queryKey: ["artifact", a.id],
-		queryFn: () => artifactsApi.get(a.id),
-		enabled: a.kind !== "markdown",
-		staleTime: 60_000,
-	});
-	if (a.kind === "markdown") {
-		return (
-			<div
-				style={{
-					position: "absolute",
-					inset: 0,
-					background: tone.bg,
-					padding: "18px 18px 0",
-				}}
-			>
-				<div
-					style={{
-						background: "#fff",
-						borderRadius: "10px 10px 0 0",
-						height: "100%",
-						padding: "14px 16px",
-						boxShadow: "0 2px 8px rgba(20,40,80,.08)",
-					}}
-				>
-					<div
-						style={{
-							height: 9,
-							width: "62%",
-							borderRadius: 4,
-							background: "#d5e2f4",
-							marginBottom: 10,
-						}}
-					/>
-					{[90, 80, 86, 70, 78].map((w) => (
-						<div
-							key={w}
-							style={{
-								height: 6,
-								width: `${w}%`,
-								borderRadius: 3,
-								background: "#ebf0f7",
-								marginBottom: 7,
-							}}
-						/>
-					))}
-				</div>
-			</div>
-		);
-	}
-	// A live, shrunken copy of the page. It can't be clicked or reach anything.
-	const doc = d.data?.history.at(-1)?.content;
-	if (!doc || !d.data)
-		return (
-			<div style={{ position: "absolute", inset: 0, background: tone.bg }} />
-		);
-	return (
-		<div
-			style={{
-				position: "absolute",
-				inset: 0,
-				background: tone.bg,
-				overflow: "hidden",
-			}}
-		>
-			<iframe
-				title={`Preview of ${a.title}`}
-				aria-hidden="true"
-				tabIndex={-1}
-				loading="lazy"
-				srcDoc={frameDoc(d.data.kind, doc)}
-				sandbox="allow-scripts"
-				referrerPolicy="no-referrer"
-				style={{
-					border: 0,
-					width: "400%",
-					height: "400%",
-					transform: "scale(.25)",
-					transformOrigin: "0 0",
-					pointerEvents: "none",
-					background: "#fff",
-				}}
-			/>
-		</div>
-	);
-}
-
 function Tile({ a, delay }: { a: Artifact; delay: number }) {
 	const qc = useQueryClient();
 	const [menu, setMenu] = useState(false);
@@ -405,6 +409,11 @@ function Tile({ a, delay }: { a: Artifact; delay: number }) {
 					}}
 				>
 					<Thumb a={a} />
+					{a.share_state && (
+						<span style={{ position: "absolute", left: 8, top: 8 }}>
+							<ShareBadge state={a.share_state} />
+						</span>
+					)}
 				</div>
 				<div
 					style={{

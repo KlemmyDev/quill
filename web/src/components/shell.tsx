@@ -6,7 +6,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, type Attachment, api, fileKind, fileSize } from "#/lib/api";
 import { setMakeArtifact } from "#/lib/artifacts";
-import { useEscape, usePresence } from "#/lib/motion";
+import { useEscape, usePresence, useTween } from "#/lib/motion";
 import { EffortPicker } from "./EffortPicker";
 
 export const C = {
@@ -1015,7 +1015,7 @@ export function Composer({
 	}
 
 	const pct = context?.size
-		? Math.min(100, Math.round((context.used / context.size) * 100))
+		? Math.min(100, (context.used / context.size) * 100)
 		: null;
 	const soon = { opacity: 0.4 } as const;
 
@@ -1291,6 +1291,11 @@ function ContextRing({
 	onClick?: () => void;
 	open?: boolean;
 }) {
+	// Glides between values; one decimal while it's small, so a short chat
+	// visibly fills instead of sitting on 1% and then hopping.
+	const shown = useTween(pct, 500);
+	const label = shown < 10 ? shown.toFixed(1) : String(Math.round(shown));
+	const said = Math.round(pct);
 	const c = 2 * Math.PI * 8;
 	const warn = pct >= 80;
 	const stroke = warn ? "#b45309" : C.ink;
@@ -1320,8 +1325,7 @@ function ContextRing({
 					stroke={stroke}
 					strokeWidth="3"
 					strokeLinecap="round"
-					strokeDasharray={`${((pct / 100) * c).toFixed(1)} ${c.toFixed(1)}`}
-					style={{ transition: "stroke-dasharray .6s var(--q-ease)" }}
+					strokeDasharray={`${((shown / 100) * c).toFixed(2)} ${c.toFixed(2)}`}
 				/>
 			</svg>
 			<span
@@ -1332,7 +1336,7 @@ function ContextRing({
 				}}
 			>
 				<span style={{ color: warn ? "#b45309" : C.ink3, fontWeight: 600 }}>
-					{pct}%
+					{label}%
 				</span>
 				<span className="q-hide-phone" style={{ fontWeight: 450 }}>
 					{" "}
@@ -1354,7 +1358,7 @@ function ContextRing({
 	};
 	if (!onClick)
 		return (
-			<span role="img" aria-label={`This chat is ${pct}% full`} style={style}>
+			<span role="img" aria-label={`This chat is ${said}% full`} style={style}>
 				{inner}
 			</span>
 		);
@@ -1365,7 +1369,7 @@ function ContextRing({
 			className="q-btn"
 			onClick={onClick}
 			aria-expanded={!!open}
-			aria-label={`This chat is ${pct}% full. Show what Quill has in mind`}
+			aria-label={`This chat is ${said}% full. Show what Quill has in mind`}
 			title="See what Quill has in mind for this chat"
 			style={{
 				...style,

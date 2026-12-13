@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { C, Icon } from "#/components/shell";
 import { api, type ContextPart, type ContextView } from "#/lib/api";
-import { useEscape, usePresence } from "#/lib/motion";
+import { useEscape, usePresence, useTween } from "#/lib/motion";
 import { useMe } from "#/lib/session";
 
 // What Quill has in mind for this chat, laid out so you can see it: a bar of
@@ -70,8 +70,11 @@ export function ContextViewer({
 	onJump,
 	summing,
 	writing,
+	scale = 1,
 }: {
 	chatId: string;
+	/** Brings Quill's rough counts in line with the model's (see contextScale). */
+	scale?: number;
 	/** Tokens of the reply written so far, while one is streaming. */
 	writing?: number;
 	/** Changes when the chat does, so the view refreshes. */
@@ -173,8 +176,8 @@ export function ContextViewer({
 			</div>
 			{data ? (
 				<Body
-					writing={writing}
-					data={data}
+					writing={(writing ?? 0) * scale}
+					data={scaled(data, scale)}
 					onClose={onClose}
 					onJump={() => {
 						onJump?.();
@@ -219,7 +222,8 @@ function Body({
 	const kept = data.parts.filter((p) => p.kept);
 	const used = kept.reduce((n, p) => n + p.tokens, 0) + writing;
 	const size = data.size ?? 0;
-	const pct = size ? Math.min(100, Math.round((used / size) * 100)) : null;
+	const shownUsed = useTween(used, 600);
+	const pct = size ? Math.min(100, Math.round((shownUsed / size) * 100)) : null;
 	const totals = useMemo(() => {
 		const t = { setup: 0, summary: 0, notes: 0, files: 0, messages: 0 };
 		for (const p of kept) t[groupOf(p)] += p.tokens;
@@ -874,30 +878,19 @@ function GroupDetail({
 
 /** Counts up to a number the first time it shows, then eases between values. */
 function CountUp({ value }: { value: number }) {
-	const [shown, setShown] = useState(0);
-	const from = useRef(0);
-	useEffect(() => {
-		const reduce = window.matchMedia(
-			"(prefers-reduced-motion: reduce)",
-		).matches;
-		if (reduce) {
-			setShown(value);
-			return;
-		}
-		const start = performance.now();
-		const a = from.current;
-		let raf = 0;
-		const step = (t: number) => {
-			const k = Math.min(1, (t - start) / 600);
-			const eased = 1 - (1 - k) ** 3;
-			setShown(a + (value - a) * eased);
-			if (k < 1) raf = requestAnimationFrame(step);
-			else from.current = value;
-		};
-		raf = requestAnimationFrame(step);
-		return () => cancelAnimationFrame(raf);
-	}, [value]);
-	return <>{fmt(shown)}</>;
+	return <>{fmt(useTween(value, 600))}</>;
+}
+
+/** The breakdown in the model's units, so it agrees with the ring. */
+function scaled(data: ContextView, k: number): ContextView {
+	if (k === 1) return data;
+	const r = (n: number) => Math.round(n * k);
+	return {
+		...data,
+		parts: data.parts.map((p) => ({ ...p, tokens: r(p.tokens) })),
+		reply_room: r(data.reply_room),
+		per_turn: data.per_turn ? r(data.per_turn) : data.per_turn,
+	};
 }
 
 /** The model didn't say how much one chat holds: explain, and let an admin set it. */

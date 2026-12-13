@@ -23,7 +23,14 @@ import { ApiError, api, compactionOf } from "#/lib/api";
 import { suggestFollowUps } from "#/lib/followups";
 import { usePresence } from "#/lib/motion";
 import { useMe } from "#/lib/session";
-import { clearError, startReply, stopReply, useLiveReply } from "#/lib/streams";
+import {
+	clearError,
+	contextScale,
+	startReply,
+	stopReply,
+	useLiveReply,
+	writtenTokens,
+} from "#/lib/streams";
 
 export const Route = createFileRoute("/_app/chat/$chatId")({
 	component: ChatPage,
@@ -419,13 +426,8 @@ function ChatPage() {
 									stick.current = false;
 								}}
 								summing={summing}
-								writing={
-									busy && reply
-										? Math.ceil(
-												(reply.text.length + reply.reasoning.length) / 3,
-											)
-										: undefined
-								}
+								writing={busy && reply ? writtenTokens(reply) : undefined}
+								scale={contextScale(chatId)}
 							/>
 							<Composer
 								key={chatId}

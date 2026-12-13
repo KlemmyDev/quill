@@ -27,6 +27,7 @@ import { Route as AppSettingsMemoryRouteImport } from './routes/_app/settings/me
 import { Route as AppSettingsModelRouteImport } from './routes/_app/settings/model'
 import { Route as AppSettingsStatusRouteImport } from './routes/_app/settings/status'
 import { Route as AppSettingsUpdatesRouteImport } from './routes/_app/settings/updates'
+import { Route as AppShelfArtifactIdRouteImport } from './routes/_app/shelf/$artifactId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -117,6 +118,11 @@ const AppSettingsUpdatesRoute = AppSettingsUpdatesRouteImport.update({
   path: '/updates',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppShelfArtifactIdRoute = AppShelfArtifactIdRouteImport.update({
+  id: '/shelf/$artifactId',
+  path: '/shelf/$artifactId',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -134,6 +140,7 @@ export interface FileRoutesByFullPath {
   '/settings/model': typeof AppSettingsModelRoute
   '/settings/status': typeof AppSettingsStatusRoute
   '/settings/updates': typeof AppSettingsUpdatesRoute
+  '/shelf/$artifactId': typeof AppShelfArtifactIdRoute
   '/artifacts/': typeof AppArtifactsIndexRoute
   '/chat/': typeof AppChatIndexRoute
 }
@@ -152,6 +159,7 @@ export interface FileRoutesByTo {
   '/settings/model': typeof AppSettingsModelRoute
   '/settings/status': typeof AppSettingsStatusRoute
   '/settings/updates': typeof AppSettingsUpdatesRoute
+  '/shelf/$artifactId': typeof AppShelfArtifactIdRoute
   '/artifacts': typeof AppArtifactsIndexRoute
   '/chat': typeof AppChatIndexRoute
 }
@@ -173,6 +181,7 @@ export interface FileRoutesById {
   '/_app/settings/model': typeof AppSettingsModelRoute
   '/_app/settings/status': typeof AppSettingsStatusRoute
   '/_app/settings/updates': typeof AppSettingsUpdatesRoute
+  '/_app/shelf/$artifactId': typeof AppShelfArtifactIdRoute
   '/_app/artifacts/': typeof AppArtifactsIndexRoute
   '/_app/chat/': typeof AppChatIndexRoute
 }
@@ -194,6 +203,7 @@ export interface FileRouteTypes {
     | '/settings/model'
     | '/settings/status'
     | '/settings/updates'
+    | '/shelf/$artifactId'
     | '/artifacts/'
     | '/chat/'
   fileRoutesByTo: FileRoutesByTo
@@ -212,6 +222,7 @@ export interface FileRouteTypes {
     | '/settings/model'
     | '/settings/status'
     | '/settings/updates'
+    | '/shelf/$artifactId'
     | '/artifacts'
     | '/chat'
   id:
@@ -232,6 +243,7 @@ export interface FileRouteTypes {
     | '/_app/settings/model'
     | '/_app/settings/status'
     | '/_app/settings/updates'
+    | '/_app/shelf/$artifactId'
     | '/_app/artifacts/'
     | '/_app/chat/'
   fileRoutesById: FileRoutesById
@@ -373,6 +385,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsUpdatesRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/shelf/$artifactId': {
+      id: '/_app/shelf/$artifactId'
+      path: '/shelf/$artifactId'
+      fullPath: '/shelf/$artifactId'
+      preLoaderRoute: typeof AppShelfArtifactIdRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -415,6 +434,7 @@ interface AppRouteChildren {
   AppChatRoute: typeof AppChatRouteWithChildren
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppArtifactsArtifactIdRoute: typeof AppArtifactsArtifactIdRoute
+  AppShelfArtifactIdRoute: typeof AppShelfArtifactIdRoute
   AppArtifactsIndexRoute: typeof AppArtifactsIndexRoute
 }
 
@@ -422,6 +442,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppChatRoute: AppChatRouteWithChildren,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppArtifactsArtifactIdRoute: AppArtifactsArtifactIdRoute,
+  AppShelfArtifactIdRoute: AppShelfArtifactIdRoute,
   AppArtifactsIndexRoute: AppArtifactsIndexRoute,
 }
 

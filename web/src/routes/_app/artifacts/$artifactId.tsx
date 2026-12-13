@@ -5,6 +5,7 @@ import {
 	ArtifactBody,
 	BackToChats,
 	KindIcon,
+	ShareButton,
 	VersionStepper,
 	when,
 } from "#/components/Artifacts";
@@ -172,6 +173,7 @@ function FullScreen() {
 								Open in new tab
 							</a>
 						)}
+						<ShareButton a={a} />
 						{a.chat_id && (
 							<Link
 								to="/chat/$chatId"

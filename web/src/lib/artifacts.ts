@@ -11,7 +11,57 @@ export interface Artifact {
 	created_at: number;
 	updated_at: number;
 	versions: number;
+	share_state: "pending" | "shared" | null;
+	share_allow_copy: boolean;
+	share_follow: boolean;
+	shared_at: number | null;
+	shared_with: string[];
+	copied_from: string | null;
 }
+
+export interface Person {
+	id: string;
+	display_name: string;
+	color: string;
+	role: "admin" | "parent" | "kid";
+}
+
+export type ShelfItem = Artifact & {
+	owner: Person;
+	mine: boolean;
+	new: boolean;
+	shelf_version: number;
+	shared_with_names: string[];
+};
+
+export type ShelfDetail = ShelfItem & {
+	content: string;
+	version_at: number;
+	can_manage: boolean;
+};
+
+export const shelfApi = {
+	family: () => request<Person[]>("GET", "/family"),
+	list: () =>
+		request<{ items: ShelfItem[]; requests: ShelfItem[] }>("GET", "/shelf"),
+	get: (id: string, peek = false) =>
+		request<ShelfDetail>("GET", `/shelf/${id}${peek ? "?peek=1" : ""}`),
+	share: (
+		id: string,
+		body: { with: string[]; allow_copy: boolean; follow: boolean },
+	) =>
+		request<{ state: "pending" | "shared" }>(
+			"PUT",
+			`/artifacts/${id}/share`,
+			body,
+		),
+	unshare: (id: string) =>
+		request<{ ok: true }>("DELETE", `/artifacts/${id}/share`),
+	approve: (id: string) =>
+		request<{ ok: true }>("POST", `/artifacts/${id}/share/approve`),
+	copy: (id: string) =>
+		request<{ id: string }>("POST", `/artifacts/${id}/copy`),
+};
 
 export interface ArtifactVersion {
 	version: number;

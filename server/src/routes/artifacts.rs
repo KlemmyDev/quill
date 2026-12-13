@@ -29,7 +29,8 @@ pub struct Detail {
 }
 
 pub async fn get(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>) -> AppResult<Json<Detail>> {
-    let a = artifacts::own(&s.db, &who.user.id, &id).await?.ok_or(AppError::NotFound)?;
+    let mut a = artifacts::own(&s.db, &who.user.id, &id).await?.ok_or(AppError::NotFound)?;
+    a.shared_with = artifacts::shared_with(&s.db, &a.id).await?;
     let history = artifacts::versions(&s.db, &a.id).await?;
     let chat_title: Option<String> = match &a.chat_id {
         Some(c) => sqlx::query_scalar("SELECT title FROM chats WHERE id = ?").bind(c).fetch_optional(&s.db).await?,

@@ -38,6 +38,43 @@ pub struct Artifact {
     /// Filled in by queries that join the versions.
     #[sqlx(default)]
     pub versions: i64,
+    /// Family shelf: None (private), "pending" (a kid's, waiting for a
+    /// parent) or "shared".
+    pub share_state: Option<String>,
+    pub share_allow_copy: bool,
+    pub share_follow: bool,
+    pub share_version: Option<i64>,
+    pub shared_at: Option<i64>,
+    pub copied_from: Option<String>,
+    /// Who it's shared with (filled in where needed).
+    #[sqlx(skip)]
+    pub shared_with: Vec<String>,
+}
+
+impl Artifact {
+    /// The version others on the shelf see.
+    pub fn shelf_version(&self) -> i64 {
+        if self.share_follow {
+            self.versions
+        } else {
+            self.share_version.unwrap_or(self.versions).min(self.versions).max(1)
+        }
+    }
+}
+
+pub async fn shared_with(db: &SqlitePool, id: &str) -> sqlx::Result<Vec<String>> {
+    sqlx::query_scalar("SELECT user_id FROM artifact_shares WHERE artifact_id = ?").bind(id).fetch_all(db).await
+}
+
+/// An artifact by id with its version count, whoever owns it.
+pub async fn any(db: &SqlitePool, id: &str) -> sqlx::Result<Option<Artifact>> {
+    sqlx::query_as(
+        "SELECT a.*, (SELECT COUNT(*) FROM artifact_versions v WHERE v.artifact_id = a.id) AS versions
+         FROM artifacts a WHERE a.id = ?",
+    )
+    .bind(id)
+    .fetch_optional(db)
+    .await
 }
 
 #[derive(Debug, Clone, Serialize, FromRow)]
