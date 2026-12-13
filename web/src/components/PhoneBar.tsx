@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { ConfirmDialog, PromptDialog } from "#/components/Dialog";
+import { useScrolled } from "#/components/FloatBar";
 import { C, Icon } from "#/components/shell";
 import { api, type Chat } from "#/lib/api";
 import { useEscape, usePresence } from "#/lib/motion";
@@ -14,12 +15,19 @@ import { useEscape, usePresence } from "#/lib/motion";
 export function PhoneBar({
 	chat,
 	onMemory,
+	context,
 }: {
 	chat?: Pick<Chat, "id" | "title" | "pinned">;
 	/** Opens "Memory for this chat". */
 	onMemory?: () => void;
+	/** How full the chat's context is, for the menu's context row. */
+	context?: { used: number; size: number | null };
 }) {
 	const [sheet, setSheet] = useState(false);
+	const pct =
+		context?.size && context.size > 0
+			? Math.min(100, (context.used / context.size) * 100)
+			: null;
 	const { data: status } = useQuery({
 		queryKey: ["status"],
 		queryFn: api.status,
@@ -27,22 +35,17 @@ export function PhoneBar({
 		staleTime: 20_000,
 	});
 	const offline = status ? !status.model_ok : false;
+	// The glass deepens once the conversation scrolls under it.
+	const bar = useRef<HTMLDivElement>(null);
+	useScrolled(
+		bar,
+		(el) => el.parentElement?.querySelector(".q-thread, .q-start") ?? null,
+	);
 
 	return (
-		<div className="q-phonebar q-show-phone">
+		<div ref={bar} className="q-phonebar q-show-phone">
 			<div className="q-phonebar-mid">
-				{chat ? (
-					<button
-						type="button"
-						className="q-glass q-phonebar-title"
-						onClick={() => setSheet(true)}
-						aria-haspopup="dialog"
-						aria-label={`${chat.title}. Chat options`}
-					>
-						<span className="q-phonebar-text">{chat.title}</span>
-						{Icon.down({ size: 14, color: C.quiet, width: 2.2 })}
-					</button>
-				) : (
+				{!chat && (
 					<span className="q-glass q-phonebar-title">
 						<span className="q-phonebar-text">
 							Quill{" "}
@@ -79,6 +82,9 @@ export function PhoneBar({
 						onClick={() => setSheet(true)}
 					>
 						{Icon.more({ size: 18, width: 2.4, color: C.ink })}
+						{pct !== null && pct >= 80 && (
+							<span className="q-phonebar-warn" aria-hidden="true" />
+						)}
 					</button>
 				</div>
 			)}
@@ -88,6 +94,8 @@ export function PhoneBar({
 					open={sheet}
 					onClose={() => setSheet(false)}
 					onMemory={onMemory}
+					context={context}
+					pct={pct}
 				/>
 			)}
 		</div>
@@ -100,8 +108,12 @@ function ChatSheet({
 	open,
 	onClose,
 	onMemory,
+	context,
+	pct,
 }: {
 	chat: Pick<Chat, "id" | "title" | "pinned">;
+	context?: { used: number; size: number | null };
+	pct: number | null;
 	open: boolean;
 	onClose: () => void;
 	onMemory?: () => void;
@@ -153,7 +165,7 @@ function ChatSheet({
 						<div className="q-action-group">
 							{onMemory && (
 								<SheetRow
-									icon={<MemoryIcon />}
+									icon={pct !== null ? <MiniRing pct={pct} /> : <MemoryIcon />}
 									onClick={() => {
 										onClose();
 										// After the sheet starts closing, so the memory sheet
@@ -161,7 +173,17 @@ function ChatSheet({
 										setTimeout(onMemory, 60);
 									}}
 								>
-									Memory for this chat
+									<span className="q-action-label">
+										Chat context
+										{context && (
+											<span className="q-action-sub">
+												{pct !== null
+													? `${pct < 10 ? pct.toFixed(1) : Math.round(pct)}% full · `
+													: ""}
+												{context.used.toLocaleString()} tokens
+											</span>
+										)}
+									</span>
 								</SheetRow>
 							)}
 							<SheetRow
@@ -274,6 +296,41 @@ function MemoryIcon() {
 		<svg {...stroke} stroke={C.ink2} aria-hidden="true">
 			<circle cx="12" cy="12" r="8" />
 			<path d="M12 4a8 8 0 0 1 8 8h-8z" />
+		</svg>
+	);
+}
+
+/** A small fill ring for the context row. */
+function MiniRing({ pct }: { pct: number }) {
+	const c = 2 * Math.PI * 8;
+	const warn = pct >= 80;
+	return (
+		<svg
+			width="20"
+			height="20"
+			viewBox="0 0 22 22"
+			aria-hidden="true"
+			style={{ transform: "rotate(-90deg)" }}
+		>
+			<circle
+				cx="11"
+				cy="11"
+				r="8"
+				fill="none"
+				stroke="var(--q-c-dcdcd6)"
+				strokeWidth="2.6"
+			/>
+			<circle
+				cx="11"
+				cy="11"
+				r="8"
+				fill="none"
+				stroke={warn ? "var(--q-c-b45309)" : C.ink}
+				strokeWidth="2.6"
+				strokeLinecap="round"
+				strokeDasharray={c}
+				strokeDashoffset={c * (1 - Math.max(pct, 2) / 100)}
+			/>
 		</svg>
 	);
 }

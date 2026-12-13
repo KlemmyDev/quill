@@ -1194,34 +1194,37 @@ export function Composer({
 				<EffortPicker />
 				{tools && <ConnectorPicker on={tools.on} onChange={tools.onChange} />}
 				<span style={{ flex: 1 }} />
-				{pct !== null ? (
-					<ContextRing pct={pct} onClick={onContext} open={contextOpen} />
-				) : (
-					onContext &&
-					context && (
-						<button
-							type="button"
-							data-context-ring
-							className="q-btn"
-							onClick={onContext}
-							aria-expanded={!!contextOpen}
-							style={{
-								border: 0,
-								background: contextOpen ? C.wash : "none",
-								borderRadius: 999,
-								padding: "0 10px",
-								minHeight: 36,
-								font: "inherit",
-								fontSize: 13,
-								fontWeight: 600,
-								color: C.quiet,
-								cursor: "pointer",
-							}}
-						>
-							Memory
-						</button>
-					)
-				)}
+				{/* On phones the context meter lives in the top bar's ⋯ menu. */}
+				<span className="q-hide-phone" style={{ display: "contents" }}>
+					{pct !== null ? (
+						<ContextRing pct={pct} onClick={onContext} open={contextOpen} />
+					) : (
+						onContext &&
+						context && (
+							<button
+								type="button"
+								data-context-ring
+								className="q-btn"
+								onClick={onContext}
+								aria-expanded={!!contextOpen}
+								style={{
+									border: 0,
+									background: contextOpen ? C.wash : "none",
+									borderRadius: 999,
+									padding: "0 10px",
+									minHeight: 36,
+									font: "inherit",
+									fontSize: 13,
+									fontWeight: 600,
+									color: C.quiet,
+									cursor: "pointer",
+								}}
+							>
+								Memory
+							</button>
+						)
+					)}
+				</span>
 				<button
 					type="button"
 					disabled
