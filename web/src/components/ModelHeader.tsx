@@ -8,6 +8,8 @@ const TABS = [
 	{ to: "/settings/model/models", label: "Models" },
 	{ to: "/settings/model/performance", label: "Performance" },
 	{ to: "/settings/model/skills", label: "Skills" },
+	{ to: "/settings/model/routing", label: "Routing" },
+	{ to: "/settings/model/testing", label: "Testing" },
 ] as const;
 
 type Tab = (typeof TABS)[number]["to"];
@@ -89,6 +91,12 @@ export function ModelHeader({ tab }: { tab: Tab }) {
 							key={t.to}
 							to={t.to}
 							aria-current={on ? "page" : undefined}
+							ref={
+								on
+									? (el) =>
+											el?.scrollIntoView({ block: "nearest", inline: "center" })
+									: undefined
+							}
 							style={{
 								padding: "0 2px",
 								minHeight: 44,

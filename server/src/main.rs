@@ -6,6 +6,7 @@
 
 mod artifacts;
 mod backup;
+mod bench;
 mod code;
 mod connectors;
 mod mcp;
@@ -23,6 +24,7 @@ mod memory;
 mod prompts;
 mod push;
 mod routes;
+mod routing;
 mod skills;
 mod slots;
 mod state;

@@ -40,7 +40,9 @@ import { Route as AppSettingsKidsIndexRouteImport } from './routes/_app/settings
 import { Route as AppSettingsKidsKidIdRouteImport } from './routes/_app/settings/kids/$kidId'
 import { Route as AppSettingsModelModelsRouteImport } from './routes/_app/settings/model_.models'
 import { Route as AppSettingsModelPerformanceRouteImport } from './routes/_app/settings/model_.performance'
+import { Route as AppSettingsModelRoutingRouteImport } from './routes/_app/settings/model_.routing'
 import { Route as AppSettingsModelSkillsRouteImport } from './routes/_app/settings/model_.skills'
+import { Route as AppSettingsModelTestingRouteImport } from './routes/_app/settings/model_.testing'
 import { Route as AppSettingsKidsKidIdLimitsRouteImport } from './routes/_app/settings/kids/$kidId_.limits'
 
 const IndexRoute = IndexRouteImport.update({
@@ -200,9 +202,19 @@ const AppSettingsModelPerformanceRoute =
     path: '/model/performance',
     getParentRoute: () => AppSettingsRoute,
   } as any)
+const AppSettingsModelRoutingRoute = AppSettingsModelRoutingRouteImport.update({
+  id: '/model_/routing',
+  path: '/model/routing',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSettingsModelSkillsRoute = AppSettingsModelSkillsRouteImport.update({
   id: '/model_/skills',
   path: '/model/skills',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsModelTestingRoute = AppSettingsModelTestingRouteImport.update({
+  id: '/model_/testing',
+  path: '/model/testing',
   getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppSettingsKidsKidIdLimitsRoute =
@@ -240,7 +252,9 @@ export interface FileRoutesByFullPath {
   '/settings/kids/$kidId': typeof AppSettingsKidsKidIdRoute
   '/settings/model/models': typeof AppSettingsModelModelsRoute
   '/settings/model/performance': typeof AppSettingsModelPerformanceRoute
+  '/settings/model/routing': typeof AppSettingsModelRoutingRoute
   '/settings/model/skills': typeof AppSettingsModelSkillsRoute
+  '/settings/model/testing': typeof AppSettingsModelTestingRoute
   '/code/$projectId/': typeof AppCodeProjectIdIndexRoute
   '/settings/connections/': typeof AppSettingsConnectionsIndexRoute
   '/settings/kids/': typeof AppSettingsKidsIndexRoute
@@ -273,7 +287,9 @@ export interface FileRoutesByTo {
   '/settings/kids/$kidId': typeof AppSettingsKidsKidIdRoute
   '/settings/model/models': typeof AppSettingsModelModelsRoute
   '/settings/model/performance': typeof AppSettingsModelPerformanceRoute
+  '/settings/model/routing': typeof AppSettingsModelRoutingRoute
   '/settings/model/skills': typeof AppSettingsModelSkillsRoute
+  '/settings/model/testing': typeof AppSettingsModelTestingRoute
   '/code/$projectId': typeof AppCodeProjectIdIndexRoute
   '/settings/connections': typeof AppSettingsConnectionsIndexRoute
   '/settings/kids': typeof AppSettingsKidsIndexRoute
@@ -309,7 +325,9 @@ export interface FileRoutesById {
   '/_app/settings/kids/$kidId': typeof AppSettingsKidsKidIdRoute
   '/_app/settings/model_/models': typeof AppSettingsModelModelsRoute
   '/_app/settings/model_/performance': typeof AppSettingsModelPerformanceRoute
+  '/_app/settings/model_/routing': typeof AppSettingsModelRoutingRoute
   '/_app/settings/model_/skills': typeof AppSettingsModelSkillsRoute
+  '/_app/settings/model_/testing': typeof AppSettingsModelTestingRoute
   '/_app/code/$projectId/': typeof AppCodeProjectIdIndexRoute
   '/_app/settings/connections/': typeof AppSettingsConnectionsIndexRoute
   '/_app/settings/kids/': typeof AppSettingsKidsIndexRoute
@@ -345,7 +363,9 @@ export interface FileRouteTypes {
     | '/settings/kids/$kidId'
     | '/settings/model/models'
     | '/settings/model/performance'
+    | '/settings/model/routing'
     | '/settings/model/skills'
+    | '/settings/model/testing'
     | '/code/$projectId/'
     | '/settings/connections/'
     | '/settings/kids/'
@@ -378,7 +398,9 @@ export interface FileRouteTypes {
     | '/settings/kids/$kidId'
     | '/settings/model/models'
     | '/settings/model/performance'
+    | '/settings/model/routing'
     | '/settings/model/skills'
+    | '/settings/model/testing'
     | '/code/$projectId'
     | '/settings/connections'
     | '/settings/kids'
@@ -413,7 +435,9 @@ export interface FileRouteTypes {
     | '/_app/settings/kids/$kidId'
     | '/_app/settings/model_/models'
     | '/_app/settings/model_/performance'
+    | '/_app/settings/model_/routing'
     | '/_app/settings/model_/skills'
+    | '/_app/settings/model_/testing'
     | '/_app/code/$projectId/'
     | '/_app/settings/connections/'
     | '/_app/settings/kids/'
@@ -648,11 +672,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsModelPerformanceRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/model_/routing': {
+      id: '/_app/settings/model_/routing'
+      path: '/model/routing'
+      fullPath: '/settings/model/routing'
+      preLoaderRoute: typeof AppSettingsModelRoutingRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/model_/skills': {
       id: '/_app/settings/model_/skills'
       path: '/model/skills'
       fullPath: '/settings/model/skills'
       preLoaderRoute: typeof AppSettingsModelSkillsRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/model_/testing': {
+      id: '/_app/settings/model_/testing'
+      path: '/model/testing'
+      fullPath: '/settings/model/testing'
+      preLoaderRoute: typeof AppSettingsModelTestingRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/settings/kids/$kidId_/limits': {
@@ -690,7 +728,9 @@ interface AppSettingsRouteChildren {
   AppSettingsKidsKidIdRoute: typeof AppSettingsKidsKidIdRoute
   AppSettingsModelModelsRoute: typeof AppSettingsModelModelsRoute
   AppSettingsModelPerformanceRoute: typeof AppSettingsModelPerformanceRoute
+  AppSettingsModelRoutingRoute: typeof AppSettingsModelRoutingRoute
   AppSettingsModelSkillsRoute: typeof AppSettingsModelSkillsRoute
+  AppSettingsModelTestingRoute: typeof AppSettingsModelTestingRoute
   AppSettingsConnectionsIndexRoute: typeof AppSettingsConnectionsIndexRoute
   AppSettingsKidsIndexRoute: typeof AppSettingsKidsIndexRoute
   AppSettingsKidsKidIdLimitsRoute: typeof AppSettingsKidsKidIdLimitsRoute
@@ -708,7 +748,9 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsKidsKidIdRoute: AppSettingsKidsKidIdRoute,
   AppSettingsModelModelsRoute: AppSettingsModelModelsRoute,
   AppSettingsModelPerformanceRoute: AppSettingsModelPerformanceRoute,
+  AppSettingsModelRoutingRoute: AppSettingsModelRoutingRoute,
   AppSettingsModelSkillsRoute: AppSettingsModelSkillsRoute,
+  AppSettingsModelTestingRoute: AppSettingsModelTestingRoute,
   AppSettingsConnectionsIndexRoute: AppSettingsConnectionsIndexRoute,
   AppSettingsKidsIndexRoute: AppSettingsKidsIndexRoute,
   AppSettingsKidsKidIdLimitsRoute: AppSettingsKidsKidIdLimitsRoute,

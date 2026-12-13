@@ -16,6 +16,7 @@ mod limits;
 mod memory;
 mod model;
 mod skills;
+mod tuning;
 mod server;
 mod push;
 mod setup;
@@ -88,6 +89,13 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/model/now", get(model::now))
         .route("/admin/model/history", get(model::history))
         .route("/admin/model/rollback", post(model::rollback))
+        .route("/admin/routing", get(tuning::get_routing).put(tuning::save_routing))
+        .route("/admin/bench", get(tuning::get_bench))
+        .route("/admin/bench/questions", post(tuning::add_question))
+        .route("/admin/bench/questions/{id}", axum::routing::delete(tuning::remove_question))
+        .route("/admin/bench/run", post(tuning::run))
+        .route("/admin/bench/stop", post(tuning::stop))
+        .route("/admin/bench/vote", put(tuning::vote))
         .route("/admin/server", get(server::view))
         .route("/admin/server/address", axum::routing::put(server::set_address))
         .route("/admin/server/activity", get(server::activity))

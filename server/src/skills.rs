@@ -87,7 +87,7 @@ pub async fn active(db: &SqlitePool) -> Vec<Skill> {
 }
 
 /// `word` appears in `text` on its own (not inside a longer word).
-fn has_word(text: &str, word: &str) -> bool {
+pub fn has_word(text: &str, word: &str) -> bool {
     let mut from = 0;
     while let Some(i) = text[from..].find(word) {
         let start = from + i;

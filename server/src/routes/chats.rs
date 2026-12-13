@@ -217,7 +217,7 @@ pub async fn send(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id)
     } else {
         None
     };
-    Ok(reply_stream(s, who.user, chat.id, Some(user_msg), title, Opts { effort: b.effort, artifact: b.artifact }))
+    Ok(reply_stream(s, who.user, chat.id, Some(user_msg), title, Opts { effort: b.effort, artifact: b.artifact, retry: false }))
 }
 
 /// "Try again": drop the last reply and generate a new one.
@@ -230,7 +230,7 @@ pub async fn retry(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id
     if msgs.last().map(|m| m.role.as_str()) != Some("user") {
         return Err(AppError::bad("nothing_to_retry", "There's no message to answer."));
     }
-    Ok(reply_stream(s, who.user, chat.id, None, None, Opts { effort, artifact: false }))
+    Ok(reply_stream(s, who.user, chat.id, None, None, Opts { effort, artifact: false, retry: true }))
 }
 
 /// Per-reply choices from the message box.
@@ -238,6 +238,8 @@ pub async fn retry(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id
 struct Opts {
     effort: llm::Effort,
     artifact: bool,
+    /// Try again: Auto may step up to thinking it through.
+    retry: bool,
 }
 
 fn reply_stream(s: AppState, user: User, chat_id: String, user_msg: Option<Message>, title: Option<String>, opts: Opts) -> EventStream {
@@ -552,6 +554,20 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     let scale = measured_factor(&history, &parts);
     let _ = tx.send(ev("start", &json!({ "prompt": prompt_tokens, "size": per_slot, "scale": scale }))).await;
 
+    // Auto: quick or careful for this message (Settings → Model and server → Routing).
+    let routing = crate::routing::get(&s.db).await;
+    let newest = history.iter().rev().find(|m| m.role == "user").map(|m| m.id.as_str());
+    let (file_chars, files) = parts
+        .iter()
+        .filter(|p| p.kind == "file" && p.id.as_deref() == newest)
+        .fold((0, 0), |(c, n), p| (c + p.chars, n + 1));
+    let ask = crate::routing::Ask { text: &latest, file_chars, files, retry: opts.retry, kid: user.role == store::Role::Kid, artifact: opts.artifact };
+    let (routed_model, routed_effort, route) = crate::routing::pick(&routing, &model.model, &model.thinking, effort, &ask);
+    if let Some(r) = route {
+        crate::routing::log(&s.db, r).await;
+        let _ = tx.send(ev("route", &json!({ "mode": r.mode, "reason": r.reason }))).await;
+    }
+
     let live = super::chat_tools::live(s, user, chat_id).await?;
     let (mut text, mut reasoning) = (String::new(), String::new());
     let mut usage: Option<(i64, i64)> = None;
@@ -580,14 +596,9 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     } else {
     let (dtx, mut drx) = mpsc::channel::<Delta>(256);
     let http = s.http.clone();
-    let (base_url, api_key, model_id) = (model.base_url.clone(), model.api_key.clone(), model.model.clone());
+    let (base_url, api_key, model_id) = (model.base_url.clone(), model.api_key.clone(), routed_model);
     let temperature = model.temperature();
-    // The admin's thinking setting decides what Auto means.
-    let effort = match (effort, model.thinking.as_str()) {
-        (llm::Effort::Auto, "off") => llm::Effort::Off,
-        (llm::Effort::Auto, "on") => llm::Effort::Medium,
-        (e, _) => e,
-    };
+    let effort = routed_effort;
     let upstream = tokio::spawn(async move {
         llm::stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model_id, messages: &msgs, temperature, effort }, &dtx).await
     });

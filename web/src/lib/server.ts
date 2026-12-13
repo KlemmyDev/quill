@@ -128,4 +128,6 @@ export const ACTION: Record<string, string> = {
 	"users.reset_password": "reset a password",
 	"users.update": "changed a family account",
 	"voice.update": "changed the voice settings",
+	"model.routing": "changed the model routing",
+	"model.test": "started a model test",
 };

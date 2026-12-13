@@ -219,6 +219,13 @@ accounts → Reading** (by default, under 8 means "just starting").
 - Microphones need Quill on HTTPS (your nginx), as Safari only allows them on
   secure pages.
 
+## Routing and model testing
+
+Settings → Model and server, admins only:
+
+- **Routing:** when the message box is on Auto, Quill looks at each message's words (no extra model call) and picks a quick answer (thinking off, optionally a smaller model) or a careful one (thinking on, optionally a bigger model). Maths, homework, planning, code, artifacts, long files and Try again go the careful way. Each rule can be switched off. Fast in the message box uses the quick model; Light, Balanced and Deep use the careful one. The tab shows how Auto split the last 7 days. Using two models needs llama.cpp router mode or llama-swap.
+- **Testing:** a list of family-style test questions (starters included, add your own, mark some "as a child"). Pick a model to try: Quill asks every question to it and to the current model, one at a time and taking turns with the family. You get answered and check counts (artifact made, hints first for kids, kept brief), speed, a blind A/B vote per question, and buttons to use the winner for quick answers, careful answers or as the main model.
+
 ## Home server, backups and moving computers
 
 Admins get Settings → Home server:
