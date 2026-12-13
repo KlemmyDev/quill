@@ -292,6 +292,11 @@ message box.
   WattsMyPower's `/healthz`, fills in the address, and links to the page in
   WattsMyPower where you make a key for Quill. Its tools only read, so they're
   all Look tools.
+- **Outpost** (the offline library) is found the same way, on port 3000 or
+  80, from its `/api/healthz`. Make a key in Outpost under Settings →
+  Connections and paste it in. Quill can then search and read Wikipedia,
+  WikiMed, the Australian first aid guides and the rest of Outpost's books,
+  a section at a time so long articles fit. Its tools only read.
 - **Home Hub:** the family's fridge screen. Turn on Settings → Apps → AI
   assistant on the hub, then paste its address (the hub's own address is
   enough; Quill adds `/mcp`) and key. Quill can then read the calendar,
