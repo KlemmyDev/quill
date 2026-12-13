@@ -72,14 +72,18 @@ function BubbleText({ text }: { text: string }) {
 	return (
 		<div
 			style={{
-				maxWidth: "78%",
 				background: C.bubble,
 				borderRadius: 20,
 				padding: "12px 16px",
 				fontSize: 16,
 				lineHeight: 1.5,
 				whiteSpace: "pre-wrap",
-				overflowWrap: "anywhere",
+				// Break long links or words only when they can't fit; short
+				// messages keep their natural width.
+				overflowWrap: "break-word",
+				wordBreak: "normal",
+				maxWidth: "100%",
+				minWidth: 0,
 			}}
 		>
 			{text}

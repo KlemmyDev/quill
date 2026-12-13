@@ -65,6 +65,39 @@ function ChatPage() {
 		if (typeof window !== "undefined") window.speechSynthesis?.cancel();
 	}, [chatId]);
 
+	const messages = data?.messages ?? [];
+	const lastAssistant = [...messages]
+		.reverse()
+		.find((m) => m.role === "assistant");
+	const busy = !!reply && reply.phase !== "error";
+	const status = liveStatus(reply);
+	// How full this chat is: from the reply just written, the model's own
+	// count for the last reply, or (if the model doesn't report counts)
+	// Quill's breakdown of what it will send next.
+	const ctxVersion = `${messages.length}-${lastAssistant?.tokens ?? 0}-${busy}`;
+	const breakdown = useQuery({
+		queryKey: ["context", chatId, ctxVersion],
+		queryFn: () => api.chatContext(chatId),
+		enabled: messages.length > 0 && !busy && !lastAssistant?.tokens,
+		staleTime: 15_000,
+	});
+	const estimated = breakdown.data
+		? {
+				used: breakdown.data.parts
+					.filter((p) => p.kept)
+					.reduce((n, p) => n + p.tokens, 0),
+				size: breakdown.data.size,
+			}
+		: undefined;
+	const context =
+		liveContext ??
+		(lastAssistant?.tokens
+			? { used: lastAssistant.tokens, size: data?.context_size ?? null }
+			: estimated);
+	const pct =
+		context?.size && context.size > 0 ? context.used / context.size : 0;
+	const showLong = pct >= 0.8 && !busy && dismissed !== chatId;
+
 	if (error) {
 		return (
 			<main
@@ -103,22 +136,6 @@ function ChatPage() {
 			</main>
 		);
 	}
-
-	const messages = data?.messages ?? [];
-	const lastAssistant = [...messages]
-		.reverse()
-		.find((m) => m.role === "assistant");
-	const busy = !!reply && reply.phase !== "error";
-	const status = liveStatus(reply);
-	// How full this chat is: from the last reply, or the one just written.
-	const context =
-		liveContext ??
-		(lastAssistant?.tokens
-			? { used: lastAssistant.tokens, size: data?.context_size ?? null }
-			: undefined);
-	const pct =
-		context?.size && context.size > 0 ? context.used / context.size : 0;
-	const showLong = pct >= 0.8 && !busy && dismissed !== chatId;
 
 	async function summarize() {
 		setSumming(true);
@@ -367,7 +384,7 @@ function ChatPage() {
 						/>
 						<ContextViewer
 							chatId={chatId}
-							version={`${messages.length}-${lastAssistant?.tokens ?? 0}-${busy}`}
+							version={ctxVersion}
 							open={showContext}
 							onClose={closeContext}
 							onSummarize={summarize}

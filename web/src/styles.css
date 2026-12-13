@@ -40,7 +40,7 @@ body {
 }
 
 /* Rendered Markdown in replies. */
-.prose-quill { line-height: 1.6; font-size: 16px; overflow-wrap: anywhere; }
+.prose-quill { line-height: 1.6; font-size: 16px; overflow-wrap: break-word; }
 .prose-quill > * { margin: 0 0 10px; }
 .prose-quill > *:last-child { margin-bottom: 0; }
 .prose-quill b, .prose-quill strong { font-weight: 600; }
@@ -173,10 +173,12 @@ button:not(:disabled):not(.q-row):active { transform: scale(.97); }
 .q-panel-wrap { overflow: hidden; flex: none; transition: width var(--q-slow) var(--q-ease); }
 .q-panel-wrap > aside { transition: transform var(--q-slow) var(--q-ease), opacity var(--q-mid) ease; }
 .q-panel-wrap[data-open="false"] > aside { transform: translateX(-24px); opacity: 0; }
-.q-panel-sheet { position: absolute; inset: 0 0 0 64px; z-index: 30; display: flex; pointer-events: none; }
+.q-panel-sheet { position: absolute; inset: 0 0 0 64px; z-index: 30; display: flex; pointer-events: none; overflow: hidden; }
 .q-panel-sheet[data-open="true"] { pointer-events: auto; }
 .q-panel-sheet > aside { transform: translateX(-100%); transition: transform var(--q-slow) var(--q-ease); box-shadow: 12px 0 40px -20px rgba(0,0,0,.35); position: relative; z-index: 1; }
 .q-panel-sheet[data-open="true"] > aside { transform: none; }
+/* Once slid away, the closed drawer is gone for clicks, Tab and screen readers too. */
+.q-panel-sheet[data-open="false"] > aside { visibility: hidden; transition: transform var(--q-slow) var(--q-ease), visibility 0s linear var(--q-slow); }
 .q-panel-sheet > .q-scrim { flex: 1; border: 0; background: rgba(23,24,29,.28); opacity: 0; transition: opacity var(--q-slow) ease; }
 .q-panel-sheet[data-open="true"] > .q-scrim { opacity: 1; }
 .q-main-shift { transition: padding-left var(--q-slow) var(--q-ease); }

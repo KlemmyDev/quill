@@ -92,6 +92,14 @@ pub async fn probe(http: &reqwest::Client, base_url: &str, api_key: &str) -> Ser
     info
 }
 
+/// How many tokens one chat can hold, as llama-server reports it (`/props`).
+pub async fn ctx_per_slot(http: &reqwest::Client, base_url: &str, api_key: &str) -> Option<i64> {
+    let b = base_url.trim_end_matches('/').trim_end_matches("/v1");
+    let r = with_key(http.get(format!("{b}/props")), api_key).timeout(Duration::from_secs(4)).send().await.ok()?;
+    let v = r.json::<Value>().await.ok()?;
+    v["default_generation_settings"]["n_ctx"].as_i64().filter(|n| *n > 0)
+}
+
 /// One streamed event from the model, already decoded.
 #[derive(Debug)]
 pub enum Delta {

@@ -16,6 +16,8 @@ pub struct AppState {
     pub slots: Arc<Slots>,
     pub login_limiter: Arc<LoginLimiter>,
     pub updates: Arc<updates::Cache>,
+    /// What the model server last said one chat can hold: (address, size, when).
+    ctx_seen: Arc<Mutex<Option<(String, Option<i64>, Instant)>>>,
 }
 
 impl AppState {
@@ -33,7 +35,25 @@ impl AppState {
             http,
             login_limiter: Arc::new(LoginLimiter::default()),
             updates: Arc::new(updates::Cache::default()),
+            ctx_seen: Arc::new(Mutex::new(None)),
         })
+    }
+
+    /// Tokens one chat can hold: the admin's setting if there is one,
+    /// otherwise what llama-server reports (asked at most every few minutes).
+    pub async fn per_slot(&self, m: &store::ModelSettings) -> Option<i64> {
+        if let Some(c) = m.ctx_size {
+            return Some(c / m.parallel.max(1));
+        }
+        if let Some((url, size, at)) = self.ctx_seen.lock().unwrap().clone() {
+            let fresh = if size.is_some() { Duration::from_secs(600) } else { Duration::from_secs(60) };
+            if url == m.base_url && at.elapsed() < fresh {
+                return size;
+            }
+        }
+        let size = crate::llm::ctx_per_slot(&self.http, &m.base_url, &m.api_key).await;
+        *self.ctx_seen.lock().unwrap() = Some((m.base_url.clone(), size, Instant::now()));
+        size
     }
 }
 

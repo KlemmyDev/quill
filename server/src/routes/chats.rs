@@ -50,7 +50,7 @@ pub async fn get(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id):
     let chat = store::own_chat(&s.db, &who.user.id, &id).await?;
     let messages = store::messages(&s.db, &chat.id).await?;
     let model = store::model_settings(&s.db, &s.cfg).await?;
-    let context_size = model.ctx_size.map(|c| c / model.parallel.max(1));
+    let context_size = s.per_slot(&model).await;
     Ok(Json(ChatWithMessages { chat, messages, context_size }))
 }
 
@@ -72,7 +72,7 @@ pub async fn context(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(
     let chat = store::own_chat(&s.db, &who.user.id, &id).await?;
     let history = store::messages(&s.db, &chat.id).await?;
     let model = store::model_settings(&s.db, &s.cfg).await?;
-    let per_slot = model.ctx_size.map(|c| (c / model.parallel.max(1)) as usize);
+    let per_slot = s.per_slot(&model).await.map(|v| v as usize);
     let Prompt { mut parts, .. } = build_prompt(&s, &who.user, &history, per_slot).await?;
 
     // The estimate is rough (characters / 3). When the model has counted the
@@ -382,7 +382,7 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
 
 async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Event>) -> Result<(), AppError> {
     let model = store::model_settings(&s.db, &s.cfg).await?;
-    let per_slot = model.ctx_size.map(|c| (c / model.parallel.max(1)) as usize);
+    let per_slot = s.per_slot(&model).await.map(|v| v as usize);
 
     let history = store::messages(&s.db, chat_id).await?;
     let Prompt { msgs, used, .. } = build_prompt(s, user, &history, per_slot).await?;
@@ -492,7 +492,7 @@ pub async fn summarize(State(s): State<AppState>, ReadyUser(who): ReadyUser, Pat
     }
     // Keep the newest part if the whole chat won't fit in one request.
     let model = store::model_settings(&s.db, &s.cfg).await?;
-    let budget = model.ctx_size.map(|c| (c / model.parallel.max(1)) as usize).unwrap_or(8192).saturating_sub(1500) * CHARS_PER_TOKEN;
+    let budget = s.per_slot(&model).await.map(|v| v as usize).unwrap_or(8192).saturating_sub(1500) * CHARS_PER_TOKEN;
     if transcript.len() > budget {
         let cut = transcript.len() - budget;
         let cut = (cut..transcript.len()).find(|i| transcript.is_char_boundary(*i)).unwrap_or(0);
