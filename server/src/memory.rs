@@ -369,6 +369,9 @@ fn learn_prompt(user: &User, notes: &[Note]) -> String {
          {{\"id\": <existing note id to update, or null for a new note>, \"title\": <3-5 words>, \
          \"topic\": <one of {topics}>, \"keywords\": [<4-8 lowercase words someone might use when this matters>], \
          \"text\": <1-2 short sentences, the whole updated note>}}. \
+         Pick the topic by what the note is about, not by words in its title: computers, servers, home labs, \
+         networks, smart-home gear, apps and code are tech even when the word \"home\" appears; home is the house \
+         itself, chores, the garden, repairs and pets. Use other only when nothing else fits.\n\n\
          Most exchanges teach nothing: then reply {{\"actions\": []}}. At most 2 actions.",
         name = user.display_name,
         topics = TOPICS.join(", "),

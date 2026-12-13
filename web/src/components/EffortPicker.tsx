@@ -122,7 +122,7 @@ export function EffortPicker() {
 						type="button"
 						role="menuitemradio"
 						aria-checked={on}
-						className="q-row"
+						className="q-row q-effort-opt"
 						onClick={() => pick(e.id)}
 						autoFocus={on}
 						style={{
@@ -131,7 +131,6 @@ export function EffortPicker() {
 							gap: 12,
 							width: "100%",
 							border: 0,
-							background: on ? C.wash : "none",
 							borderRadius: 12,
 							padding: phone ? "12px 12px" : "9px 10px",
 							textAlign: "left",
@@ -140,7 +139,7 @@ export function EffortPicker() {
 							color: C.ink,
 						}}
 					>
-						<Meter bars={e.bars} on={on} />
+						<Meter bars={e.bars} />
 						<span style={{ flex: 1, minWidth: 0 }}>
 							<span
 								style={{
@@ -164,12 +163,11 @@ export function EffortPicker() {
 						</span>
 						<span
 							aria-hidden="true"
+							className="q-effort-check"
 							style={{
 								width: 20,
 								display: "grid",
 								placeItems: "center",
-								opacity: on ? 1 : 0,
-								transition: "opacity .15s",
 							}}
 						>
 							<svg
@@ -223,7 +221,7 @@ export function EffortPicker() {
 					transition: "border-color .15s, background .15s",
 				}}
 			>
-				<Meter bars={current.bars} on small />
+				<Meter bars={current.bars} small />
 				<span>{current.label}</span>
 				<svg
 					width="12"
@@ -269,25 +267,18 @@ export function EffortPicker() {
 }
 
 /** Three little bars that fill with the effort; a sparkle for Auto. */
-function Meter({
-	bars,
-	on,
-	small,
-}: {
-	bars: number;
-	on: boolean;
-	small?: boolean;
-}) {
+function Meter({ bars, small }: { bars: number; small?: boolean }) {
 	const h = small ? 14 : 18;
 	if (bars < 0)
 		return (
 			<span
 				aria-hidden="true"
+				className={small ? undefined : "q-effort-tile"}
 				style={{
 					width: small ? 16 : 28,
 					height: small ? 16 : 28,
 					borderRadius: small ? 0 : 9,
-					background: small ? "none" : on ? "#fff" : C.paper,
+					background: small ? "none" : undefined,
 					display: "grid",
 					placeItems: "center",
 					flex: "none",
@@ -308,11 +299,12 @@ function Meter({
 	return (
 		<span
 			aria-hidden="true"
+			className={small ? undefined : "q-effort-tile"}
 			style={{
 				width: small ? 16 : 28,
 				height: small ? 16 : 28,
 				borderRadius: small ? 0 : 9,
-				background: small ? "none" : on ? "#fff" : C.paper,
+				background: small ? "none" : undefined,
 				display: "flex",
 				alignItems: "flex-end",
 				justifyContent: "center",
@@ -324,12 +316,13 @@ function Meter({
 			{[1, 2, 3].map((n) => (
 				<span
 					key={n}
+					className="q-effort-bar"
+					data-fill={n <= bars}
 					style={{
 						width: small ? 3 : 4,
 						height: (h * (n + 1)) / 5,
 						borderRadius: 2,
-						background: n <= bars ? C.ink : C.line,
-						transition: "background .2s",
+						background: n <= bars ? C.ink : undefined,
 					}}
 				/>
 			))}

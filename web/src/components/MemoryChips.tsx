@@ -94,7 +94,7 @@ function Chip({
 		<span ref={box} style={{ position: "relative", maxWidth: "100%" }}>
 			<button
 				type="button"
-				className={`q-btn${item.kind === "learned" ? " q-mem-new" : ""}`}
+				className={`q-mem q-mem-${item.kind}${item.kind === "learned" ? " q-mem-new" : ""}`}
 				onClick={() => {
 					// Open upward when the message box would cover it.
 					const r = box.current?.getBoundingClientRect();
@@ -107,23 +107,28 @@ function Chip({
 				}}
 				aria-expanded={open}
 				aria-label={`${verb}: ${item.title}. Show the note`}
-				style={{
-					display: "inline-flex",
-					alignItems: "center",
-					gap: 7,
-					maxWidth: "100%",
-					border: `1px solid ${t.line}`,
-					background: t.soft,
-					color: t.ink,
-					borderRadius: 999,
-					padding: "4px 11px 4px 6px",
-					fontSize: 13,
-					cursor: "pointer",
-					font: "inherit",
-					lineHeight: 1.3,
-				}}
+				style={
+					{
+						"--mem": t.dot,
+						"--mem-soft": t.soft,
+						"--mem-line": t.line,
+						display: "inline-flex",
+						alignItems: "center",
+						gap: 4,
+						maxWidth: "100%",
+						border: `1px solid ${t.line}`,
+						color: t.ink,
+						borderRadius: 999,
+						padding: "4px 12px 4px 5px",
+						fontSize: 13,
+						cursor: "pointer",
+						font: "inherit",
+						lineHeight: 1.3,
+					} as React.CSSProperties
+				}
 			>
 				<span
+					className="q-mem-node"
 					style={{
 						width: 20,
 						height: 20,
@@ -169,12 +174,18 @@ function Chip({
 						<Spark />
 					)}
 				</span>
-				<span style={{ fontWeight: 500, opacity: 0.85, whiteSpace: "nowrap" }}>
+				<Strand />
+				<span
+					className="q-mem-verb"
+					style={{ fontWeight: 500, opacity: 0.85, whiteSpace: "nowrap" }}
+				>
 					{verb}
 				</span>
 				<span
 					style={{
 						fontWeight: 600,
+						minWidth: "4em",
+						textAlign: "left",
 						whiteSpace: "nowrap",
 						overflow: "hidden",
 						textOverflow: "ellipsis",
@@ -368,6 +379,37 @@ function ago(unix: number) {
 	if (s < 86400) return `${Math.round(s / 3600)} h ago`;
 	const d = Math.round(s / 86400);
 	return d === 1 ? "yesterday" : `${d} days ago`;
+}
+
+/**
+ * A short double helix between the note's icon and its words. A glowing pulse
+ * runs along it: out of memory for "Remembered", into memory for "Saved".
+ * The direction and colour come from the chip's CSS (.q-mem-used / -learned).
+ */
+function Strand() {
+	const a =
+		"M1 11C4.8 3.5 8.7 3.5 12.5 11S20.2 18.5 24 11S31.7 3.5 35.5 11S43.2 18.5 47 11";
+	const b =
+		"M1 11C4.8 18.5 8.7 18.5 12.5 11S20.2 3.5 24 11S31.7 18.5 35.5 11S43.2 3.5 47 11";
+	return (
+		<svg
+			className="q-strand"
+			width="48"
+			height="22"
+			viewBox="0 0 48 22"
+			fill="none"
+			aria-hidden="true"
+			style={{ flex: "none", overflow: "visible" }}
+		>
+			<path className="q-strand-a" d={a} />
+			<path className="q-strand-b" d={b} />
+			<path className="q-strand-pulse" d={a} pathLength={100} />
+			<path className="q-strand-pulse" d={b} pathLength={100} />
+			<circle className="q-strand-bead q-bead-1" cx="12.5" cy="11" r="1.7" />
+			<circle className="q-strand-bead q-bead-2" cx="24" cy="11" r="1.7" />
+			<circle className="q-strand-bead q-bead-3" cx="35.5" cy="11" r="1.7" />
+		</svg>
+	);
 }
 
 function TopicIcon({ d }: { d: string }) {
