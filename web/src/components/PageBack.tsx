@@ -1,5 +1,5 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
-import { type RefObject, useEffect, useRef } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { C } from "#/components/shell";
 
 /** Mark `bar` with data-scrolled while the scroller `find` returns isn't at the top. */
@@ -38,8 +38,13 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
  */
 export function FloatBack({
 	label,
+	actions,
 	...link
-}: { label: string } & Pick<LinkProps, "to" | "params" | "search">) {
+}: {
+	label: string;
+	/** The page's own buttons, in a glass pill on the right. */
+	actions?: ReactNode;
+} & Pick<LinkProps, "to" | "params" | "search">) {
 	const bar = useRef<HTMLDivElement>(null);
 	useScrolled(bar, scrollParent);
 	return (
@@ -65,6 +70,9 @@ export function FloatBack({
 						<path d="M15 5l-7 7 7 7" />
 					</svg>
 				</Link>
+				{actions && (
+					<div className="q-glass q-floatback-actions">{actions}</div>
+				)}
 			</div>
 			<div className="q-floatback-space" aria-hidden="true" />
 		</>

@@ -22,9 +22,12 @@ export function CodeShell({
 	children,
 	home,
 	back,
+	actions,
 }: {
 	children: React.ReactNode;
 	home?: boolean;
+	/** The page's buttons, floating top right on phones. */
+	actions?: React.ReactNode;
 	/** Where the phone's floating back button goes. Code home goes to Chats;
 	 * other pages default to Code. */
 	back?: { to: string; label: string; params?: Record<string, string> };
@@ -43,6 +46,7 @@ export function CodeShell({
 				// biome-ignore lint/suspicious/noExplicitAny: see above
 				params={to.params as any}
 				label={to.label}
+				actions={actions}
 			/>
 			<div
 				className="q-lib"
