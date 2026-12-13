@@ -6,16 +6,25 @@ import {
 	useLocation,
 } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
-import { C } from "#/components/shell";
+import { C, initial, RoleBadge } from "#/components/shell";
 import { useMe } from "#/lib/session";
 
 export const Route = createFileRoute("/_app/settings")({
 	beforeLoad: ({ location }) => {
-		if (location.pathname.replace(/\/$/, "") === "/settings")
+		// Phones get a Settings page to drill down from; wider screens have
+		// the menu beside every page, so go straight to the first one.
+		if (location.pathname.replace(/\/$/, "") === "/settings" && !isPhone())
 			throw redirect({ to: "/settings/account" });
 	},
 	component: SettingsLayout,
 });
+
+function isPhone() {
+	return (
+		typeof window !== "undefined" &&
+		window.matchMedia("(max-width: 640px)").matches
+	);
+}
 
 type To =
 	| "/settings/account"
@@ -48,22 +57,64 @@ function SettingsLayout() {
 		});
 	}, [pathname]);
 	const me = useMe();
-	const links: { to: To; label: string }[] = [
-		{ to: "/settings/account", label: "My account" },
-		{ to: "/settings/memory", label: "What Quill remembers" },
+	const links: SettingLink[] = [
+		{
+			to: "/settings/account",
+			label: "My account",
+			hint: "Name, colour, password",
+			icon: "user",
+			group: "You",
+		},
+		{
+			to: "/settings/memory",
+			label: "What Quill remembers",
+			hint: "Notes Quill keeps about you",
+			icon: "memory",
+			group: "You",
+		},
 		...(me.role !== "kid"
-			? [{ to: "/settings/family" as To, label: "Family accounts" }]
+			? [
+					{
+						to: "/settings/family" as To,
+						label: "Family accounts",
+						hint: "Accounts, kids' hours, passwords",
+						icon: "family" as const,
+						group: "Family",
+					},
+				]
 			: []),
 		...(me.role === "parent"
-			? [{ to: "/settings/status" as To, label: "Is Quill working?" }]
+			? [
+					{
+						to: "/settings/status" as To,
+						label: "Is Quill working?",
+						hint: "A quick check, and a restart",
+						icon: "status" as const,
+						group: "Family",
+					},
+				]
 			: []),
 		...(me.role === "admin"
 			? [
-					{ to: "/settings/model" as To, label: "Model and server" },
-					{ to: "/settings/updates" as To, label: "Updates" },
+					{
+						to: "/settings/model" as To,
+						label: "Model and server",
+						hint: "Connection, memory size, status",
+						icon: "server" as const,
+						group: "Home server",
+					},
+					{
+						to: "/settings/updates" as To,
+						label: "Updates",
+						hint: "New versions of Quill",
+						icon: "update" as const,
+						group: "Home server",
+					},
 				]
 			: []),
 	];
+	const atList = pathname.replace(/\/$/, "") === "/settings";
+	const current = links.find((l) => pathname.startsWith(l.to));
 	const note =
 		me.role === "parent"
 			? "The admin looks after the model and the server."
@@ -146,23 +197,25 @@ function SettingsLayout() {
 					style={{
 						display: "flex",
 						alignItems: "center",
-						gap: 4,
-						padding: "0 12px",
+						padding: "0 8px",
 						paddingTop: "env(safe-area-inset-top)",
-						minHeight: 56,
+						minHeight: 52,
 						flex: "none",
 					}}
 				>
 					<Link
-						to="/chat"
-						aria-label="Back to chats"
+						to={atList ? "/chat" : "/settings"}
 						className="q-row"
 						style={{
-							width: 40,
-							height: 40,
+							display: "flex",
+							alignItems: "center",
+							gap: 2,
+							minHeight: 44,
+							padding: "0 10px 0 4px",
 							borderRadius: 12,
-							display: "grid",
-							placeItems: "center",
+							textDecoration: "none",
+							color: C.ink,
+							fontSize: 16,
 						}}
 					>
 						<svg
@@ -178,16 +231,8 @@ function SettingsLayout() {
 						>
 							<path d="M15 5l-7 7 7 7" />
 						</svg>
+						{atList ? "Chats" : "Settings"}
 					</Link>
-					<span
-						style={{
-							fontFamily: C.serif,
-							fontSize: 28,
-							lineHeight: 1,
-						}}
-					>
-						Settings
-					</span>
 				</div>
 				<nav
 					aria-label="Settings pages"
@@ -227,8 +272,262 @@ function SettingsLayout() {
 						</Link>
 					))}
 				</nav>
-				<Outlet />
+				{atList ? (
+					<SettingsList links={links} note={note} />
+				) : (
+					<div key={current?.to} className="q-subpage">
+						<Outlet />
+					</div>
+				)}
 			</div>
 		</>
+	);
+}
+
+type SettingLink = {
+	to: To;
+	label: string;
+	hint: string;
+	icon: keyof typeof ICONS;
+	group: string;
+};
+
+const ICONS = {
+	user: (
+		<>
+			<circle cx="12" cy="8" r="4" />
+			<path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6" />
+		</>
+	),
+	memory: (
+		<>
+			<path d="M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3z" />
+			<path d="M5 17a3 3 0 013-3h11" />
+		</>
+	),
+	family: (
+		<>
+			<circle cx="9" cy="8" r="3.2" />
+			<circle cx="17" cy="10" r="2.4" />
+			<path d="M3 19c1-3.4 3.3-5 6-5s5 1.6 6 5M15 15.2c.6-.2 1.3-.3 2-.3 2 0 3.5 1.2 4 3.6" />
+		</>
+	),
+	status: (
+		<>
+			<circle cx="12" cy="12" r="8.5" />
+			<path d="M8 12.3l2.7 2.7L16 9.6" />
+		</>
+	),
+	server: (
+		<>
+			<rect x="4" y="4" width="16" height="7" rx="2" />
+			<rect x="4" y="13" width="16" height="7" rx="2" />
+			<path d="M8 7.5h.01M8 16.5h.01" />
+		</>
+	),
+	update: (
+		<>
+			<path d="M20 12a8 8 0 11-2.4-5.7" />
+			<path d="M20 4v5h-5" />
+		</>
+	),
+} as const;
+
+/** Phones: the Settings page you drill down from, grouped like iOS. */
+function SettingsList({ links, note }: { links: SettingLink[]; note: string }) {
+	const me = useMe();
+	const groups = links.reduce<[string, SettingLink[]][]>((acc, l) => {
+		const g = acc.find(([name]) => name === l.group);
+		if (g) g[1].push(l);
+		else acc.push([l.group, [l]]);
+		return acc;
+	}, []);
+	return (
+		<div className="q-subpage" style={{ padding: "4px 16px 32px" }}>
+			<h1
+				style={{
+					fontFamily: C.serif,
+					fontWeight: 400,
+					fontSize: 40,
+					lineHeight: 1.05,
+					margin: "4px 4px 18px",
+				}}
+			>
+				Settings
+			</h1>
+			<Link
+				to="/settings/account"
+				className="q-card"
+				style={{
+					display: "flex",
+					alignItems: "center",
+					gap: 14,
+					padding: "14px 16px",
+					borderRadius: 18,
+					background: C.paper,
+					textDecoration: "none",
+					color: C.ink,
+				}}
+			>
+				<span
+					aria-hidden="true"
+					style={{
+						width: 48,
+						height: 48,
+						borderRadius: "50%",
+						background: me.color,
+						color: "#fff",
+						display: "grid",
+						placeItems: "center",
+						fontWeight: 600,
+						fontSize: 20,
+						flex: "none",
+					}}
+				>
+					{initial(me.display_name)}
+				</span>
+				<span style={{ flex: 1, minWidth: 0 }}>
+					<span style={{ display: "block", fontWeight: 600, fontSize: 18 }}>
+						{me.display_name}
+					</span>
+					<span style={{ display: "flex", gap: 6, marginTop: 4 }}>
+						<RoleBadge role={me.role} />
+					</span>
+				</span>
+				<Chevron />
+			</Link>
+			{groups.map(([name, items]) => (
+				<section key={name} style={{ marginTop: 22 }}>
+					<h2
+						style={{
+							fontSize: 13,
+							fontWeight: 600,
+							color: C.quiet,
+							margin: "0 6px 8px",
+						}}
+					>
+						{name}
+					</h2>
+					<div
+						style={{
+							borderRadius: 18,
+							background: C.paper,
+							overflow: "hidden",
+						}}
+					>
+						{items.map((l, i) => (
+							<Link
+								key={l.to}
+								to={l.to}
+								className="q-row"
+								style={{
+									display: "flex",
+									alignItems: "center",
+									gap: 14,
+									padding: "12px 14px 12px 16px",
+									minHeight: 60,
+									boxSizing: "border-box",
+									textDecoration: "none",
+									color: C.ink,
+									borderTop: i ? `1px solid ${C.line3}` : undefined,
+								}}
+							>
+								<span
+									aria-hidden="true"
+									style={{
+										width: 34,
+										height: 34,
+										borderRadius: 10,
+										background: C.rail,
+										display: "grid",
+										placeItems: "center",
+										flex: "none",
+									}}
+								>
+									<svg
+										width="19"
+										height="19"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="#fff"
+										strokeWidth="1.8"
+										strokeLinecap="round"
+										strokeLinejoin="round"
+										aria-hidden="true"
+									>
+										{ICONS[l.icon]}
+									</svg>
+								</span>
+								<span style={{ flex: 1, minWidth: 0 }}>
+									<span style={{ display: "block", fontSize: 16 }}>
+										{l.label}
+									</span>
+									<span
+										style={{
+											display: "block",
+											fontSize: 13,
+											color: C.quiet,
+											marginTop: 1,
+										}}
+									>
+										{l.hint}
+									</span>
+								</span>
+								<Chevron />
+							</Link>
+						))}
+					</div>
+				</section>
+			))}
+			<Link
+				to="/signout"
+				className="q-row"
+				style={{
+					display: "flex",
+					alignItems: "center",
+					justifyContent: "center",
+					marginTop: 22,
+					minHeight: 52,
+					borderRadius: 18,
+					background: C.paper,
+					textDecoration: "none",
+					color: "#b42318",
+					fontSize: 16,
+					fontWeight: 500,
+				}}
+			>
+				Sign out
+			</Link>
+			<p
+				style={{
+					fontSize: 13,
+					lineHeight: 1.45,
+					color: C.quiet,
+					margin: "14px 6px 0",
+					textAlign: "center",
+				}}
+			>
+				{note}
+			</p>
+		</div>
+	);
+}
+
+function Chevron() {
+	return (
+		<svg
+			width="18"
+			height="18"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke={C.faint}
+			strokeWidth="2"
+			strokeLinecap="round"
+			strokeLinejoin="round"
+			aria-hidden="true"
+			style={{ flex: "none" }}
+		>
+			<path d="M9 5l7 7-7 7" />
+		</svg>
 	);
 }

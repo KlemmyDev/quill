@@ -286,3 +286,11 @@ button:not(:disabled):not(.q-row):active { transform: scale(.97); }
 @media (max-width: 640px) {
   .q-chat-header { padding-left: 48px !important; padding-right: 8px !important; }
 }
+
+/* Phones: settings drill down instead of tabs, sub-pages slide in. */
+@media (max-width: 640px) {
+  .q-settings-tabs { display: none !important; }
+  .q-subpage { animation: q-subpage-in var(--q-mid) var(--q-ease) both; }
+}
+@keyframes q-subpage-in { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .q-subpage { animation: none !important; } }
