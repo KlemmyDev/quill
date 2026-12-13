@@ -28,6 +28,15 @@
 }
 
 html, body { min-height: 100%; }
+/* Where the top controls start: below the status bar. A Home Screen app
+   installed while the status bar was see-through also gets a fade drawn
+   below the bar that the page can't turn off (iOS 26.1+), so it keeps up to
+   20px more clear of it (as autobrr/qui#2520 does). Installs without that
+   setting have no inset there, so this adds nothing. */
+:root { --q-safe-top: env(safe-area-inset-top); }
+@media (display-mode: standalone) {
+  :root { --q-safe-top: calc(env(safe-area-inset-top) + min(env(safe-area-inset-top), 20px)); }
+}
 /* Like a native app: the page itself never rubber-bands. Only the lists
    inside (the chat, the chats panel, settings) scroll and bounce; inside the
    app the document is pinned, so dragging the bar or the drawer's header
@@ -329,7 +338,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
   .q-rail { display: none !important; }
   /* The chats drawer slides over the whole screen, with room to tap away. */
   .q-panel-sheet { inset: 0; }
-  .q-panel-sheet > aside { width: min(86vw, 330px) !important; padding-top: max(16px, env(safe-area-inset-top)) !important; padding-bottom: max(16px, env(safe-area-inset-bottom)) !important; }
+  .q-panel-sheet > aside { width: min(86vw, 330px) !important; padding-top: max(16px, var(--q-safe-top)) !important; padding-bottom: max(16px, env(safe-area-inset-bottom)) !important; }
   .q-thread { padding: 8px 16px 20px !important; }
   .q-composer { border-radius: 22px !important; }
   .q-dock { padding-left: 12px !important; padding-right: 12px !important; }
@@ -337,7 +346,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
   .q-starters { gap: 10px !important; }
   .q-settings-tabs { padding-left: 12px !important; padding-top: 0 !important; }
   /* Tips sit at the top so they never cover the message box, just under the chats button. */
-  .q-install-tip { bottom: auto !important; top: calc(max(8px, env(safe-area-inset-top)) + 48px) !important; left: 12px !important; right: 12px !important; transform: none !important; width: auto !important; max-width: none !important; }
+  .q-install-tip { bottom: auto !important; top: calc(max(8px, var(--q-safe-top)) + 48px) !important; left: 12px !important; right: 12px !important; transform: none !important; width: auto !important; max-width: none !important; }
   /* The memory view becomes a sheet from the bottom of the screen. */
   .q-ctx-pop { position: fixed !important; left: 0 !important; right: 0 !important; bottom: 0 !important; top: auto !important; width: auto !important; max-height: 86dvh !important; border-radius: 22px 22px 0 0 !important; padding-bottom: max(18px, env(safe-area-inset-bottom)) !important; transform-origin: bottom center !important; z-index: 60 !important; }
   .q-ctx-pop { box-shadow: 0 0 0 100vmax rgba(23,24,29,.28), 0 -12px 40px -20px rgba(0,0,0,.3) !important; border-left: 0 !important; border-right: 0 !important; border-bottom: 0 !important; }
@@ -417,7 +426,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
   .q-chat-header { display: none !important; }
   .q-phonebar {
     display: flex; align-items: center; gap: 8px;
-    position: absolute; top: calc(env(safe-area-inset-top) + 12px); left: 0; right: 0; z-index: 20;
+    position: absolute; top: calc(var(--q-safe-top) + 12px); left: 0; right: 0; z-index: 20;
     padding: 0 16px 0 74px; pointer-events: none;
   }
   .q-phonebar > * { pointer-events: auto; }
@@ -439,7 +448,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
   .q-mini-ring circle { transition: stroke-dashoffset 500ms var(--q-ease), stroke var(--q-mid) ease; }
   /* The chats button joins the bar as a frosted circle. */
   .q-show-panel {
-    top: calc(env(safe-area-inset-top) + 12px) !important; left: 16px !important;
+    top: calc(var(--q-safe-top) + 12px) !important; left: 16px !important;
     width: 48px !important; height: 48px !important; z-index: 21 !important; border-radius: 50% !important;
     background: var(--q-glass-tint) !important;
     -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4);
@@ -457,7 +466,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
     pointer-events: none;
   }
   .q-floatback {
-    position: absolute; top: calc(env(safe-area-inset-top) + 12px); left: 16px;
+    position: absolute; top: calc(var(--q-safe-top) + 12px); left: 16px;
     width: 48px; height: 48px; border-radius: 50%; box-sizing: border-box;
     display: grid; place-items: center; text-decoration: none; pointer-events: auto;
     animation: q-glass-in 420ms cubic-bezier(.32,1.28,.5,1) both;
@@ -465,7 +474,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
   .q-floatback:active { transform: scale(.92); }
   /* A page's own buttons float top right in a glass pill. */
   .q-floatback-actions {
-    position: absolute; top: calc(env(safe-area-inset-top) + 12px); right: 16px;
+    position: absolute; top: calc(var(--q-safe-top) + 12px); right: 16px;
     height: 48px; box-sizing: border-box; padding: 2px; border-radius: 999px;
     display: flex; align-items: center; gap: 2px; pointer-events: auto;
     animation: q-glass-in 420ms cubic-bezier(.32,1.28,.5,1) 60ms both;
@@ -482,7 +491,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
   .q-viewer-bar {
     position: absolute !important; top: 0; left: 0; right: 0; z-index: 10;
     background: transparent !important; border: 0 !important;
-    padding: calc(env(safe-area-inset-top) + 12px) 16px 0 !important;
+    padding: calc(var(--q-safe-top) + 12px) 16px 0 !important;
     gap: 8px !important; flex-wrap: nowrap !important; pointer-events: none;
   }
   .q-viewer-bar > * { pointer-events: auto; }
@@ -510,24 +519,24 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
   .q-viewer-actions > .q-btn { border-color: transparent !important; }
   .q-viewer-actions > .q-btn[aria-label="Share with the family"] { background: transparent !important; }
   /* What comes after the toolbar starts below the buttons... */
-  .q-viewer-bar + * { margin-top: calc(env(safe-area-inset-top) + 72px); }
+  .q-viewer-bar + * { margin-top: calc(var(--q-safe-top) + 72px); }
   /* ...except text and code, which scroll under them. */
   .q-viewer-bar + .q-viewer-body[data-under] { margin-top: 0; }
-  .q-viewer-body[data-under] > * { padding-top: calc(env(safe-area-inset-top) + 76px) !important; }
+  .q-viewer-body[data-under] > * { padding-top: calc(var(--q-safe-top) + 76px) !important; }
   /* Like the chat: text fades out before it reaches the buttons. */
   .q-viewer:has(.q-viewer-body[data-under]) .q-viewer-bar::before {
     content: ""; position: absolute; z-index: -1; pointer-events: none;
-    top: 0; left: 0; right: 0; height: calc(env(safe-area-inset-top) + 84px);
+    top: 0; left: 0; right: 0; height: calc(var(--q-safe-top) + 84px);
     background: linear-gradient(var(--q-c-ffffff) 60%, color-mix(in srgb, var(--q-c-ffffff) 0%, transparent));
   }
   .q-viewer:has(.q-viewer-body[data-under]) .q-viewer-bar { isolation: isolate; }
   .q-viewer:has(.q-viewer-body[data-code]) .q-viewer-bar::before {
     background: linear-gradient(var(--q-c-1d1d1b) 60%, color-mix(in srgb, var(--q-c-1d1d1b) 0%, transparent));
   }
-  .q-floatback-space { display: block !important; flex: none; height: calc(env(safe-area-inset-top) + 68px); }
+  .q-floatback-space { display: block !important; flex: none; height: calc(var(--q-safe-top) + 68px); }
   /* Room at the top so the first message clears the bar. */
-  .q-thread { padding-top: calc(env(safe-area-inset-top) + 74px) !important; }
-  .q-start { padding-top: calc(env(safe-area-inset-top) + 4vh + 62px) !important; }
+  .q-thread { padding-top: calc(var(--q-safe-top) + 74px) !important; }
+  .q-start { padding-top: calc(var(--q-safe-top) + 4vh + 62px) !important; }
   /* A tighter message box, and no small print under it mid-chat. */
   .q-dock { padding-left: 10px !important; padding-right: 10px !important; padding-bottom: max(10px, env(safe-area-inset-bottom)) !important; }
   .q-dock .q-disclaimer { display: none; }
