@@ -15,6 +15,7 @@ import {
 	Panel,
 	PanelFooter,
 	PanelHeading,
+	PhoneMenu,
 } from "#/components/shell";
 import { api, type Chat } from "#/lib/api";
 import { usePresence } from "#/lib/motion";
@@ -112,7 +113,22 @@ function ChatLayout() {
 						placeItems: "center",
 					}}
 				>
-					{toggleIcon}
+					<span className="q-hide-phone" style={{ display: "grid" }}>
+						{toggleIcon}
+					</span>
+					<svg
+						className="q-show-phone"
+						width="22"
+						height="22"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke={C.ink}
+						strokeWidth="1.9"
+						strokeLinecap="round"
+						aria-hidden="true"
+					>
+						<path d="M4 7h16M4 12h16M4 17h10" />
+					</svg>
 				</button>
 				<div
 					className="q-main-shift"
@@ -198,7 +214,12 @@ function ChatsPanel({
 				</span>
 			}
 			footer={
-				<PanelFooter>Private to {me.display_name} · saved at home</PanelFooter>
+				<>
+					<PhoneMenu user={me} />
+					<PanelFooter>
+						Private to {me.display_name} · saved at home
+					</PanelFooter>
+				</>
 			}
 		>
 			{searching ? (

@@ -3,7 +3,9 @@ import {
 	Link,
 	Outlet,
 	redirect,
+	useLocation,
 } from "@tanstack/react-router";
+import { useEffect, useRef } from "react";
 import { C } from "#/components/shell";
 import { useMe } from "#/lib/session";
 
@@ -31,6 +33,20 @@ const linkStyle = {
 } as const;
 
 function SettingsLayout() {
+	const { pathname } = useLocation();
+	const tabsRef = useRef<HTMLElement>(null);
+	// On phones the page tabs scroll sideways: keep the current one in view.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: run when the page changes
+	useEffect(() => {
+		const on = tabsRef.current?.querySelector<HTMLElement>(
+			'[aria-current="page"]',
+		);
+		on?.scrollIntoView({
+			block: "nearest",
+			inline: "center",
+			behavior: "smooth",
+		});
+	}, [pathname]);
 	const me = useMe();
 	const links: { to: To; label: string }[] = [
 		{ to: "/settings/account", label: "My account" },
@@ -125,10 +141,60 @@ function SettingsLayout() {
 					background: "#fff",
 				}}
 			>
+				<div
+					className="q-show-phone"
+					style={{
+						display: "flex",
+						alignItems: "center",
+						gap: 4,
+						padding: "0 12px",
+						paddingTop: "env(safe-area-inset-top)",
+						minHeight: 56,
+						flex: "none",
+					}}
+				>
+					<Link
+						to="/chat"
+						aria-label="Back to chats"
+						className="q-row"
+						style={{
+							width: 40,
+							height: 40,
+							borderRadius: 12,
+							display: "grid",
+							placeItems: "center",
+						}}
+					>
+						<svg
+							width="22"
+							height="22"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke={C.ink}
+							strokeWidth="1.9"
+							strokeLinecap="round"
+							strokeLinejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M15 5l-7 7 7 7" />
+						</svg>
+					</Link>
+					<span
+						style={{
+							fontFamily: C.serif,
+							fontSize: 28,
+							lineHeight: 1,
+						}}
+					>
+						Settings
+					</span>
+				</div>
 				<nav
 					aria-label="Settings pages"
 					className="q-settings-tabs"
+					ref={tabsRef}
 					style={{
+						flex: "none",
 						gap: 4,
 						padding: "12px 16px 0 56px",
 						borderBottom: `1px solid ${C.line}`,

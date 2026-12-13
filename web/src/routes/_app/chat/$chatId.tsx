@@ -174,6 +174,7 @@ function ChatPage() {
 					const far = el.scrollHeight - el.scrollTop - el.clientHeight > 320;
 					if (far !== away) setAway(far);
 				}}
+				className="q-thread"
 				style={{ flex: 1, overflowY: "auto", padding: "12px 40px 24px" }}
 			>
 				<div
@@ -248,6 +249,7 @@ function ChatPage() {
 					padding: "0 40px 14px",
 					paddingBottom: "max(14px, env(safe-area-inset-bottom))",
 				}}
+				className="q-dock"
 			>
 				<div
 					style={{

@@ -273,6 +273,7 @@ export function Rail({
 	return (
 		<nav
 			aria-label="Main"
+			className="q-rail"
 			style={{
 				width: 64,
 				flex: "none",
@@ -637,9 +638,100 @@ export function ChatHeader({ left }: { left?: ReactNode }) {
 						Model offline
 					</Link>
 				) : (
-					<>{Icon.lock({ size: 14, color: C.quiet, width: 2 })}Private to you</>
+					<span
+						className="q-hide-phone"
+						style={{ display: "flex", alignItems: "center", gap: 6 }}
+					>
+						{Icon.lock({ size: 14, color: C.quiet, width: 2 })}Private to you
+					</span>
 				)}
+				<Link
+					to="/chat"
+					aria-label="New chat"
+					className="q-show-phone q-row"
+					style={{
+						width: 40,
+						height: 40,
+						borderRadius: 12,
+						display: "grid",
+						placeItems: "center",
+					}}
+				>
+					{Icon.pen({ size: 18, width: 1.9, color: C.ink })}
+				</Link>
 			</span>
+		</div>
+	);
+}
+
+/** The phone's stand-in for the rail: settings, and who's signed in. */
+export function PhoneMenu({
+	user,
+}: {
+	user: { display_name: string; color: string };
+}) {
+	const row: CSSProperties = {
+		display: "flex",
+		alignItems: "center",
+		gap: 12,
+		minHeight: 48,
+		padding: "0 10px",
+		borderRadius: 12,
+		textDecoration: "none",
+		color: C.ink,
+		fontSize: 16,
+	};
+	return (
+		<div
+			className="q-show-phone"
+			style={{
+				display: "flex",
+				flexDirection: "column",
+				gap: 2,
+				borderTop: `1px solid ${C.line3}`,
+				marginTop: 10,
+				paddingTop: 10,
+			}}
+		>
+			<Link to="/settings" className="q-row" style={row}>
+				{Icon.cog({ size: 20, color: C.quiet })}Settings
+			</Link>
+			<div style={{ ...row, gap: 12 }}>
+				<span
+					aria-hidden="true"
+					style={{
+						width: 30,
+						height: 30,
+						borderRadius: "50%",
+						background: user.color,
+						color: "#fff",
+						display: "grid",
+						placeItems: "center",
+						fontWeight: 600,
+						fontSize: 13,
+						flex: "none",
+					}}
+				>
+					{initial(user.display_name)}
+				</span>
+				<span style={{ flex: 1, fontWeight: 600 }}>{user.display_name}</span>
+				<Link
+					to="/signout"
+					className="q-row"
+					style={{
+						color: C.quiet,
+						fontSize: 14,
+						textDecoration: "none",
+						padding: "0 10px",
+						minHeight: 40,
+						display: "flex",
+						alignItems: "center",
+						borderRadius: 10,
+					}}
+				>
+					Sign out
+				</Link>
+			</div>
 		</div>
 	);
 }
@@ -840,6 +932,21 @@ export function Composer({
 		el.style.height = "0px";
 		el.style.height = `${Math.max(lineH, Math.min(el.scrollHeight, 240))}px`;
 	});
+	// Measure again when the box changes width (first layout, rotating a
+	// phone): a height measured while it was squeezed would stick otherwise.
+	useEffect(() => {
+		const el = ref.current;
+		if (!el || typeof ResizeObserver === "undefined") return;
+		let w = el.clientWidth;
+		const ro = new ResizeObserver(() => {
+			if (el.clientWidth === w) return;
+			w = el.clientWidth;
+			el.style.height = "0px";
+			el.style.height = `${Math.max(lineH, Math.min(el.scrollHeight, 240))}px`;
+		});
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, [lineH]);
 	useEffect(() => {
 		if (initialText && ref.current) {
 			ref.current.focus();
@@ -989,6 +1096,7 @@ export function Composer({
 				<button
 					type="button"
 					disabled
+					aria-label="Make an artifact"
 					title="Artifacts arrive in phase 2"
 					style={{
 						...soon,
@@ -1004,7 +1112,8 @@ export function Composer({
 						color: C.ink,
 					}}
 				>
-					{Icon.grid({ size: 15, width: 2 })}Make an artifact
+					{Icon.grid({ size: 15, width: 2 })}
+					<span className="q-hide-phone">Make an artifact</span>
 				</button>
 				<span style={{ flex: 1 }} />
 				{pct !== null ? (
@@ -1152,7 +1261,9 @@ function ContextRing({
 					style={{ transition: "stroke-dasharray .6s var(--q-ease)" }}
 				/>
 			</svg>
-			{pct}% full
+			<span style={{ whiteSpace: "nowrap" }}>
+				{pct}%<span className="q-hide-phone"> full</span>
+			</span>
 		</>
 	);
 	const style: CSSProperties = {
@@ -1206,8 +1317,8 @@ export function Disclaimer() {
 				marginTop: 8,
 			}}
 		>
-			Runs on your home server. Quill can make mistakes, so check important
-			facts.
+			<span className="q-hide-phone">Runs on your home server. </span>Quill can
+			make mistakes, so check important facts.
 		</div>
 	);
 }

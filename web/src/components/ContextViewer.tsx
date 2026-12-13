@@ -102,7 +102,7 @@ export function ContextViewer({
 			ref={panel}
 			role="dialog"
 			aria-label="Memory for this chat"
-			className="q-pop"
+			className="q-pop q-ctx-pop"
 			data-state={state}
 			style={{
 				position: "absolute",

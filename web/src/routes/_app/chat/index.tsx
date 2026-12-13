@@ -114,7 +114,7 @@ function NewChat() {
 		>
 			<ChatHeader />
 			<div
-				className="q-stagger"
+				className="q-stagger q-start"
 				style={{
 					flex: 1,
 					overflowY: "auto",
@@ -135,7 +135,7 @@ function NewChat() {
 				<h1
 					style={{
 						margin: "-6px 0 0",
-						fontSize: 42,
+						fontSize: "clamp(30px, 8vw, 42px)",
 						lineHeight: 1.1,
 						textAlign: "center",
 						fontFamily: C.serif,
@@ -171,6 +171,7 @@ function NewChat() {
 						gridTemplateColumns: "repeat(2,minmax(0,1fr))",
 						gap: 12,
 					}}
+					className="q-starters"
 				>
 					{(kid ? STARTERS.kid : STARTERS.grownUp).map((s) => (
 						<button

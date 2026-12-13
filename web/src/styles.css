@@ -94,7 +94,7 @@ body {
 @media (max-width: 700px) { .q-setting-row { grid-template-columns: 1fr; gap: 10px; } }
 @media (max-width: 760px) {
   .q-pad { padding: 20px 16px !important; }
-  .q-cards { flex-direction: column; }
+  .q-cards { flex-direction: column; grid-template-columns: minmax(0, 1fr) !important; }
   .q-side-card { width: auto !important; }
 }
 
@@ -246,3 +246,29 @@ button:not(:disabled):not(.q-row):active { transform: scale(.97); }
 .q-latest[data-state="closed"] { opacity: 0; transform: translate(-50%, 8px) scale(.92); pointer-events: none; }
 .q-latest[data-state="open"] { opacity: 1; transform: translate(-50%, 0); }
 @media (prefers-reduced-motion: reduce) { .q-bars i { animation: none; transform: scaleY(.7); } }
+
+/* ---------- phones ---------- */
+@media (min-width: 641px) { .q-show-phone { display: none !important; } }
+@media (max-width: 640px) {
+  .q-hide-phone { display: none !important; }
+  .q-rail { display: none !important; }
+  /* The chats drawer slides over the whole screen, with room to tap away. */
+  .q-panel-sheet { inset: 0; }
+  .q-panel-sheet > aside { width: min(86vw, 330px) !important; padding-top: max(16px, env(safe-area-inset-top)) !important; padding-bottom: max(16px, env(safe-area-inset-bottom)) !important; }
+  .q-show-panel { top: max(8px, env(safe-area-inset-top)) !important; }
+  .q-main-shift { padding-top: env(safe-area-inset-top); }
+  .q-thread { padding: 8px 16px 20px !important; }
+  .q-composer { border-radius: 22px !important; }
+  .q-dock { padding-left: 12px !important; padding-right: 12px !important; }
+  .q-start { padding: 6vh 18px 24px !important; gap: 20px !important; justify-content: flex-start !important; }
+  .q-starters { gap: 10px !important; }
+  .q-settings-tabs { padding-left: 12px !important; padding-top: 0 !important; }
+  /* Tips sit at the top so they never cover the message box. */
+  .q-install-tip { bottom: auto !important; top: max(10px, env(safe-area-inset-top)) !important; left: 12px !important; right: 12px !important; transform: none !important; width: auto !important; max-width: none !important; }
+  /* The memory view becomes a sheet from the bottom of the screen. */
+  .q-ctx-pop { position: fixed !important; left: 0 !important; right: 0 !important; bottom: 0 !important; top: auto !important; width: auto !important; max-height: 86dvh !important; border-radius: 22px 22px 0 0 !important; padding-bottom: max(18px, env(safe-area-inset-bottom)) !important; transform-origin: bottom center !important; z-index: 60 !important; }
+  .q-ctx-pop { box-shadow: 0 0 0 100vmax rgba(23,24,29,.28), 0 -12px 40px -20px rgba(0,0,0,.3) !important; border-left: 0 !important; border-right: 0 !important; border-bottom: 0 !important; }
+  .q-ctx-pop[data-state="closed"] { transform: translateY(24px) !important; }
+  /* iOS zooms into any field under 16px; keep every one at 16px or more. */
+  input, textarea, select { font-size: max(16px, 1em); }
+}

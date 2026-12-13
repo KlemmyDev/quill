@@ -19,6 +19,7 @@ export function InstallTip() {
 	if (!show) return null;
 	return (
 		<div
+			className="q-install-tip"
 			role="note"
 			style={{
 				position: "fixed",
