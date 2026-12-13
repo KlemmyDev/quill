@@ -17,6 +17,7 @@ import {
 } from "#/components/Messages";
 import { C, ChatHeader, Composer, Disclaimer, Icon } from "#/components/shell";
 import { ApiError, api } from "#/lib/api";
+import { suggestFollowUps } from "#/lib/followups";
 import { usePresence } from "#/lib/motion";
 import { useMe } from "#/lib/session";
 import { clearError, startReply, stopReply, useLiveReply } from "#/lib/streams";
@@ -202,7 +203,7 @@ function ChatPage() {
 							Mom and Dad can read along with your chats.
 						</div>
 					)}
-					{messages.map((m) =>
+					{messages.map((m, i) =>
 						m.role === "system" ? (
 							<CarriedSummary key={m.id} m={m} />
 						) : m.role === "user" ? (
@@ -221,9 +222,11 @@ function ChatPage() {
 									!busy &&
 									!reply &&
 									messages[messages.length - 1]?.id === m.id
-										? me.role === "kid"
-											? KID_FOLLOW_UPS
-											: FOLLOW_UPS
+										? suggestFollowUps(
+												m.content,
+												lastAsk(messages, i),
+												me.role === "kid",
+											)
 										: undefined
 								}
 								onFollowUp={(ask) => {
@@ -425,17 +428,15 @@ function ChatPage() {
 	);
 }
 
-const FOLLOW_UPS = [
-	{ label: "Shorter", ask: "Make that shorter." },
-	{ label: "More detail", ask: "Go into more detail." },
-	{ label: "As a list", ask: "Put that as a short list." },
-];
-
-const KID_FOLLOW_UPS = [
-	{ label: "Explain it more simply", ask: "Can you explain that more simply?" },
-	{ label: "Give me an example", ask: "Can you give me an example?" },
-	{ label: "Quiz me", ask: "Can you ask me a question to check I understand?" },
-];
+/** The person's message that a reply answered. */
+function lastAsk(
+	messages: { role: string; content: string }[],
+	before: number,
+) {
+	for (let j = before - 1; j >= 0; j--)
+		if (messages[j].role === "user") return messages[j].content;
+	return "";
+}
 
 function LatestButton({
 	show,

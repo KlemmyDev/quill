@@ -24,6 +24,8 @@ REPLY = (
 
 
 def handler(args):
+    FAILS = {"left": args.fail_first}
+
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
@@ -70,6 +72,9 @@ def handler(args):
                 return self._json({"error": "not found"}, 404)
             n = int(self.headers.get("content-length", 0))
             req = json.loads(self.rfile.read(n) or b"{}")
+            if req.get("stream") and FAILS["left"] > 0:
+                FAILS["left"] -= 1
+                return self._json({"error": {"message": "slot unavailable", "code": 500}}, 500)
             last = next((m["content"] for m in reversed(req.get("messages", [])) if m["role"] == "user"), "")
             system = next((m["content"] for m in req.get("messages", []) if m["role"] == "system"), "")
             if "memory notes" in system:
@@ -122,6 +127,7 @@ if __name__ == "__main__":
     p.add_argument("--ctx", type=int, default=98304)
     p.add_argument("--delay", type=float, default=0.04, help="seconds between words")
     p.add_argument("--api-key", default="", help="require this key, like llama-server --api-key")
+    p.add_argument("--fail-first", type=int, default=0, help="fail this many chat replies with a 500 first")
     p.add_argument("--props", default="default", choices=["default", "params", "none", "swap"],
                    help="where /props puts the context size (builds differ)")
     a = p.parse_args()

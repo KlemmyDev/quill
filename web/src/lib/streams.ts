@@ -13,7 +13,14 @@ import {
  * you switch chats, and so the new-chat page can hand off to the chat page.
  */
 export interface LiveReply {
-	phase: "sending" | "queued" | "waking" | "thinking" | "writing" | "error";
+	phase:
+		| "sending"
+		| "queued"
+		| "waking"
+		| "retrying"
+		| "thinking"
+		| "writing"
+		| "error";
 	place?: number;
 	text: string;
 	reasoning: string;
@@ -99,86 +106,140 @@ export async function startReply(
 		});
 	}
 
+	// A first message after a quiet spell sometimes fails where pressing Try
+	// again works, so try again quietly (twice) before showing an error. Only
+	// when nothing was written yet: a half-written reply is never thrown away.
+	let ask = content;
 	try {
-		await streamReply(
-			content === null ? `/chats/${chatId}/retry` : `/chats/${chatId}/messages`,
-			content === null ? undefined : { content, files },
-			(e) => {
-				switch (e.type) {
-					case "user_message":
-						appendMessage(e.message);
-						break;
-					case "title":
-						qc.setQueryData<ChatData>(key, (d) =>
-							d ? { ...d, chat: { ...d.chat, title: e.title } } : d,
-						);
-						void qc.invalidateQueries({ queryKey: ["chats"] });
-						break;
-					case "queued":
-						patch(chatId, { phase: "queued", place: e.place });
-						break;
-					case "waking":
-						patch(chatId, { phase: "waking" });
-						break;
-					case "memories":
-						patch(chatId, { memories: e.memories });
-						break;
-					case "start":
-						patch(chatId, { phase: "thinking" });
-						break;
-					case "reasoning": {
-						const cur = live.get(chatId);
-						if (cur)
-							patch(chatId, {
-								phase: "thinking",
-								reasoning: cur.reasoning + e.text,
-							});
-						break;
-					}
-					case "delta": {
-						const cur = live.get(chatId);
-						if (cur)
-							patch(chatId, { phase: "writing", text: cur.text + e.text });
-						break;
-					}
-					case "done":
-						appendMessage(e.message);
-						if (e.context) lastContext.set(chatId, e.context);
-						live.delete(chatId);
-						emit();
-						break;
-					case "error":
-						patch(chatId, { phase: "error", error: e.message });
-						void qc.invalidateQueries({ queryKey: key });
-						break;
+		for (let attempt = 0; ; attempt++) {
+			let saved = false;
+			let failure: { message: string; retryable: boolean } | null = null;
+			try {
+				await streamReply(
+					ask === null ? `/chats/${chatId}/retry` : `/chats/${chatId}/messages`,
+					ask === null ? undefined : { content: ask, files },
+					(e) => {
+						switch (e.type) {
+							case "user_message":
+								saved = true;
+								appendMessage(e.message);
+								break;
+							case "title":
+								qc.setQueryData<ChatData>(key, (d) =>
+									d ? { ...d, chat: { ...d.chat, title: e.title } } : d,
+								);
+								void qc.invalidateQueries({ queryKey: ["chats"] });
+								break;
+							case "queued":
+								patch(chatId, { phase: "queued", place: e.place });
+								break;
+							case "waking":
+								patch(chatId, { phase: "waking" });
+								break;
+							case "memories":
+								patch(chatId, { memories: e.memories });
+								break;
+							case "start":
+								patch(chatId, { phase: "thinking" });
+								break;
+							case "reasoning": {
+								const cur = live.get(chatId);
+								if (cur)
+									patch(chatId, {
+										phase: "thinking",
+										reasoning: cur.reasoning + e.text,
+									});
+								break;
+							}
+							case "delta": {
+								const cur = live.get(chatId);
+								if (cur)
+									patch(chatId, { phase: "writing", text: cur.text + e.text });
+								break;
+							}
+							case "done":
+								appendMessage(e.message);
+								if (e.context) lastContext.set(chatId, e.context);
+								live.delete(chatId);
+								emit();
+								break;
+							case "error":
+								failure = { message: e.message, retryable: true };
+								break;
+						}
+					},
+					controller.signal,
+				);
+			} catch (err) {
+				// A kid's time ran out: the app switches to "Quill is resting".
+				if (err instanceof ApiError && err.code === "resting") {
+					void qc.invalidateQueries({ queryKey: ["myTime"] });
+					patch(chatId, { phase: "error", error: err.message });
+					return;
 				}
-			},
-			controller.signal,
-		);
-		if (controller.signal.aborted) {
-			// Stopped: the server saved what was written. Show the saved version.
-			live.delete(chatId);
-			emit();
-			await qc.invalidateQueries({ queryKey: key });
-		} else if (live.get(chatId)?.phase !== "error") {
-			live.delete(chatId);
-			emit();
+				failure = {
+					message:
+						err instanceof ApiError
+							? err.message
+							: "The reply stopped unexpectedly.",
+					// Quill itself said no (a bad request, not signed in): don't repeat it.
+					retryable: !(
+						err instanceof ApiError &&
+						err.status >= 400 &&
+						err.status < 500 &&
+						err.status !== 408 &&
+						err.status !== 429
+					),
+				};
+			}
+			if (controller.signal.aborted) {
+				// Stopped: the server saved what was written. Show the saved version.
+				live.delete(chatId);
+				emit();
+				await qc.invalidateQueries({ queryKey: key });
+				return;
+			}
+			if (!failure) {
+				if (live.has(chatId)) {
+					live.delete(chatId);
+					emit();
+				}
+				return;
+			}
+			const wrote = !!live.get(chatId)?.text;
+			if (failure.retryable && !wrote && attempt < AUTO_RETRIES) {
+				// The message itself is saved: from now on just ask for the reply.
+				if (saved) ask = null;
+				patch(chatId, { phase: "retrying", reasoning: "", text: "" });
+				await sleep(1500 * (attempt + 1), controller.signal);
+				if (controller.signal.aborted) {
+					live.delete(chatId);
+					emit();
+					await qc.invalidateQueries({ queryKey: key });
+					return;
+				}
+				continue;
+			}
+			patch(chatId, { phase: "error", error: failure.message });
+			void qc.invalidateQueries({ queryKey: key });
+			return;
 		}
-	} catch (err) {
-		// A kid's time ran out: the app switches to "Quill is resting".
-		if (err instanceof ApiError && err.code === "resting")
-			void qc.invalidateQueries({ queryKey: ["myTime"] });
-		patch(chatId, {
-			phase: "error",
-			error:
-				err instanceof ApiError
-					? err.message
-					: "The reply stopped unexpectedly.",
-		});
-		void qc.invalidateQueries({ queryKey: key });
 	} finally {
 		void qc.invalidateQueries({ queryKey: ["chats"] });
 	}
+}
+
+/** Quiet tries before an error is shown. */
+const AUTO_RETRIES = 2;
+
+function sleep(ms: number, signal: AbortSignal) {
+	return new Promise<void>((done) => {
+		const t = setTimeout(done, ms);
+		signal.addEventListener("abort", () => {
+			clearTimeout(t);
+			done();
+		});
+	});
 }
 
 export function clearError(chatId: string) {

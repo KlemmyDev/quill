@@ -359,8 +359,9 @@ export function LiveMessage({
 					display: "flex",
 					gap: 14,
 					alignItems: "flex-start",
-					background: "#fdf1ef",
-					borderRadius: 16,
+					background: "#faf6ef",
+					border: "1px solid #efe6d6",
+					borderRadius: 18,
 					padding: "16px 18px",
 				}}
 			>
@@ -380,25 +381,25 @@ export function LiveMessage({
 						height="18"
 						viewBox="0 0 24 24"
 						fill="none"
-						stroke="#b42318"
+						stroke="#b45309"
 						strokeWidth="1.9"
 						strokeLinecap="round"
 						strokeLinejoin="round"
 						aria-hidden="true"
 					>
-						<path d="M12 3l10 18H2z" />
-						<path d="M12 10v5M12 18v.5" />
+						<path d="M20 12a8 8 0 11-2.4-5.7" />
+						<path d="M20 4v5h-5" />
 					</svg>
 				</span>
 				<span style={{ flex: 1, lineHeight: 1.5 }}>
-					<b style={{ fontWeight: 600, fontSize: 16, color: "#b42318" }}>
-						{offline ? "Can't reach the model" : reply.error}
+					<b style={{ fontWeight: 600, fontSize: 16, color: C.ink }}>
+						{offline ? "Quill couldn't answer just now" : reply.error}
 					</b>
 					<br />
 					<span style={{ fontSize: 15, color: C.ink3 }}>
 						{offline
-							? "The model computer might be asleep, restarting or still loading. Your message is saved here and won't be lost."
-							: "Your message is saved here and won't be lost."}
+							? "It tried a few times. The model computer might be asleep or still loading. Your message is saved, so just try again in a moment."
+							: "Your message is saved, so nothing is lost."}
 					</span>
 					<span
 						style={{
@@ -479,6 +480,11 @@ export function liveStatus(reply: LiveReply | undefined) {
 			text: `Quill is answering ${n} in the family right now. You're next.`,
 		};
 	}
+	if (reply.phase === "retrying")
+		return {
+			color: "#b45309",
+			text: "That didn't go through, so Quill is trying again. No need to do anything.",
+		};
 	if (reply.phase === "waking")
 		return {
 			color: "#b45309",
