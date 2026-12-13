@@ -17,6 +17,8 @@ pub struct Config {
     pub cookie_secure: bool,
     /// Default llama.cpp address offered during setup.
     pub default_model_url: String,
+    /// API key for that address, if llama-server uses `--api-key`.
+    pub default_model_api_key: String,
 }
 
 impl Config {
@@ -33,6 +35,7 @@ impl Config {
                 "1" | "true" | "yes"
             ),
             default_model_url: env("QUILL_MODEL_URL", "http://127.0.0.1:8080"),
+            default_model_api_key: env("QUILL_MODEL_API_KEY", "").trim().to_string(),
         }))
     }
 }

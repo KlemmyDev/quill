@@ -258,9 +258,9 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
 
     let (dtx, mut drx) = mpsc::channel::<Delta>(256);
     let http = s.http.clone();
-    let (base_url, model_id) = (model.base_url.clone(), model.model.clone());
+    let (base_url, api_key, model_id) = (model.base_url.clone(), model.api_key.clone(), model.model.clone());
     let upstream = tokio::spawn(async move {
-        llm::stream_chat(&http, StreamRequest { base_url: &base_url, model: &model_id, messages: &msgs, temperature: None }, &dtx).await
+        llm::stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model_id, messages: &msgs, temperature: None }, &dtx).await
     });
 
     let (mut text, mut reasoning) = (String::new(), String::new());
@@ -362,7 +362,7 @@ pub async fn summarize(State(s): State<AppState>, ReadyUser(who): ReadyUser, Pat
         ChatMessage { role: "user".into(), content: format!("Sum up this chat:\n\n{transcript}") },
     ];
     let _slot = s.slots.acquire(|_| {}).await;
-    let summary = llm::complete(&s.http, &model.base_url, &model.model, messages, 6000).await?;
+    let summary = llm::complete(&s.http, &model.base_url, &model.api_key, &model.model, messages, 6000).await?;
     if summary.is_empty() {
         return Err(AppError::Upstream("The model didn't write a summary. Try again.".into()));
     }

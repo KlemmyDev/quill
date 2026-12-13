@@ -53,6 +53,9 @@ function ModelPage() {
 		refetchInterval: 10_000,
 	});
 	const [form, setForm] = useState<ModelSettings | null>(null);
+	// The key field starts empty: the saved key is never sent to the browser.
+	const [apiKey, setApiKey] = useState("");
+	const [removeKey, setRemoveKey] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [done, setDone] = useState(false);
@@ -68,7 +71,9 @@ function ModelPage() {
 			? Math.floor(saved.ctx_size / saved.parallel)
 			: null);
 	const dirty =
-		!!form && !!saved && JSON.stringify(form) !== JSON.stringify(saved);
+		(!!form && !!saved && JSON.stringify(form) !== JSON.stringify(saved)) ||
+		!!apiKey.trim() ||
+		removeKey;
 
 	async function save(e: React.FormEvent) {
 		e.preventDefault();
@@ -77,9 +82,17 @@ function ModelPage() {
 		setError(null);
 		setDone(false);
 		try {
-			const m = await api.saveModelSettings(form);
+			const m = await api.saveModelSettings({
+				base_url: form.base_url,
+				model: form.model,
+				parallel: form.parallel,
+				ctx_size: form.ctx_size,
+				api_key: apiKey.trim() ? apiKey.trim() : removeKey ? "" : undefined,
+			});
 			qc.setQueryData(["model-settings"], m);
 			setForm(m);
+			setApiKey("");
+			setRemoveKey(false);
 			setDone(true);
 			void refetch();
 		} catch (err) {
@@ -350,6 +363,55 @@ function ModelPage() {
 								/>
 							)}
 						</Labeled>
+					</div>
+					<div className="q-cards" style={{ display: "flex", gap: 12 }}>
+						<Labeled
+							label="API key"
+							hint={
+								removeKey
+									? "Will be removed when you save."
+									: form.has_api_key
+										? "Saved. Type a new one to replace it."
+										: "Only if llama-server uses --api-key."
+							}
+						>
+							<span style={{ display: "flex", gap: 8 }}>
+								<input
+									type="password"
+									value={apiKey}
+									onChange={(e) => {
+										setApiKey(e.target.value);
+										setRemoveKey(false);
+									}}
+									placeholder={
+										form.has_api_key && !removeKey ? "••••••••••••" : "None"
+									}
+									autoComplete="off"
+									spellCheck={false}
+									style={{ ...field, fontFamily: C.mono, fontSize: 14 }}
+								/>
+								{form.has_api_key && !apiKey && (
+									<button
+										type="button"
+										onClick={() => setRemoveKey((r) => !r)}
+										className="q-btn"
+										style={{
+											border: `1px solid ${C.line2}`,
+											background: "#fff",
+											borderRadius: 10,
+											padding: "0 12px",
+											fontSize: 14,
+											fontWeight: 600,
+											color: removeKey ? C.ink : "#b42318",
+											whiteSpace: "nowrap",
+										}}
+									>
+										{removeKey ? "Keep" : "Remove"}
+									</button>
+								)}
+							</span>
+						</Labeled>
+						<span style={{ flex: 1 }} aria-hidden="true" />
 					</div>
 					<div className="q-cards" style={{ display: "flex", gap: 12 }}>
 						<Labeled label="Chats at once" hint="Match llama.cpp's --parallel.">

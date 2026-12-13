@@ -36,9 +36,18 @@ def handler(args):
             self.end_headers()
             self.wfile.write(body)
 
+        def _locked(self):
+            # Like llama-server --api-key: everything but /health needs the key.
+            if args.api_key and self.headers.get("authorization") != f"Bearer {args.api_key}":
+                self._json({"error": {"message": "Invalid API Key", "type": "authentication_error", "code": 401}}, 401)
+                return True
+            return False
+
         def do_GET(self):
             if self.path == "/health":
                 self._json({"status": "ok"})
+            elif self._locked():
+                return
             elif self.path.startswith("/v1/models"):
                 self._json({"object": "list", "data": [{"id": "qwen-fake", "object": "model"}]})
             elif self.path.startswith("/props"):
@@ -51,6 +60,8 @@ def handler(args):
                 self._json({"error": "not found"}, 404)
 
         def do_POST(self):
+            if self._locked():
+                return
             if not self.path.startswith("/v1/chat/completions"):
                 return self._json({"error": "not found"}, 404)
             n = int(self.headers.get("content-length", 0))
@@ -106,6 +117,7 @@ if __name__ == "__main__":
     p.add_argument("--slots", type=int, default=3)
     p.add_argument("--ctx", type=int, default=98304)
     p.add_argument("--delay", type=float, default=0.04, help="seconds between words")
+    p.add_argument("--api-key", default="", help="require this key, like llama-server --api-key")
     a = p.parse_args()
     print(f"fake llama-server on http://127.0.0.1:{a.port}")
     ThreadingHTTPServer(("127.0.0.1", a.port), handler(a)).serve_forever()

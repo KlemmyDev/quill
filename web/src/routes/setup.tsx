@@ -547,6 +547,8 @@ function AdminStep({ onDone }: { onDone: () => void }) {
 
 function ModelStep({ onDone }: { onDone: (parallel: number) => void }) {
 	const [url, setUrl] = useState("http://127.0.0.1:8080");
+	const [apiKey, setApiKey] = useState("");
+	const [hasKey, setHasKey] = useState(false);
 	const [info, setInfo] = useState<ServerInfo | null>(null);
 	const [testing, setTesting] = useState(false);
 	const [parallel, setParallel] = useState(3);
@@ -559,6 +561,7 @@ function ModelStep({ onDone }: { onDone: (parallel: number) => void }) {
 	useEffect(() => {
 		api.modelSettings().then((m) => {
 			setUrl(m.base_url);
+			setHasKey(m.has_api_key);
 			setParallel(m.parallel);
 			setModel(m.model);
 			setCtx(m.ctx_size);
@@ -569,7 +572,7 @@ function ModelStep({ onDone }: { onDone: (parallel: number) => void }) {
 	async function test(u = url) {
 		setTesting(true);
 		try {
-			const r = await api.testModel(u);
+			const r = await api.testModel(u, apiKey.trim() || undefined);
 			setInfo(r);
 			if (r.reachable) {
 				if (r.total_slots) setParallel(Math.min(4, r.total_slots));
@@ -584,6 +587,7 @@ function ModelStep({ onDone }: { onDone: (parallel: number) => void }) {
 				ctx_per_slot: null,
 				total_slots: null,
 				tools_ready: null,
+				needs_key: false,
 				error: err instanceof ApiError ? err.message : "Test failed.",
 			});
 		} finally {
@@ -601,6 +605,7 @@ function ModelStep({ onDone }: { onDone: (parallel: number) => void }) {
 				model,
 				parallel,
 				ctx_size: ctx,
+				api_key: apiKey.trim() || undefined,
 			});
 			onDone(parallel);
 		} catch (err) {
@@ -661,6 +666,36 @@ function ModelStep({ onDone }: { onDone: (parallel: number) => void }) {
 								{testing ? "Testing…" : info ? "Test again" : "Test"}
 							</button>
 						</>
+					)}
+				</Field>
+
+				<Field
+					label="API key (optional)"
+					hint={
+						hasKey && !apiKey
+							? "A key is saved. Type a new one to replace it."
+							: "Only needed if llama-server was started with --api-key."
+					}
+				>
+					{(id) => (
+						<input
+							id={id}
+							type="password"
+							value={apiKey}
+							onChange={(e) => setApiKey(e.target.value)}
+							onBlur={() => apiKey.trim() && void test()}
+							placeholder={hasKey ? "••••••••••••" : ""}
+							autoComplete="off"
+							spellCheck={false}
+							autoCapitalize="none"
+							aria-invalid={info?.needs_key || undefined}
+							style={{
+								...fieldInput,
+								fontFamily: C.mono,
+								fontSize: 14,
+								borderColor: info?.needs_key ? "#b42318" : undefined,
+							}}
+						/>
 					)}
 				</Field>
 

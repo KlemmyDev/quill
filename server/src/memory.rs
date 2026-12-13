@@ -440,9 +440,9 @@ pub async fn learn(s: AppState, user: User, user_text: String, reply_text: Strin
 
     let (tx, mut rx) = mpsc::channel::<Delta>(256);
     let http = s.http.clone();
-    let (base_url, model_id) = (model.base_url.clone(), model.model.clone());
+    let (base_url, api_key, model_id) = (model.base_url.clone(), model.api_key.clone(), model.model.clone());
     let task = tokio::spawn(async move {
-        llm::stream_chat(&http, StreamRequest { base_url: &base_url, model: &model_id, messages: &messages, temperature: Some(0.1) }, &tx).await
+        llm::stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model_id, messages: &messages, temperature: Some(0.1) }, &tx).await
     });
     let mut text = String::new();
     while let Some(d) = rx.recv().await {

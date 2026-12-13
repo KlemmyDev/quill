@@ -38,7 +38,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/KlemmyDev/quill/main/scripts
 ```
 
 The script offers recommended or advanced settings and asks where llama.cpp is
-running. Then it creates an unprivileged Debian container, builds Quill and
+running, and for its API key if llama-server was started with `--api-key`. Then it creates an unprivileged Debian container, builds Quill and
 starts it as a service. Once it's done, open the address it prints to create
 the admin account.
 
@@ -115,6 +115,11 @@ llama.cpp.
 Settings come from environment variables. The defaults are in
 [`ops/quill.env.example`](ops/quill.env.example). The ones you're most likely
 to change are `QUILL_DATA` (where everything is stored) and `QUILL_BIND`.
+
+If llama-server uses `--api-key`, enter the key in setup's "Connect the model"
+step or in Settings → Model and server. Quill keeps it on the server, sends it
+with every model request, and never shows it in the app again.
+`QUILL_MODEL_API_KEY` sets it before setup.
 
 ### HTTPS and getting in from outside
 

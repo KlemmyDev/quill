@@ -16,6 +16,7 @@
 # Settings: --ctid --hostname --cores --memory (MB) --disk (GB) --storage
 #           --bridge --ip (dhcp or CIDR) --gateway --vlan --channel (main|stable)
 #           --port --model-url --password --ssh-key FILE
+# API key:  asked after the model address; with --yes, set QUILL_MODEL_API_KEY.
 #
 # Quill doesn't run the model: point it at llama.cpp on your GPU machine,
 # started with --host 0.0.0.0 so the container can reach it.
@@ -33,7 +34,7 @@ REPO="${QUILL_REPO:-KlemmyDev/quill}"
 # and the family's chats and files.
 CORES=2 MEMORY=3072 DISK=16 SWAP=1024
 CTID="" CT_HOSTNAME=quill STORAGE="" BRIDGE=vmbr0 IP=dhcp GATEWAY="" VLAN="" CHANNEL=main
-PORT=8787 MODEL_URL="" PASSWORD="" SSH_KEY="" YES=0 MODE=create TARGET=""
+PORT=8787 MODEL_URL="" MODEL_KEY="${QUILL_MODEL_API_KEY:-}" PASSWORD="" SSH_KEY="" YES=0 MODE=create TARGET=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -113,6 +114,10 @@ ask_model_url() {
   # An "if", not "[ ] && ...": as a function's last line, a false test would
   # make the function fail and set -e would end the script without a word.
   if [ "$MODEL_URL" = "http://" ]; then MODEL_URL=""; fi
+  if [ -n "$MODEL_URL" ] && [ -z "$MODEL_KEY" ]; then
+    MODEL_KEY="$(wt --title "Your model" --passwordbox "API key for llama.cpp, if llama-server was started with --api-key.\n\nLeave it blank if it has none. You can also add it later in Quill's setup." 12 70)" || cancelled
+    MODEL_KEY="${MODEL_KEY//[[:space:]]/}"
+  fi
 }
 
 advanced() {
@@ -208,7 +213,7 @@ Memory   $MEMORY MB (+$SWAP MB swap)
 Disk     $DISK GB on $STORAGE
 Network  $BRIDGE, ${IP}${GATEWAY:+ via $GATEWAY}${VLAN:+, VLAN $VLAN}
 Quill    port $PORT, $CHANNEL updates
-Model    ${MODEL_URL:-set it later, in setup}
+Model    ${MODEL_URL:-set it later, in setup}${MODEL_KEY:+ (with API key)}
 Login    ${PASSWORD:+root password, }${SSH_KEY:+SSH keys, }pct enter $CTID
 
 Unprivileged, starting at boot." 19 66 || cancelled
@@ -253,7 +258,14 @@ say "Installing Quill. The first build takes 5-15 minutes."
 in_ct "$CTID" "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl git ca-certificates >/dev/null"
 install_args="--yes --channel $CHANNEL --port $PORT"
 [ -n "$MODEL_URL" ] && install_args="$install_args --model-url '$MODEL_URL'"
+if [ -n "$MODEL_KEY" ]; then
+  # Hand the key over on stdin, into a root-only file, so it never appears in
+  # a command line or the process list.
+  printf '%s' "$MODEL_KEY" | pct exec "$CTID" -- sh -c 'umask 077; cat > /root/.quill-model-key'
+  install_args="$install_args --model-api-key-file /root/.quill-model-key"
+fi
 in_ct "$CTID" "curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | bash -s -- $install_args"
+[ -z "$MODEL_KEY" ] || in_ct "$CTID" "rm -f /root/.quill-model-key"
 
 ADDRESS="$(in_ct "$CTID" "hostname -I | awk '{print \$1}'")"
 URL="http://$ADDRESS:$PORT"

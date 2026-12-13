@@ -218,6 +218,10 @@ pub struct ModelSettings {
     pub parallel: i64,
     /// Total context from llama-server's `-c`, if known.
     pub ctx_size: Option<i64>,
+    /// llama-server's `--api-key`, if it was started with one. Kept on the
+    /// server only: the API never sends it back (see `routes::model`).
+    #[serde(default)]
+    pub api_key: String,
 }
 
 pub async fn model_settings(db: &SqlitePool, cfg: &Config) -> sqlx::Result<ModelSettings> {
@@ -233,6 +237,7 @@ fn default_model(cfg: &Config) -> ModelSettings {
         model: String::new(),
         parallel: 3,
         ctx_size: None,
+        api_key: cfg.default_model_api_key.clone(),
     }
 }
 

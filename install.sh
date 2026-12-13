@@ -16,6 +16,8 @@
 # Settings for a first install (or set them later in /etc/quill/quill.env):
 #   --port 8787                port Quill listens on
 #   --model-url URL            llama.cpp's address, e.g. http://192.168.1.20:8080
+#   --model-api-key-file FILE  llama-server's --api-key, read from FILE (or set
+#                              QUILL_MODEL_API_KEY); also settable in Quill's setup
 #
 # Layout: code in /opt/quill/src, builds in /opt/quill/releases/<commit>,
 # the running one at /opt/quill/current, data in /var/lib/quill (back this
@@ -37,7 +39,7 @@ SVC_USER=quill
 NODE_MAJOR=22
 ORIGINAL_ARGS=("$@")
 
-CHANNEL_FLAG="" YES=0 NO_PULL=0 MODE=update PORT_FLAG="" MODEL_FLAG=""
+CHANNEL_FLAG="" YES=0 NO_PULL=0 MODE=update PORT_FLAG="" MODEL_FLAG="" KEY_FILE=""
 
 usage() { sed -n '2,22p' "${BASH_SOURCE[0]:-install.sh}" | sed 's/^# \{0,1\}//'; }
 
@@ -47,6 +49,7 @@ while [ $# -gt 0 ]; do
     --channel=*) CHANNEL_FLAG="${1#*=}" ;;
     --port) PORT_FLAG="${2:-}"; shift ;;
     --model-url) MODEL_FLAG="${2:-}"; shift ;;
+    --model-api-key-file) KEY_FILE="${2:-}"; shift ;;
     --yes|-y) YES=1 ;;
     --no-pull) NO_PULL=1 ;;
     --rollback) MODE=rollback ;;
@@ -283,6 +286,15 @@ mkdir -p "$DATA/backups" "$ETC"
 chown "$SVC_USER:$SVC_USER" "$DATA" "$DATA/backups"
 chmod 750 "$DATA"
 
+# The model's API key: from a file (so it never sits in a command line) or the
+# environment. Only used when the settings file is first written.
+MODEL_KEY="${QUILL_MODEL_API_KEY:-}"
+if [ -n "$KEY_FILE" ]; then
+  [ -r "$KEY_FILE" ] || die "Can't read the API key file $KEY_FILE."
+  MODEL_KEY="$(tr -d '[:space:]' <"$KEY_FILE")"
+fi
+case "$MODEL_KEY" in *[!A-Za-z0-9._~+/=:@-]*) die "The API key has characters Quill can't store in its settings file. Set it in Quill's setup instead." ;; esac
+
 if [ ! -f "$ENV_FILE" ]; then
   say "Writing settings to $ENV_FILE"
   cat >"$ENV_FILE" <<EOF
@@ -299,6 +311,9 @@ QUILL_WEB_DIR=$BASE/current/web
 
 # llama.cpp's address, suggested in setup (you can change it there).
 QUILL_MODEL_URL=${MODEL_FLAG:-http://127.0.0.1:8080}
+
+# llama-server's --api-key, if it has one (also settable in setup).
+QUILL_MODEL_API_KEY=$MODEL_KEY
 
 # Set to true once people reach Quill over HTTPS (your nginx).
 QUILL_COOKIE_SECURE=false

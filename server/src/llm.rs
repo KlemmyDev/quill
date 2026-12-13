@@ -28,6 +28,8 @@ pub struct ServerInfo {
     pub total_slots: Option<i64>,
     /// Whether the chat template can take tools (needs `--jinja`).
     pub tools_ready: Option<bool>,
+    /// The server refused us with 401: a missing or wrong API key.
+    pub needs_key: bool,
     pub error: Option<String>,
 }
 
@@ -35,11 +37,17 @@ fn base(url: &str) -> String {
     url.trim_end_matches('/').trim_end_matches("/v1").to_string()
 }
 
+/// Adds `Authorization: Bearer <key>` when llama-server was started with
+/// `--api-key`. An empty key sends nothing.
+pub fn with_key(rb: reqwest::RequestBuilder, api_key: &str) -> reqwest::RequestBuilder {
+    if api_key.is_empty() { rb } else { rb.bearer_auth(api_key) }
+}
+
 /// What the setup and status screens show: is it up, what's loaded, how big.
-pub async fn probe(http: &reqwest::Client, base_url: &str) -> ServerInfo {
+pub async fn probe(http: &reqwest::Client, base_url: &str, api_key: &str) -> ServerInfo {
     let b = base(base_url);
     let mut info = ServerInfo::default();
-    match http.get(format!("{b}/v1/models")).timeout(Duration::from_secs(5)).send().await {
+    match with_key(http.get(format!("{b}/v1/models")), api_key).timeout(Duration::from_secs(5)).send().await {
         Ok(r) if r.status().is_success() => {
             info.reachable = true;
             if let Ok(v) = r.json::<Value>().await {
@@ -48,6 +56,15 @@ pub async fn probe(http: &reqwest::Client, base_url: &str) -> ServerInfo {
                     .map(|a| a.iter().filter_map(|m| m["id"].as_str().map(String::from)).collect())
                     .unwrap_or_default();
             }
+        }
+        Ok(r) if r.status() == reqwest::StatusCode::UNAUTHORIZED => {
+            info.needs_key = true;
+            info.error = Some(if api_key.is_empty() {
+                "The model server needs an API key. Add the key llama-server was started with.".into()
+            } else {
+                "The model server didn't accept that API key.".into()
+            });
+            return info;
         }
         Ok(r) => {
             info.error = Some(format!("The model server answered with {}.", r.status()));
@@ -63,7 +80,7 @@ pub async fn probe(http: &reqwest::Client, base_url: &str) -> ServerInfo {
         }
     }
     // `/props` is llama-server specific; llama-swap may not forward it. Best effort.
-    if let Ok(r) = http.get(format!("{b}/props")).timeout(Duration::from_secs(5)).send().await {
+    if let Ok(r) = with_key(http.get(format!("{b}/props")), api_key).timeout(Duration::from_secs(5)).send().await {
         if let Ok(v) = r.json::<Value>().await {
             info.ctx_per_slot = v["default_generation_settings"]["n_ctx"].as_i64();
             info.total_slots = v["total_slots"].as_i64();
@@ -85,6 +102,8 @@ pub enum Delta {
 
 pub struct StreamRequest<'a> {
     pub base_url: &'a str,
+    /// llama-server's `--api-key`; empty when it has none.
+    pub api_key: &'a str,
     pub model: &'a str,
     pub messages: &'a [ChatMessage],
     pub temperature: Option<f32>,
@@ -111,8 +130,7 @@ pub async fn stream_chat(
         body["temperature"] = json!(t);
     }
 
-    let resp = http
-        .post(format!("{}/v1/chat/completions", base(req.base_url)))
+    let resp = with_key(http.post(format!("{}/v1/chat/completions", base(req.base_url))), req.api_key)
         .json(&body)
         .send()
         .await
@@ -154,6 +172,8 @@ pub async fn stream_chat(
 fn upstream_message(status: u16, body: &str) -> String {
     if body.contains("exceed") && body.contains("context") {
         "This chat is too long for the model's memory. Start a new chat.".into()
+    } else if status == 401 {
+        "The model server didn't accept Quill's API key. An admin can fix it in Model settings.".into()
     } else if status == 503 {
         "The model is still loading. Try again in a moment.".into()
     } else {
@@ -239,14 +259,15 @@ mod tests {
 pub async fn complete(
     http: &reqwest::Client,
     base_url: &str,
+    api_key: &str,
     model: &str,
     messages: Vec<ChatMessage>,
     max_chars: usize,
 ) -> Result<String, AppError> {
     let (tx, mut rx) = mpsc::channel::<Delta>(256);
-    let (http, base_url, model) = (http.clone(), base_url.to_string(), model.to_string());
+    let (http, base_url, api_key, model) = (http.clone(), base_url.to_string(), api_key.to_string(), model.to_string());
     let task = tokio::spawn(async move {
-        stream_chat(&http, StreamRequest { base_url: &base_url, model: &model, messages: &messages, temperature: Some(0.2) }, &tx).await
+        stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model, messages: &messages, temperature: Some(0.2) }, &tx).await
     });
     let mut text = String::new();
     while let Some(d) = rx.recv().await {

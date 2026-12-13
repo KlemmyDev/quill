@@ -138,6 +138,8 @@ export interface ServerInfo {
 	ctx_per_slot: number | null;
 	total_slots: number | null;
 	tools_ready: boolean | null;
+	/** The server refused Quill with 401: missing or wrong API key. */
+	needs_key: boolean;
 	error: string | null;
 }
 
@@ -146,6 +148,17 @@ export interface ModelSettings {
 	model: string;
 	parallel: number;
 	ctx_size: number | null;
+	/** Whether a key is saved. The key itself never comes back. */
+	has_api_key: boolean;
+}
+
+export interface SaveModelSettings {
+	base_url: string;
+	model: string;
+	parallel: number;
+	ctx_size: number | null;
+	/** Left out: keep the saved key. "": remove it. Otherwise the new key. */
+	api_key?: string;
 }
 
 export interface Status {
@@ -264,10 +277,11 @@ export const api = {
 
 	status: () => request<Status>("GET", "/status"),
 	modelSettings: () => request<ModelSettings>("GET", "/admin/model"),
-	saveModelSettings: (b: ModelSettings) =>
+	saveModelSettings: (b: SaveModelSettings) =>
 		request<ModelSettings>("PUT", "/admin/model", b),
-	testModel: (base_url: string) =>
-		request<ServerInfo>("POST", "/admin/model/test", { base_url }),
+	/** Leave `api_key` out to test with the saved key. */
+	testModel: (base_url: string, api_key?: string) =>
+		request<ServerInfo>("POST", "/admin/model/test", { base_url, api_key }),
 
 	chats: (q?: string) =>
 		request<Chat[]>("GET", `/chats${q ? `?q=${encodeURIComponent(q)}` : ""}`),
