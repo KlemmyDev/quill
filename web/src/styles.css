@@ -328,7 +328,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 /* ---------- Phones: floating top bar and action sheet ----------
    On a phone the chat runs edge to edge; the chats button, title and actions
    float over it as small frosted pills, and the conversation scrolls under. */
-.q-phonebar, .q-floatbar, .q-floatbar-space { display: none; }
+.q-phonebar { display: none; }
 /* Liquid glass, kept quiet: a light see-through tint, soft blur, a faint top
    edge and a gentle shadow, so the page shows through as it scrolls. */
 .q-glass, .q-show-panel {
@@ -370,15 +370,10 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
   from { opacity: 0; transform: translateY(-4px) scale(.92); filter: blur(3px); }
   to { opacity: 1; transform: none; filter: none; }
 }
-.q-phonebar .q-glass, .q-floatbar .q-glass { animation: q-glass-in 420ms cubic-bezier(.32,1.28,.5,1) both; }
-.q-phonebar .q-glass:nth-child(2), .q-floatbar-mid .q-glass { animation-delay: 40ms; }
-.q-phonebar-group, .q-floatbar-right .q-glass { animation-delay: 80ms !important; }
-/* Changing text rises in while its pill glides to the new width. */
-.q-morph { display: inline-block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; vertical-align: bottom; }
-.q-morph-in { display: inline; animation: q-morph-in 320ms var(--q-ease) both; }
-@keyframes q-morph-in { from { opacity: 0; filter: blur(3px); } to { opacity: 1; filter: none; } }
+.q-phonebar .q-glass { animation: q-glass-in 420ms cubic-bezier(.32,1.28,.5,1) both; }
+.q-phonebar-group { animation-delay: 80ms !important; }
 @media (prefers-reduced-motion: reduce) {
-  .q-phonebar .q-glass, .q-floatbar .q-glass, .q-morph-in { animation: none !important; }
+  .q-phonebar .q-glass { animation: none !important; }
   .q-glass, .q-glass :is(a, button) { transition: none; }
 }
 @media (max-width: 640px) {
@@ -418,29 +413,9 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
   }
   .q-show-panel:active { transform: scale(.92); }
 
-  /* Floating bar on other phone pages (settings, artifacts, code): sticky at the
-     top of the page's scroll area, so the page scrolls under the glass. */
-  .q-floatbar {
-    display: flex !important; align-items: flex-start; gap: 8px;
-    position: sticky; top: 0; z-index: 8; height: 0; overflow: visible; flex: none;
-    padding: 0 16px; pointer-events: none;
-  }
-  .q-floatbar > * { pointer-events: auto; position: relative; top: calc(env(safe-area-inset-top) + 12px); }
-  .q-floatbar-mid { flex: 1; min-width: 0; display: flex; justify-content: center; pointer-events: none; }
-  .q-floatbar-mid > * { pointer-events: auto; }
-  .q-floatbar-right { flex: none; display: flex; gap: 6px; min-width: 40px; justify-content: flex-end; }
-  .q-floatback {
-    flex: none; display: inline-flex; align-items: center; gap: 2px;
-    height: 40px; padding: 0 14px 0 9px; border-radius: 999px; box-sizing: border-box;
-    color: var(--color-ink); text-decoration: none; font-size: 15px; font-weight: 600; max-width: 46vw;
-  }
-  .q-floatback.is-round { width: 40px; padding: 0; justify-content: center; }
-  .q-floatbar-title {
-    display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 999px;
-    box-sizing: border-box; max-width: 100%; font-size: 15px; font-weight: 600; color: var(--color-ink);
-  }
-  /* Room under the floating bar for the top of the page. */
-  .q-floatbar-space { display: block !important; flex: none; height: calc(env(safe-area-inset-top) + 62px); }
+  /* Plain back link at the top of phone pages (settings, artifacts, code). */
+  .q-pageback { display: flex !important; align-items: center; flex: none; min-height: 52px; padding: env(safe-area-inset-top) 8px 0; }
+  .q-pageback-link { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 10px 0 4px; border-radius: 12px; color: var(--color-ink); text-decoration: none; font-size: 16px; }
   /* Room at the top so the first message clears the bar. */
   .q-thread { padding-top: 66px !important; }
   .q-start { padding-top: calc(4vh + 56px) !important; }

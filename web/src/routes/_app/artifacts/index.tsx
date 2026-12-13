@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { KindIcon, Thumb, when } from "#/components/Artifacts";
 import { ConfirmDialog, PromptDialog } from "#/components/Dialog";
-import { FloatBar } from "#/components/FloatBar";
+import { PageBack } from "#/components/PageBack";
 import { ShareBadge } from "#/components/Sharing";
 import { ShelfView } from "#/components/Shelf";
 import { C, Icon } from "#/components/shell";
@@ -53,7 +53,7 @@ function Library() {
 			className="q-page-in"
 			style={{ flex: 1, minWidth: 0, overflowY: "auto", background: C.paper }}
 		>
-			<FloatBar back={{ to: "/chat", label: "Chats" }} />
+			<PageBack to="/chat" label="Chats" />
 			<div
 				className="q-lib"
 				style={{ maxWidth: 1180, margin: "0 auto", padding: "36px 32px 64px" }}
