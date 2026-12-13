@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { type Ask, answerText } from "#/lib/asks";
 import { C, Icon } from "./shell";
 
@@ -7,8 +7,24 @@ import { C, Icon } from "./shell";
  * sends as soon as an option is tapped; otherwise pick answers and press Send.
  * Once answered (or when it's not the newest reply) the card is read-only and
  * shows what was picked.
+ *
+ * Keyed by its questions, so it starts fresh as they arrive one by one
+ * while a reply streams.
  */
-export function AskCard({
+export function AskCard(props: {
+	asks: Ask[];
+	onAnswer?: (text: string) => void;
+	answered?: string;
+}) {
+	return (
+		<AskCardInner
+			key={props.asks.map((a) => a.question).join("\n")}
+			{...props}
+		/>
+	);
+}
+
+function AskCardInner({
 	asks,
 	onAnswer,
 	answered,
@@ -22,6 +38,7 @@ export function AskCard({
 	const [picked, setPicked] = useState<string[][]>(() => asks.map(() => []));
 	const [own, setOwn] = useState<string[]>(() => asks.map(() => ""));
 	const [typing, setTyping] = useState<number | null>(null);
+	const id = useId();
 	const live = !!onAnswer;
 	const instant = asks.length === 1 && !asks[0].multiple;
 
@@ -80,20 +97,19 @@ export function AskCard({
 			}}
 		>
 			{asks.map((a, qi) => (
-				<fieldset
+				<div
+					role="group"
+					aria-labelledby={`${id}-q${qi}`}
 					// biome-ignore lint/suspicious/noArrayIndexKey: questions keep their order
 					key={qi}
 					style={{
-						border: 0,
-						margin: 0,
 						padding: "12px 0",
 						borderTop: qi ? `1px solid ${C.line3}` : 0,
-						minWidth: 0,
 					}}
 				>
-					<legend
+					<div
+						id={`${id}-q${qi}`}
 						style={{
-							padding: 0,
 							fontWeight: 600,
 							fontSize: 15,
 							color: live ? C.ink : C.ink3,
@@ -107,7 +123,7 @@ export function AskCard({
 								· pick any
 							</span>
 						)}
-					</legend>
+					</div>
 					<div
 						style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}
 					>
@@ -193,7 +209,7 @@ export function AskCard({
 								</button>
 							))}
 					</div>
-				</fieldset>
+				</div>
 			))}
 			{live && !instant && (
 				<div
