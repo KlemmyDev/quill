@@ -211,6 +211,8 @@ pub fn words(text: &str) -> Vec<String> {
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| w.len() > 1 && !STOP.contains(w))
         .map(stem)
+        // Check again after trimming, so "wanted" and "wants" drop out like "want".
+        .filter(|w| !STOP.contains(&w.as_str()))
         .collect()
 }
 
@@ -285,23 +287,45 @@ pub fn select<'a>(notes: &'a [Note], latest: &str, context: &str) -> Vec<&'a Not
         }
         let head: HashSet<String> = words(&format!("{} {}", n.title, n.keywords.join(" "))).into_iter().collect();
         let mut score = 0.0;
-        for (ws, weight) in [(&latest_w, 1.0), (&context_w, 0.35)] {
+        // Separate pieces of evidence that the note fits. One shared word is
+        // not enough: a note needs two, such as two of its keywords, or a
+        // keyword plus the request being about the note's topic. Words found
+        // only in the note's text count half.
+        let mut evidence = 0.0;
+        let mut latest_evidence = 0.0;
+        for (ws, weight, is_latest) in [(&latest_w, 1.0, true), (&context_w, 0.35, false)] {
             let mut seen = HashSet::new();
             for w in ws.iter() {
                 if !seen.insert(w) {
                     continue;
                 }
-                if head.contains(w) {
+                let e = if head.contains(w) {
                     score += 2.0 * weight * idf(w);
+                    1.0
                 } else if doc.contains(w) {
                     score += weight * idf(w);
+                    if is_latest { 0.5 } else { 0.0 }
+                } else {
+                    continue;
+                };
+                evidence += e;
+                if is_latest {
+                    latest_evidence += e;
                 }
             }
         }
         if latest_topics.contains(n.topic.as_str()) {
             score += 1.2;
+            evidence += 1.0;
+            latest_evidence += 1.0;
         } else if context_topics.contains(n.topic.as_str()) {
             score += 0.4;
+            evidence += 0.5;
+        }
+        // The newest message must itself point at the note, so earlier
+        // messages alone can't keep it once the subject changes.
+        if evidence < 2.0 || latest_evidence < 1.0 {
+            continue;
         }
         if score >= 1.2 {
             scored.push((score, n));
@@ -664,6 +688,23 @@ mod tests {
     }
 
     #[test]
+    fn one_shared_word_is_not_enough() {
+        let notes = vec![
+            note("fractions", "Teaching kids fractions", "school", &["fractions", "maths", "teaching", "learning", "kids", "school", "education"],
+                "Matthew wants to teach his kids fractions and asked for an interactive tool. The 9-year-old is working on equivalence."),
+            note("homelab", "Home lab", "tech", &["proxmox", "server"], "Runs Proxmox."),
+            note("food", "Dinner preferences", "food", &["dinner", "meals"], "Leo won't eat mushrooms."),
+        ];
+        // "wanted" used to meet "wants" in the note's text.
+        let retire = "If I wanted to try and retire early at age 50 with spending of 120K AUD what do I need to have in place by age 50?";
+        assert!(select(&notes, retire, "").is_empty());
+        // One keyword alone, with nothing else about the note, isn't enough.
+        assert!(select(&notes, "Should the kids get a new bike?", "").is_empty());
+        // Two keywords, or a keyword plus the topic, is.
+        assert_eq!(select(&notes, "Can you help the kids practise fractions?", "")[0].id, "fractions");
+    }
+
+    #[test]
     fn changing_the_subject_drops_old_notes() {
         let notes = vec![note("food", "Dinner preferences", "food", &["dinner", "meals", "mushrooms"], "Leo won't eat mushrooms.")];
         let context = "Any ideas for a quick dinner recipe tonight? Here's a quick plan for the week: tacos, pasta.";
@@ -694,3 +735,4 @@ mod tests {
         assert!(v["actions"].as_array().unwrap().is_empty());
     }
 }
+
