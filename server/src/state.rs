@@ -6,7 +6,7 @@ use std::{
 
 use sqlx::SqlitePool;
 
-use crate::{config::Config, slots::Slots, store, updates};
+use crate::{code, config::Config, slots::Slots, store, updates};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -16,6 +16,7 @@ pub struct AppState {
     pub slots: Arc<Slots>,
     pub login_limiter: Arc<LoginLimiter>,
     pub updates: Arc<updates::Cache>,
+    pub code: Arc<code::Runner>,
     /// What the model server last said one chat can hold: (address, size, when).
     ctx_seen: Arc<Mutex<Option<(String, Option<i64>, Instant)>>>,
 }
@@ -37,6 +38,7 @@ impl AppState {
             http,
             login_limiter: Arc::new(LoginLimiter::default()),
             updates: Arc::new(updates::Cache::default()),
+            code: Arc::new(code::Runner::new()),
             ctx_seen: Arc::new(Mutex::new(None)),
         })
     }

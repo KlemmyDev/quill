@@ -15,6 +15,16 @@ const ARTIFACTS: &str = "\n\nWhen the person asks you to make something to use o
     inside a code block. To change an artifact, write the whole artifact again with the same title. \
     For ordinary questions, just answer: don't make an artifact.";
 
+/// How to ask questions the person can answer with a tap.
+const ASKS: &str = "\n\nWhen you need the person's answer before you can help well, ask with tappable \
+    choices instead of a list of questions in your text. Write one short sentence, then up to 3 \
+    questions, each like this:\n\
+    <ask question=\"Who is this for?\">\n- Just me\n- Me and my partner\n- The whole family\n</ask>\n\
+    Give 2 to 5 short options, each on its own line starting with \"- \". Add the word multiple \
+    (<ask question=\"...\" multiple>) when more than one option can be true. The person can always \
+    type their own answer, so don't add an \"Other\" option. Then stop and wait for the answers. \
+    Only ask when the answer really changes what you'd say; otherwise just answer.";
+
 /// Added when the person pressed "Make an artifact".
 pub const MAKE_ARTIFACT: &str = "The person wants an artifact for this: make one.";
 
@@ -24,11 +34,12 @@ pub fn system_prompt(user: &User, today: &str, about: Option<&str>) -> String {
          server, so nothing said here leaves the house. You are talking with {name}. \
          Today is {today}.\n\n\
          Be warm, clear and brief. Use Markdown when it helps: short lists, tables, code blocks. \
-         If a request is unclear, ask one short question before a long answer. \
+         If a request is unclear, ask before a long answer. \
          If you are not sure of a fact, say so rather than guess.",
         name = user.display_name,
     );
     p.push_str(ARTIFACTS);
+    p.push_str(ASKS);
     if user.role == Role::Kid {
         let age = user.age.map(|a| format!(" who is {a} years old")).unwrap_or_default();
         p.push_str(&format!(

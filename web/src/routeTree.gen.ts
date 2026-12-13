@@ -21,6 +21,8 @@ import { Route as AppArtifactsIndexRouteImport } from './routes/_app/artifacts/i
 import { Route as AppArtifactsArtifactIdRouteImport } from './routes/_app/artifacts/$artifactId'
 import { Route as AppChatIndexRouteImport } from './routes/_app/chat/index'
 import { Route as AppChatChatIdRouteImport } from './routes/_app/chat/$chatId'
+import { Route as AppCodeIndexRouteImport } from './routes/_app/code/index'
+import { Route as AppCodeHistoryRouteImport } from './routes/_app/code/history'
 import { Route as AppSettingsAccountRouteImport } from './routes/_app/settings/account'
 import { Route as AppSettingsFamilyRouteImport } from './routes/_app/settings/family'
 import { Route as AppSettingsMemoryRouteImport } from './routes/_app/settings/memory'
@@ -28,6 +30,9 @@ import { Route as AppSettingsModelRouteImport } from './routes/_app/settings/mod
 import { Route as AppSettingsStatusRouteImport } from './routes/_app/settings/status'
 import { Route as AppSettingsUpdatesRouteImport } from './routes/_app/settings/updates'
 import { Route as AppShelfArtifactIdRouteImport } from './routes/_app/shelf/$artifactId'
+import { Route as AppCodeProjectIdIndexRouteImport } from './routes/_app/code/$projectId/index'
+import { Route as AppCodeProjectIdRulesRouteImport } from './routes/_app/code/$projectId/rules'
+import { Route as AppCodeTaskTaskIdRouteImport } from './routes/_app/code/task/$taskId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -88,6 +93,16 @@ const AppChatChatIdRoute = AppChatChatIdRouteImport.update({
   path: '/$chatId',
   getParentRoute: () => AppChatRoute,
 } as any)
+const AppCodeIndexRoute = AppCodeIndexRouteImport.update({
+  id: '/code/',
+  path: '/code/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCodeHistoryRoute = AppCodeHistoryRouteImport.update({
+  id: '/code/history',
+  path: '/code/history',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSettingsAccountRoute = AppSettingsAccountRouteImport.update({
   id: '/account',
   path: '/account',
@@ -123,6 +138,21 @@ const AppShelfArtifactIdRoute = AppShelfArtifactIdRouteImport.update({
   path: '/shelf/$artifactId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppCodeProjectIdIndexRoute = AppCodeProjectIdIndexRouteImport.update({
+  id: '/code/$projectId/',
+  path: '/code/$projectId/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCodeProjectIdRulesRoute = AppCodeProjectIdRulesRouteImport.update({
+  id: '/code/$projectId/rules',
+  path: '/code/$projectId/rules',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCodeTaskTaskIdRoute = AppCodeTaskTaskIdRouteImport.update({
+  id: '/code/task/$taskId',
+  path: '/code/task/$taskId',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -134,6 +164,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AppSettingsRouteWithChildren
   '/artifacts/$artifactId': typeof AppArtifactsArtifactIdRoute
   '/chat/$chatId': typeof AppChatChatIdRoute
+  '/code/history': typeof AppCodeHistoryRoute
   '/settings/account': typeof AppSettingsAccountRoute
   '/settings/family': typeof AppSettingsFamilyRoute
   '/settings/memory': typeof AppSettingsMemoryRoute
@@ -143,6 +174,10 @@ export interface FileRoutesByFullPath {
   '/shelf/$artifactId': typeof AppShelfArtifactIdRoute
   '/artifacts/': typeof AppArtifactsIndexRoute
   '/chat/': typeof AppChatIndexRoute
+  '/code/': typeof AppCodeIndexRoute
+  '/code/$projectId/rules': typeof AppCodeProjectIdRulesRoute
+  '/code/task/$taskId': typeof AppCodeTaskTaskIdRoute
+  '/code/$projectId/': typeof AppCodeProjectIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -153,6 +188,7 @@ export interface FileRoutesByTo {
   '/settings': typeof AppSettingsRouteWithChildren
   '/artifacts/$artifactId': typeof AppArtifactsArtifactIdRoute
   '/chat/$chatId': typeof AppChatChatIdRoute
+  '/code/history': typeof AppCodeHistoryRoute
   '/settings/account': typeof AppSettingsAccountRoute
   '/settings/family': typeof AppSettingsFamilyRoute
   '/settings/memory': typeof AppSettingsMemoryRoute
@@ -162,6 +198,10 @@ export interface FileRoutesByTo {
   '/shelf/$artifactId': typeof AppShelfArtifactIdRoute
   '/artifacts': typeof AppArtifactsIndexRoute
   '/chat': typeof AppChatIndexRoute
+  '/code': typeof AppCodeIndexRoute
+  '/code/$projectId/rules': typeof AppCodeProjectIdRulesRoute
+  '/code/task/$taskId': typeof AppCodeTaskTaskIdRoute
+  '/code/$projectId': typeof AppCodeProjectIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -175,6 +215,7 @@ export interface FileRoutesById {
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/artifacts/$artifactId': typeof AppArtifactsArtifactIdRoute
   '/_app/chat/$chatId': typeof AppChatChatIdRoute
+  '/_app/code/history': typeof AppCodeHistoryRoute
   '/_app/settings/account': typeof AppSettingsAccountRoute
   '/_app/settings/family': typeof AppSettingsFamilyRoute
   '/_app/settings/memory': typeof AppSettingsMemoryRoute
@@ -184,6 +225,10 @@ export interface FileRoutesById {
   '/_app/shelf/$artifactId': typeof AppShelfArtifactIdRoute
   '/_app/artifacts/': typeof AppArtifactsIndexRoute
   '/_app/chat/': typeof AppChatIndexRoute
+  '/_app/code/': typeof AppCodeIndexRoute
+  '/_app/code/$projectId/rules': typeof AppCodeProjectIdRulesRoute
+  '/_app/code/task/$taskId': typeof AppCodeTaskTaskIdRoute
+  '/_app/code/$projectId/': typeof AppCodeProjectIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -197,6 +242,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/artifacts/$artifactId'
     | '/chat/$chatId'
+    | '/code/history'
     | '/settings/account'
     | '/settings/family'
     | '/settings/memory'
@@ -206,6 +252,10 @@ export interface FileRouteTypes {
     | '/shelf/$artifactId'
     | '/artifacts/'
     | '/chat/'
+    | '/code/'
+    | '/code/$projectId/rules'
+    | '/code/task/$taskId'
+    | '/code/$projectId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -216,6 +266,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/artifacts/$artifactId'
     | '/chat/$chatId'
+    | '/code/history'
     | '/settings/account'
     | '/settings/family'
     | '/settings/memory'
@@ -225,6 +276,10 @@ export interface FileRouteTypes {
     | '/shelf/$artifactId'
     | '/artifacts'
     | '/chat'
+    | '/code'
+    | '/code/$projectId/rules'
+    | '/code/task/$taskId'
+    | '/code/$projectId'
   id:
     | '__root__'
     | '/'
@@ -237,6 +292,7 @@ export interface FileRouteTypes {
     | '/_app/settings'
     | '/_app/artifacts/$artifactId'
     | '/_app/chat/$chatId'
+    | '/_app/code/history'
     | '/_app/settings/account'
     | '/_app/settings/family'
     | '/_app/settings/memory'
@@ -246,6 +302,10 @@ export interface FileRouteTypes {
     | '/_app/shelf/$artifactId'
     | '/_app/artifacts/'
     | '/_app/chat/'
+    | '/_app/code/'
+    | '/_app/code/$projectId/rules'
+    | '/_app/code/task/$taskId'
+    | '/_app/code/$projectId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -343,6 +403,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppChatChatIdRouteImport
       parentRoute: typeof AppChatRoute
     }
+    '/_app/code/': {
+      id: '/_app/code/'
+      path: '/code'
+      fullPath: '/code/'
+      preLoaderRoute: typeof AppCodeIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/code/history': {
+      id: '/_app/code/history'
+      path: '/code/history'
+      fullPath: '/code/history'
+      preLoaderRoute: typeof AppCodeHistoryRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/settings/account': {
       id: '/_app/settings/account'
       path: '/account'
@@ -392,6 +466,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppShelfArtifactIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/code/$projectId/': {
+      id: '/_app/code/$projectId/'
+      path: '/code/$projectId'
+      fullPath: '/code/$projectId/'
+      preLoaderRoute: typeof AppCodeProjectIdIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/code/$projectId/rules': {
+      id: '/_app/code/$projectId/rules'
+      path: '/code/$projectId/rules'
+      fullPath: '/code/$projectId/rules'
+      preLoaderRoute: typeof AppCodeProjectIdRulesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/code/task/$taskId': {
+      id: '/_app/code/task/$taskId'
+      path: '/code/task/$taskId'
+      fullPath: '/code/task/$taskId'
+      preLoaderRoute: typeof AppCodeTaskTaskIdRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -434,16 +529,26 @@ interface AppRouteChildren {
   AppChatRoute: typeof AppChatRouteWithChildren
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppArtifactsArtifactIdRoute: typeof AppArtifactsArtifactIdRoute
+  AppCodeHistoryRoute: typeof AppCodeHistoryRoute
   AppShelfArtifactIdRoute: typeof AppShelfArtifactIdRoute
   AppArtifactsIndexRoute: typeof AppArtifactsIndexRoute
+  AppCodeIndexRoute: typeof AppCodeIndexRoute
+  AppCodeProjectIdRulesRoute: typeof AppCodeProjectIdRulesRoute
+  AppCodeTaskTaskIdRoute: typeof AppCodeTaskTaskIdRoute
+  AppCodeProjectIdIndexRoute: typeof AppCodeProjectIdIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppChatRoute: AppChatRouteWithChildren,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppArtifactsArtifactIdRoute: AppArtifactsArtifactIdRoute,
+  AppCodeHistoryRoute: AppCodeHistoryRoute,
   AppShelfArtifactIdRoute: AppShelfArtifactIdRoute,
   AppArtifactsIndexRoute: AppArtifactsIndexRoute,
+  AppCodeIndexRoute: AppCodeIndexRoute,
+  AppCodeProjectIdRulesRoute: AppCodeProjectIdRulesRoute,
+  AppCodeTaskTaskIdRoute: AppCodeTaskTaskIdRoute,
+  AppCodeProjectIdIndexRoute: AppCodeProjectIdIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

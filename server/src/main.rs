@@ -5,6 +5,7 @@
 //! OpenAI-compatible API to the browser over server-sent events.
 
 mod artifacts;
+mod code;
 mod auth;
 mod compact;
 mod config;
@@ -43,6 +44,7 @@ async fn main() -> anyhow::Result<()> {
 
     let pool = db::open(&cfg.data_dir.join("quill.db")).await?;
     let state = AppState::new(cfg.clone(), pool).await?;
+    code::recover(&state.db).await;
     // Files uploaded but never sent are removed after a day.
     let sweep = state.clone();
     tokio::spawn(async move {

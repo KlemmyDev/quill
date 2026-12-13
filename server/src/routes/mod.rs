@@ -16,6 +16,7 @@ mod memory;
 mod model;
 mod setup;
 mod sharing;
+mod code;
 mod updates;
 mod users;
 
@@ -72,6 +73,19 @@ pub fn router(state: AppState) -> Router {
         .route("/family", get(sharing::family))
         .route("/shelf", get(sharing::shelf))
         .route("/shelf/{id}", get(sharing::shelf_get))
+        .route("/code/projects", get(code::projects).post(code::create_project))
+        .route("/code/projects/{id}", get(code::get_project).patch(code::edit_project).delete(code::delete_project))
+        .route("/code/projects/{id}/tasks", post(code::create_task))
+        .route("/code/tasks", get(code::tasks))
+        .route("/code/tasks/{id}", get(code::get_task))
+        .route("/code/tasks/{id}/approve", post(code::approve))
+        .route("/code/tasks/{id}/reply", post(code::reply))
+        .route("/code/tasks/{id}/start", post(code::start))
+        .route("/code/tasks/{id}/continue", post(code::carry_on))
+        .route("/code/tasks/{id}/stop", post(code::stop))
+        .route("/code/tasks/{id}/apply", post(code::apply))
+        .route("/code/tasks/{id}/discard", post(code::discard))
+        .route("/code/tasks/{id}/undo", post(code::undo))
         .route("/chats", get(chats::list).post(chats::create))
         .route("/chats/{id}", get(chats::get).patch(chats::update).delete(chats::delete))
         .route("/chats/{id}/messages", post(chats::send))

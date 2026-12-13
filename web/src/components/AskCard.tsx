@@ -1,0 +1,235 @@
+import { useState } from "react";
+import { type Ask, answerText } from "#/lib/asks";
+import { C, Icon } from "./shell";
+
+/**
+ * Questions from Quill with tap-to-answer choices. One single-choice question
+ * sends as soon as an option is tapped; otherwise pick answers and press Send.
+ * Once answered (or when it's not the newest reply) the card is read-only and
+ * shows what was picked.
+ */
+export function AskCard({
+	asks,
+	onAnswer,
+	answered,
+}: {
+	asks: Ask[];
+	/** Set only while this card can still be answered. */
+	onAnswer?: (text: string) => void;
+	/** The person's reply that followed, to show what they picked. */
+	answered?: string;
+}) {
+	const [picked, setPicked] = useState<string[][]>(() => asks.map(() => []));
+	const [own, setOwn] = useState<string[]>(() => asks.map(() => ""));
+	const [typing, setTyping] = useState<number | null>(null);
+	const live = !!onAnswer;
+	const instant = asks.length === 1 && !asks[0].multiple;
+
+	const answers = asks.map((_, i) =>
+		[...picked[i], own[i].trim()].filter(Boolean),
+	);
+	const ready = answers.every((a) => a.length > 0);
+
+	function choose(qi: number, option: string) {
+		if (!onAnswer) return;
+		if (instant) {
+			onAnswer(option);
+			return;
+		}
+		setPicked((p) =>
+			p.map((sel, i) => {
+				if (i !== qi) return sel;
+				if (asks[qi].multiple)
+					return sel.includes(option)
+						? sel.filter((o) => o !== option)
+						: [...sel, option];
+				return sel[0] === option ? [] : [option];
+			}),
+		);
+		// A single-choice question takes one answer: a tap replaces typed text.
+		if (!asks[qi].multiple) setOwn((o) => o.map((t, i) => (i === qi ? "" : t)));
+	}
+
+	function setOwnText(qi: number, text: string) {
+		setOwn((o) => o.map((t, i) => (i === qi ? text : t)));
+		if (!asks[qi].multiple && text.trim())
+			setPicked((p) => p.map((sel, i) => (i === qi ? [] : sel)));
+	}
+
+	function send() {
+		if (onAnswer && ready) onAnswer(answerText(asks, answers));
+	}
+
+	const was = (answered ?? "").toLowerCase();
+	const chosenBefore = (o: string) =>
+		!live && !!was && was.includes(o.toLowerCase());
+
+	return (
+		<section
+			aria-label={
+				asks.length > 1 ? "Questions from Quill" : "Question from Quill"
+			}
+			className="q-rise"
+			style={{
+				margin: "12px 0 4px",
+				border: `1px solid ${live ? C.line2 : C.line}`,
+				borderRadius: 18,
+				background: live ? "#fff" : C.paper,
+				padding: "6px 16px",
+				maxWidth: 560,
+			}}
+		>
+			{asks.map((a, qi) => (
+				<fieldset
+					// biome-ignore lint/suspicious/noArrayIndexKey: questions keep their order
+					key={qi}
+					style={{
+						border: 0,
+						margin: 0,
+						padding: "12px 0",
+						borderTop: qi ? `1px solid ${C.line3}` : 0,
+						minWidth: 0,
+					}}
+				>
+					<legend
+						style={{
+							padding: 0,
+							fontWeight: 600,
+							fontSize: 15,
+							color: live ? C.ink : C.ink3,
+							lineHeight: 1.4,
+						}}
+					>
+						{a.question}
+						{a.multiple && (
+							<span style={{ fontWeight: 400, color: C.quiet, fontSize: 13 }}>
+								{" "}
+								· pick any
+							</span>
+						)}
+					</legend>
+					<div
+						style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}
+					>
+						{a.options.map((o) => {
+							const on = picked[qi].includes(o) || chosenBefore(o);
+							return (
+								<button
+									key={o}
+									type="button"
+									className={live ? "q-btn q-chip" : undefined}
+									disabled={!live}
+									aria-pressed={instant ? undefined : on}
+									onClick={() => choose(qi, o)}
+									style={{
+										display: "inline-flex",
+										alignItems: "center",
+										gap: 6,
+										border: `1px solid ${on ? C.ink : C.line2}`,
+										background: on ? C.ink : "#fff",
+										color: on ? "#fff" : live ? C.ink : C.quiet,
+										borderRadius: 999,
+										padding: "0 14px",
+										minHeight: 38,
+										fontSize: 14,
+										textAlign: "left",
+										cursor: live ? "pointer" : "default",
+										opacity: !live && !on ? 0.75 : 1,
+									}}
+								>
+									{on && Icon.check({ size: 14, color: "#fff", width: 2.4 })}
+									{o}
+								</button>
+							);
+						})}
+						{live &&
+							(typing === qi || own[qi] ? (
+								<input
+									autoFocus
+									value={own[qi]}
+									onChange={(e) => setOwnText(qi, e.target.value)}
+									onBlur={() => !own[qi] && setTyping(null)}
+									onKeyDown={(e) => {
+										if (e.key === "Enter" && own[qi].trim()) {
+											e.preventDefault();
+											if (instant) onAnswer?.(own[qi].trim());
+											else send();
+										}
+										if (e.key === "Escape") {
+											setOwnText(qi, "");
+											setTyping(null);
+										}
+									}}
+									placeholder="Type your answer"
+									aria-label={`Your own answer to: ${a.question}`}
+									style={{
+										flex: "1 1 180px",
+										minHeight: 38,
+										borderRadius: 999,
+										border: `1px solid ${own[qi] ? C.ink : C.field}`,
+										padding: "0 14px",
+										fontSize: 14,
+										font: "inherit",
+										outline: "none",
+									}}
+								/>
+							) : (
+								<button
+									type="button"
+									className="q-btn"
+									onClick={() => setTyping(qi)}
+									style={{
+										border: `1px dashed ${C.field}`,
+										background: "none",
+										color: C.quiet,
+										borderRadius: 999,
+										padding: "0 14px",
+										minHeight: 38,
+										fontSize: 14,
+										cursor: "pointer",
+									}}
+								>
+									Type my own…
+								</button>
+							))}
+					</div>
+				</fieldset>
+			))}
+			{live && !instant && (
+				<div
+					style={{
+						display: "flex",
+						justifyContent: "flex-end",
+						alignItems: "center",
+						gap: 12,
+						padding: "4px 0 12px",
+					}}
+				>
+					{!ready && asks.length > 1 && (
+						<span style={{ fontSize: 13, color: C.quiet }}>
+							{answers.filter((x) => x.length).length} of {asks.length} answered
+						</span>
+					)}
+					<button
+						type="button"
+						onClick={send}
+						disabled={!ready}
+						style={{
+							border: 0,
+							background: ready ? C.ink : C.wash,
+							color: ready ? "#fff" : C.faint,
+							borderRadius: 10,
+							padding: "0 18px",
+							minHeight: 40,
+							fontWeight: 600,
+							fontSize: 14,
+							cursor: ready ? "pointer" : "default",
+						}}
+					>
+						{asks.length > 1 ? "Send answers" : "Send"}
+					</button>
+				</div>
+			)}
+		</section>
+	);
+}

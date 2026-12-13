@@ -46,6 +46,34 @@ show();
 </script></body></html>"""
 
 
+def code_step(req):
+    """Code mode: a scripted run through the tools, one step per request."""
+    msgs = req.get("messages", [])
+    last_user = max(i for i, m in enumerate(msgs) if m["role"] == "user")
+    n = sum(1 for m in msgs[last_user:] if m["role"] == "tool")
+    names = {t["function"]["name"] for t in req["tools"]}
+
+    def call(name, **args):
+        return {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [
+            {"id": f"c{len(msgs)}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}}],
+            "usage": {"prompt_tokens": sum(len(m.get("content") or "") for m in msgs) // 3}}
+    if "propose_plan" in names:
+        if n == 0:
+            # Written as text, the way Qwen does without --jinja.
+            return {"choices": [{"message": {"content": 'Let me look first.\n<tool_call>\n{"name": "list_files", "arguments": {}}\n</tool_call>'}}]}
+        return call("propose_plan", summary="Add a --name flag so the greeting can say who it's for, then check it runs.",
+                    steps=["Read main.py", "Add a --name option with argparse", "Run python3 main.py --name Emma"])
+    script = [
+        lambda: call("read_file", path="main.py"),
+        lambda: call("edit_file", path="main.py", old_text='    print("Hello from Quill")',
+                     new_text='    import argparse\n    p = argparse.ArgumentParser()\n    p.add_argument("--name", default="Quill")\n    print(f"Hello from {p.parse_args().name}")'),
+        lambda: call("read_file", path=".env"),
+        lambda: call("run_command", command="python3 main.py --name Emma"),
+        lambda: call("finish", summary="main.py now takes --name, so the greeting can say who it's for. Running it with --name Emma prints Hello from Emma."),
+    ]
+    return script[min(n, len(script) - 1)]()
+
+
 def handler(args):
     FAILS = {"left": args.fail_first}
 
@@ -97,6 +125,8 @@ def handler(args):
             req = json.loads(self.rfile.read(n) or b"{}")
             if req.get("chat_template_kwargs") or req.get("reasoning_effort"):
                 print("thinking:", req.get("chat_template_kwargs"), req.get("reasoning_effort"), flush=True)
+            if req.get("tools"):
+                return self._json(code_step(req))
             if req.get("stream") and FAILS["left"] > 0:
                 FAILS["left"] -= 1
                 return self._json({"error": {"message": "slot unavailable", "code": 500}}, 500)
@@ -118,6 +148,13 @@ def handler(args):
                 text = ("Here's a spelling quiz to practise with!\n\n<artifact title=\"Spelling quiz\" type=\"html\">\n" + QUIZ.replace("WORDS", '["because","friend","people","thought","beautiful","different","Wednesday","answer"]' if harder else '["because","friend","people","thought"]') + "\n</artifact>\n\nTap Check after each word.")
             elif "dinner" in last.lower():
                 text = REPLY
+            elif "retire" in last.lower():
+                # Tappable questions: two together, one of them pick-any.
+                text = ("Happy to work that out. A couple of things first:\n\n"
+                        "<ask question=\"Do you own your home?\">\n- Yes, paid off\n- Yes, with a mortgage\n- No, renting\n</ask>\n"
+                        "<ask question=\"Which income will you have before 60?\" multiple>\n- Super\n- Rental property\n- Shares outside super\n- Part-time work\n</ask>")
+            elif "holiday" in last.lower():
+                text = "Sounds fun!\n\n<ask question=\"How long is the trip?\">\n- A weekend\n- One week\n- Two weeks or more\n</ask>"
             else:
                 text = f"You said: {last}\n\nThis is the fake model talking. Everything works."
             if "Sum up this chat" in last:

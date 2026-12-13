@@ -258,6 +258,22 @@ function ChatPage() {
 											stick.current = true;
 											void startReply(qc, chatId, ask);
 										}}
+										onAnswer={
+											m.id === lastAssistant?.id &&
+											!busy &&
+											!reply &&
+											messages[messages.length - 1]?.id === m.id
+												? (text) => {
+														stick.current = true;
+														void startReply(qc, chatId, text);
+													}
+												: undefined
+										}
+										answered={
+											messages[i + 1]?.role === "user"
+												? messages[i + 1].content
+												: undefined
+										}
 									/>
 									{compaction?.c?.through === m.id && (
 										<SummedUp m={compaction.m} count={compaction.c.count} />

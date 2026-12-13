@@ -40,7 +40,9 @@ function AppShell() {
 						? "settings"
 						: pathname.startsWith("/artifacts") || pathname.startsWith("/shelf")
 							? "artifacts"
-							: "chats"
+							: pathname.startsWith("/code")
+								? "code"
+								: "chats"
 				}
 				user={me}
 				showCode={me.role !== "kid"}

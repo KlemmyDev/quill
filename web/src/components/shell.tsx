@@ -262,7 +262,7 @@ export function Rail({
 	user,
 	showCode,
 }: {
-	active: "chats" | "artifacts" | "settings";
+	active: "chats" | "artifacts" | "code" | "settings";
 	user: { display_name: string; color: string };
 	showCode: boolean;
 }) {
@@ -319,13 +319,17 @@ export function Rail({
 				Artifacts
 			</Link>
 			{showCode && (
-				<span
-					style={{ ...item(false), opacity: 0.45 }}
-					title="Code arrives in phase 5"
+				<Link
+					to="/code"
+					aria-current={active === "code" ? "page" : undefined}
+					className={cls}
+					style={item(active === "code")}
 				>
-					<span style={box(false)}>{Icon.code({ color: C.faint })}</span>
+					<span style={box(active === "code")}>
+						{Icon.code({ color: active === "code" ? "#fff" : C.faint })}
+					</span>
 					Code
-				</span>
+				</Link>
 			)}
 			<span style={{ flex: 1 }} />
 			<Link
@@ -672,16 +676,6 @@ export function ChatHeader({ left }: { left?: ReactNode }) {
 	);
 }
 
-const soonTag: CSSProperties = {
-	marginLeft: "auto",
-	fontSize: 12,
-	fontWeight: 500,
-	color: C.faint,
-	background: "rgba(255,255,255,.08)",
-	borderRadius: 999,
-	padding: "3px 9px",
-};
-
 /** The phone's stand-in for the rail: the same dark block, with sections,
  * settings, and who's signed in. */
 export function PhoneMenu({
@@ -728,10 +722,9 @@ export function PhoneMenu({
 				{Icon.grid({ size: 20, color: "#fff" })}Artifacts
 			</Link>
 			{showCode && (
-				<span style={{ ...row, color: C.faint }} aria-disabled="true">
-					{Icon.code({ size: 20, color: C.faint })}Code
-					<span style={soonTag}>Coming soon</span>
-				</span>
+				<Link to="/code" className="q-dark-row" style={row}>
+					{Icon.code({ size: 20, color: "#fff" })}Code
+				</Link>
 			)}
 			<Link to="/settings" className="q-dark-row" style={row}>
 				{Icon.cog({ size: 20, color: C.faint })}Settings

@@ -10,8 +10,10 @@ import {
 	usedMemories,
 } from "#/lib/api";
 import { liveSegments, segments } from "#/lib/artifacts";
+import { liveAsks, splitAsks } from "#/lib/asks";
 import type { LiveReply } from "#/lib/streams";
 import { RichText } from "./Artifacts";
+import { AskCard } from "./AskCard";
 import { MemoryChips } from "./MemoryChips";
 import { attachmentDetail, C, FileChip, Icon } from "./shell";
 
@@ -160,18 +162,33 @@ export function AssistantMessage({
 	onRetry,
 	followUps,
 	onFollowUp,
+	onAnswer,
+	answered,
 }: {
 	m: Message;
 	onRetry?: () => void;
+	/** Set while this reply's questions can still be answered. */
+	onAnswer?: (text: string) => void;
+	/** The person's message after this reply, to show what they picked. */
+	answered?: string;
 	/** Quick next steps, shown under the newest reply only. */
 	followUps?: { label: string; ask: string }[];
 	onFollowUp?: (ask: string) => void;
 }) {
+	const { text, asks } = splitAsks(m.content);
+	const plain = text.replace(/\[\[artifact:[^\]]+\]\]/g, "").trim();
 	return (
 		<div data-mid={m.id} style={{ fontSize: 16, lineHeight: 1.6 }}>
 			<MemoryChips used={usedMemories(m)} where="top" />
 			{m.reasoning && <Thought text={m.reasoning} />}
-			{m.content && <RichText parts={segments(m.content)} />}
+			{text && <RichText parts={segments(text)} />}
+			{asks.length > 0 && (
+				<AskCard
+					asks={asks}
+					onAnswer={m.status === "done" ? onAnswer : undefined}
+					answered={answered}
+				/>
+			)}
 			<MemoryChips learned={learnedMemories(m)} where="bottom" />
 			{m.status === "stopped" && (
 				<p style={{ margin: "8px 0 0", fontSize: 13, color: C.quiet }}>
@@ -186,54 +203,51 @@ export function AssistantMessage({
 			<div
 				style={{ display: "flex", gap: 2, marginTop: 10, alignItems: "center" }}
 			>
-				<CopyButton
-					text={m.content.replace(/\[\[artifact:[^\]]+\]\]/g, "").trim()}
-				/>
-				{m.content && (
-					<ReadAloud
-						id={m.id}
-						text={m.content.replace(/\[\[artifact:[^\]]+\]\]/g, "")}
-					/>
-				)}
+				<CopyButton text={plain} />
+				{plain && <ReadAloud id={m.id} text={plain} />}
 				{onRetry && (
 					<IconButton label="Try again" onClick={onRetry}>
 						{Icon.retry({ size: 16, color: C.quiet, width: 2 })}
 					</IconButton>
 				)}
 			</div>
-			{followUps && onFollowUp && m.content && m.status === "done" && (
-				<div
-					className="q-rise"
-					style={{
-						display: "flex",
-						gap: 8,
-						flexWrap: "wrap",
-						marginTop: 12,
-						animationDelay: "120ms",
-					}}
-				>
-					{followUps.map((f) => (
-						<button
-							key={f.label}
-							type="button"
-							className="q-btn q-chip"
-							onClick={() => onFollowUp(f.ask)}
-							style={{
-								border: `1px solid ${C.line2}`,
-								background: "#fff",
-								borderRadius: 999,
-								padding: "0 14px",
-								minHeight: 36,
-								fontSize: 14,
-								color: C.ink,
-								cursor: "pointer",
-							}}
-						>
-							{f.label}
-						</button>
-					))}
-				</div>
-			)}
+			{followUps &&
+				onFollowUp &&
+				m.content &&
+				m.status === "done" &&
+				asks.length === 0 && (
+					<div
+						className="q-rise"
+						style={{
+							display: "flex",
+							gap: 8,
+							flexWrap: "wrap",
+							marginTop: 12,
+							animationDelay: "120ms",
+						}}
+					>
+						{followUps.map((f) => (
+							<button
+								key={f.label}
+								type="button"
+								className="q-btn q-chip"
+								onClick={() => onFollowUp(f.ask)}
+								style={{
+									border: `1px solid ${C.line2}`,
+									background: "#fff",
+									borderRadius: 999,
+									padding: "0 14px",
+									minHeight: 36,
+									fontSize: 14,
+									color: C.ink,
+									cursor: "pointer",
+								}}
+							>
+								{f.label}
+							</button>
+						))}
+					</div>
+				)}
 		</div>
 	);
 }
@@ -460,6 +474,7 @@ export function LiveMessage({
 			</div>
 		);
 	}
+	const live = liveAsks(reply.text ?? "");
 	return (
 		<div
 			aria-live="polite"
@@ -469,9 +484,21 @@ export function LiveMessage({
 			<MemoryChips used={reply.memories ?? []} where="top" />
 			{reply.reasoning && <Thought text={reply.reasoning} live={!reply.text} />}
 			{reply.text ? (
-				<div className="caret">
-					<RichText parts={liveSegments(reply.text)} />
-				</div>
+				<>
+					{live.text.trim() && (
+						<div
+							className={live.asks.length || live.pending ? undefined : "caret"}
+						>
+							<RichText parts={liveSegments(live.text)} />
+						</div>
+					)}
+					{live.asks.length > 0 && <AskCard asks={live.asks} />}
+					{live.pending && (
+						<p style={{ margin: "10px 0 0", fontSize: 14, color: C.quiet }}>
+							Writing a question…
+						</p>
+					)}
+				</>
 			) : (
 				!reply.reasoning && <Dots />
 			)}

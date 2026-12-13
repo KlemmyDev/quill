@@ -721,3 +721,172 @@ pub async fn complete(
     task.await.map_err(anyhow::Error::from)??;
     Ok(text.trim().to_string())
 }
+
+// ---------- Tool calls (Code mode) ----------
+
+/// One tool the model asked to use.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ToolCall {
+    pub id: String,
+    pub name: String,
+    pub args: Value,
+}
+
+/// One model turn in a tool-using conversation.
+#[derive(Debug, Default)]
+pub struct ToolTurn {
+    pub content: String,
+    pub reasoning: String,
+    pub calls: Vec<ToolCall>,
+    pub prompt_tokens: Option<i64>,
+}
+
+/// Ask the model for one step, offering `tools` (OpenAI format). Messages are
+/// raw JSON so assistant tool calls and tool results can go back in.
+///
+/// llama-server needs `--jinja` for real tool calls. Without it, Qwen models
+/// often write `<tool_call>{...}</tool_call>` in the text instead, so that is
+/// understood too.
+pub async fn chat_tools(
+    http: &reqwest::Client,
+    base_url: &str,
+    api_key: &str,
+    model: &str,
+    messages: &[Value],
+    tools: &Value,
+) -> Result<ToolTurn, AppError> {
+    let mut body = json!({
+        "messages": messages,
+        "tools": tools,
+        "stream": false,
+        "cache_prompt": true,
+        "temperature": 0.2,
+        "parallel_tool_calls": false,
+    });
+    if !model.is_empty() {
+        body["model"] = json!(model);
+    }
+    let started = std::time::Instant::now();
+    let mut attempt = 0u32;
+    let resp = loop {
+        attempt += 1;
+        let sent = with_key(http.post(format!("{}/v1/chat/completions", base(base_url))), api_key)
+            .timeout(Duration::from_secs(600))
+            .json(&body)
+            .send()
+            .await;
+        let again = match &sent {
+            Ok(r) => matches!(r.status().as_u16(), 502..=504),
+            Err(e) => !e.is_timeout(),
+        };
+        if !again || started.elapsed() > WAKE_WAIT {
+            break sent.map_err(|e| {
+                AppError::Upstream(if e.is_timeout() { "The model took too long on one step.".into() } else { "Can't reach the model right now.".into() })
+            })?;
+        }
+        tokio::time::sleep(Duration::from_secs(u64::from(attempt.min(5)))).await;
+    };
+    let status = resp.status();
+    let text = resp.text().await.unwrap_or_default();
+    if !status.is_success() {
+        tracing::warn!("model returned {status} for a tool step: {}", text.chars().take(300).collect::<String>());
+        if text.contains("tools") && (text.contains("jinja") || text.contains("not supported")) {
+            return Err(AppError::Upstream("The model server can't use tools yet. Start llama-server with --jinja.".into()));
+        }
+        return Err(AppError::Upstream(upstream_message(status.as_u16(), &text)));
+    }
+    let v: Value = serde_json::from_str(&text).map_err(|_| AppError::Upstream("The model sent something Quill couldn't read.".into()))?;
+    Ok(parse_tool_turn(&v))
+}
+
+fn parse_tool_turn(v: &Value) -> ToolTurn {
+    let m = &v["choices"][0]["message"];
+    let mut t = ToolTurn {
+        content: m["content"].as_str().unwrap_or("").to_string(),
+        reasoning: m["reasoning_content"].as_str().unwrap_or("").to_string(),
+        prompt_tokens: v["usage"]["prompt_tokens"].as_i64(),
+        ..Default::default()
+    };
+    if let Some(calls) = m["tool_calls"].as_array() {
+        for (i, c) in calls.iter().enumerate() {
+            let name = c["function"]["name"].as_str().unwrap_or("").to_string();
+            let raw = &c["function"]["arguments"];
+            let args = match raw {
+                Value::String(s) => serde_json::from_str(s).unwrap_or(json!({})),
+                Value::Object(_) => raw.clone(),
+                _ => json!({}),
+            };
+            let id = c["id"].as_str().map(str::to_string).unwrap_or_else(|| format!("call_{i}"));
+            if !name.is_empty() {
+                t.calls.push(ToolCall { id, name, args });
+            }
+        }
+    }
+    if t.calls.is_empty() {
+        let (rest, calls) = calls_in_text(&t.content);
+        if !calls.is_empty() {
+            t.content = rest;
+            t.calls = calls;
+        }
+    }
+    // Thinking that leaked into the text.
+    if let Some(end) = t.content.find("</think>") {
+        let (think, rest) = t.content.split_at(end);
+        t.reasoning.push_str(think.trim_start_matches("<think>"));
+        t.content = rest["</think>".len()..].to_string();
+    }
+    t.content = t.content.trim().to_string();
+    t
+}
+
+/// `<tool_call>{"name": ..., "arguments": {...}}</tool_call>` written as text.
+fn calls_in_text(text: &str) -> (String, Vec<ToolCall>) {
+    let mut rest = String::new();
+    let mut calls = vec![];
+    let mut s = text;
+    while let Some(a) = s.find("<tool_call>") {
+        rest.push_str(&s[..a]);
+        let after = &s[a + "<tool_call>".len()..];
+        let Some(b) = after.find("</tool_call>") else { break };
+        let inner = after[..b].trim().trim_start_matches("```json").trim_start_matches("```").trim_end_matches("```").trim();
+        if let Ok(v) = serde_json::from_str::<Value>(inner) {
+            if let Some(name) = v["name"].as_str() {
+                let args = match &v["arguments"] {
+                    Value::String(x) => serde_json::from_str(x).unwrap_or(json!({})),
+                    Value::Null => json!({}),
+                    x => x.clone(),
+                };
+                calls.push(ToolCall { id: format!("call_{}", calls.len()), name: name.to_string(), args });
+            }
+        }
+        s = &after[b + "</tool_call>".len()..];
+    }
+    if calls.is_empty() {
+        return (text.to_string(), calls);
+    }
+    rest.push_str(s);
+    (rest.trim().to_string(), calls)
+}
+
+#[cfg(test)]
+mod tool_tests {
+    use super::*;
+
+    #[test]
+    fn reads_native_tool_calls() {
+        let v = json!({"choices":[{"message":{"content":"","tool_calls":[{"id":"a","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"README.md\"}"}}]}}],"usage":{"prompt_tokens":120}});
+        let t = parse_tool_turn(&v);
+        assert_eq!(t.calls, vec![ToolCall { id: "a".into(), name: "read_file".into(), args: json!({"path":"README.md"}) }]);
+        assert_eq!(t.prompt_tokens, Some(120));
+    }
+
+    #[test]
+    fn reads_tool_calls_written_as_text() {
+        let v = json!({"choices":[{"message":{"content":"<think>hmm</think>Let me look.\n<tool_call>\n{\"name\": \"list_files\", \"arguments\": {}}\n</tool_call>"}}]});
+        let t = parse_tool_turn(&v);
+        assert_eq!(t.calls.len(), 1);
+        assert_eq!(t.calls[0].name, "list_files");
+        assert_eq!(t.content, "Let me look.");
+        assert_eq!(t.reasoning, "hmm");
+    }
+}

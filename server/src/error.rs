@@ -31,6 +31,9 @@ impl AppError {
     pub fn bad(code: &'static str, msg: impl Into<String>) -> Self {
         Self::BadRequest(code, msg.into())
     }
+    pub fn conflict(code: &'static str, msg: impl Into<String>) -> Self {
+        AppError::Conflict(code, msg.into())
+    }
     pub fn forbidden(msg: impl Into<String>) -> Self {
         Self::Forbidden(msg.into())
     }

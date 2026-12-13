@@ -429,3 +429,11 @@ button:not(:disabled):not(.q-row):active { transform: scale(.97); }
 	.q-shared > div:first-child { flex: 1 1 60% !important; }
 	.q-shared-side { width: auto !important; border-left: 0 !important; border-top: 1px solid var(--q-line, #e8e6e0); flex: none !important; max-height: 44%; }
 }
+
+/* Code mode */
+@keyframes q-code-pulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+.q-code-live { animation: q-code-pulse 1.4s ease-in-out infinite; }
+@keyframes q-code-spin { to { transform: rotate(360deg); } }
+.q-code-spin { width: 18px; height: 18px; margin: 4px; border-radius: 50%; border: 2px solid #e4e4df; border-top-color: #1a1a1a; animation: q-code-spin .8s linear infinite; flex: none; }
+@media (max-width: 760px) { .q-rules { grid-template-columns: minmax(0, 1fr) !important; } }
+@media (prefers-reduced-motion: reduce) { .q-code-live, .q-code-spin { animation: none; } }

@@ -176,6 +176,29 @@ notes in **Settings → What Quill remembers**.
   account number is rejected before it's saved. Quill doesn't rewrite a note
   that a person wrote or edited. Anyone can turn learning off for themselves.
 
+## How Code mode works
+
+Code mode is for parents and admins. Each project is a git repository in its
+owner's folder (`users/<name>/code/<project>/repo`).
+
+- **Each task works on a copy.** Quill makes a git worktree on a `quill/<task>`
+  branch, so the project itself doesn't change until you press **Apply**.
+  Apply squashes the task into one commit, which is the undo point; **Undo**
+  reverts it. **Discard** throws the copy away.
+- **The model works through tools:** list, read, search, write, edit, run a
+  command, ask a question, finish. It needs llama-server started with
+  `--jinja` for real tool calls; Qwen-style `<tool_call>` text is understood
+  too.
+- **Commands ask first** unless they're on the project's "Run without asking"
+  list. "Never run" entries and a built-in list (`rm -rf /`, `shutdown`, …) are
+  always blocked, and private files (`.env`, `.ssh/`, `*.key` by default) can't
+  be opened. Commands run as the Quill user inside the container, with a
+  3-minute limit. They are not network-isolated: the container is the sandbox.
+- **Two tasks work at once**, and each model step takes a chat slot only while
+  it runs, so family chats stay quick.
+- Whenever Quill needs you (a plan, a command, a question) it saves where it
+  got to and stops, so a restart never loses a task: it waits for **Continue**.
+
 ## Developing
 
 ```bash
