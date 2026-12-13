@@ -113,11 +113,15 @@ export const connApi = {
 			secret?: unknown;
 		},
 	) => request<{ ok: true }>("PATCH", `/connectors/${id}`, b),
-	test: (id: string) =>
-		request<{ ok: boolean; tools?: number; error?: string }>(
-			"POST",
-			`/connectors/${id}/test`,
-		),
+	/** Check it still answers and load its tools again. */
+	refresh: (id: string) =>
+		request<{
+			ok: boolean;
+			tools?: number;
+			added?: string[];
+			removed?: string[];
+			error?: string;
+		}>("POST", `/connectors/${id}/test`),
 	setAutoOn: (id: string, on: boolean) =>
 		request<{ ok: true; auto_on: boolean }>("PUT", `/connectors/${id}/auto`, {
 			on,

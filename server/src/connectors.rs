@@ -147,17 +147,36 @@ fn env_of(secret: &Value) -> HashMap<String, String> {
     env
 }
 
+/// Most pages of tools read from one MCP server.
+const MAX_TOOL_PAGES: usize = 20;
+
+/// Which tools appeared and which went away between two lists, by name.
+pub fn tool_changes(before: &[ToolDef], after: &[ToolDef]) -> (Vec<String>, Vec<String>) {
+    let added = after.iter().filter(|t| !before.iter().any(|b| b.name == t.name)).map(|t| t.name.clone()).collect();
+    let removed = before.iter().filter(|b| !after.iter().any(|t| t.name == b.name)).map(|b| b.name.clone()).collect();
+    (added, removed)
+}
+
 /// Ask the connector what it can do. Also checks the address and key work.
 pub async fn discover(http: &reqwest::Client, kind: &str, config: &Value, secret: &Value) -> Result<(Vec<ToolDef>, Value), String> {
     match kind {
         "github" => github::discover(http, secret).await,
         "proxmox" => proxmox::discover(config, secret).await.map(|t| (t, json!({}))),
         "mcp_http" | "mcp_stdio" => {
-            let r = mcp_call(http, kind, config, secret, "tools/list", json!({})).await?;
-            let tools = r["tools"]
-                .as_array()
-                .into_iter()
-                .flatten()
+            // Servers may list their tools a page at a time (`nextCursor`).
+            let mut raw: Vec<Value> = vec![];
+            let mut cursor: Option<String> = None;
+            for _ in 0..MAX_TOOL_PAGES {
+                let params = cursor.as_ref().map(|c| json!({ "cursor": c })).unwrap_or_else(|| json!({}));
+                let r = mcp_call(http, kind, config, secret, "tools/list", params).await?;
+                raw.extend(r["tools"].as_array().into_iter().flatten().cloned());
+                cursor = r["nextCursor"].as_str().filter(|c| !c.is_empty()).map(String::from);
+                if cursor.is_none() {
+                    break;
+                }
+            }
+            let tools = raw
+                .iter()
                 .filter_map(|t| {
                     let a = &t["annotations"];
                     let group = if a["readOnlyHint"].as_bool() == Some(true) {
@@ -585,5 +604,33 @@ mod tests {
     fn summaries_are_short() {
         assert_eq!(summary("shutdown_guest", &json!({ "vmid": 112 })), "shutdown_guest · vmid 112");
         assert_eq!(summary("list_nodes", &json!({})), "list_nodes");
+    }
+
+    #[tokio::test]
+    async fn reads_every_page_of_tools() {
+        // An MCP server that lists its tools two pages at a time, like an app
+        // that grew a third tool (Outpost's food lookup).
+        let py = r#"
+import sys, json
+pages = {None: ([{"name":"search_books"},{"name":"read_article"}], "p2"), "p2": ([{"name":"search_food","annotations":{"readOnlyHint":True}}], None)}
+for line in sys.stdin:
+    m = json.loads(line)
+    if "id" not in m: continue
+    if m["method"] == "initialize":
+        r = {"protocolVersion":"2025-06-18","capabilities":{},"serverInfo":{"name":"t"}}
+    else:
+        tools, nxt = pages[(m.get("params") or {}).get("cursor")]
+        r = {"tools": tools, **({"nextCursor": nxt} if nxt else {})}
+    print(json.dumps({"jsonrpc":"2.0","id":m["id"],"result":r}), flush=True)
+"#;
+        let config = json!({ "command": "python3", "args": ["-c", py] });
+        let (tools, _) = discover(&reqwest::Client::new(), "mcp_stdio", &config, &json!({})).await.unwrap();
+        let names: Vec<&str> = tools.iter().map(|t| t.name.as_str()).collect();
+        assert_eq!(names, ["search_books", "read_article", "search_food"]);
+        assert_eq!(tools[2].group, "look");
+        let (added, removed) = tool_changes(&tools[..2], &tools);
+        assert_eq!((added, removed), (vec!["search_food".to_string()], vec![]));
+        let (added, removed) = tool_changes(&tools, &tools[1..]);
+        assert_eq!((added, removed), (vec![], vec!["search_books".to_string()]));
     }
 }

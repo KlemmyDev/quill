@@ -322,19 +322,23 @@ pub async fn set_auto_on(State(s): State<AppState>, ReadyUser(who): ReadyUser, P
 }
 
 /// Check the address and key still work, and pick up new tools.
+/// "Refresh": check the connector still answers and load its tools again,
+/// so tools the app added since it was connected show up.
 pub async fn test(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>) -> AppResult<Json<Value>> {
     let c = connectors::get(&s.db, &id).await?.ok_or(AppError::NotFound)?;
     owned(&c, &who.user.id)?;
     match connectors::discover(&s.http, &c.kind, &c.config(), &c.secret()).await {
         Ok((tools, _)) => {
             let n = tools.len();
+            // What changed since the last check, so "Refresh" can say.
+            let (added, removed) = connectors::tool_changes(&c.tools(), &tools);
             sqlx::query("UPDATE connectors SET tools = ?, status = 'ok', error = NULL, updated_at = ? WHERE id = ?")
                 .bind(serde_json::to_string(&tools).unwrap())
                 .bind(now())
                 .bind(&c.id)
                 .execute(&s.db)
                 .await?;
-            Ok(Json(json!({ "ok": true, "tools": n })))
+            Ok(Json(json!({ "ok": true, "tools": n, "added": added, "removed": removed })))
         }
         Err(e) => {
             sqlx::query("UPDATE connectors SET status = 'error', error = ? WHERE id = ?").bind(&e).bind(&c.id).execute(&s.db).await?;

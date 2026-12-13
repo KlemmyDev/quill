@@ -72,16 +72,12 @@ function Detail() {
 		void qc.invalidateQueries({ queryKey: ["connectors"] });
 	}
 
-	async function test() {
+	async function refresh() {
 		setTesting("Checking…");
 		const r = await connApi
-			.test(id)
+			.refresh(id)
 			.catch(() => ({ ok: false, error: "Couldn't check." }) as const);
-		setTesting(
-			r.ok
-				? `Working · ${"tools" in r ? r.tools : 0} tools`
-				: (r.error ?? "Didn't work"),
-		);
+		setTesting(r.ok ? refreshNote(r) : (r.error ?? "Didn't work"));
 		await qc.invalidateQueries({ queryKey: ["connector", id] });
 		void qc.invalidateQueries({ queryKey: ["connectors"] });
 	}
@@ -185,10 +181,12 @@ function Detail() {
 						<button
 							type="button"
 							className="q-btn"
-							onClick={test}
+							onClick={refresh}
+							disabled={testing === "Checking…"}
+							title="Check it still works and load its tools again"
 							style={light}
 						>
-							Test
+							Refresh
 						</button>
 						<button
 							type="button"
@@ -625,4 +623,18 @@ function Segmented({
 			})}
 		</div>
 	);
+}
+
+/** What a refresh found: the tool count, and any tools new or gone. */
+function refreshNote(r: {
+	tools?: number;
+	added?: string[];
+	removed?: string[];
+}) {
+	const n = r.tools ?? 0;
+	const parts = [`Working · ${n} tool${n === 1 ? "" : "s"}`];
+	if (r.added?.length) parts.push(`new: ${r.added.join(", ")}`);
+	if (r.removed?.length) parts.push(`gone: ${r.removed.join(", ")}`);
+	if (!r.added?.length && !r.removed?.length) parts.push("no changes");
+	return parts.join(" · ");
 }
