@@ -261,7 +261,13 @@ export interface Status {
 	slots_total: number;
 	slots_busy: number;
 	waiting: number;
-	detail?: { base_url: string; model: string; server: ServerInfo };
+	detail?: {
+		base_url: string;
+		model: string;
+		server: ServerInfo;
+		/** What the model actually did with tools on the last code task. */
+		tools_seen?: { how: "native" | "text" | "unsupported"; at: number } | null;
+	};
 }
 
 export class ApiError extends Error {

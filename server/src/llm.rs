@@ -739,6 +739,9 @@ pub struct ToolTurn {
     pub reasoning: String,
     pub calls: Vec<ToolCall>,
     pub prompt_tokens: Option<i64>,
+    /// The tool calls came back written in the text, not as real tool calls:
+    /// llama-server is probably running without `--jinja`.
+    pub via_text: bool,
 }
 
 /// Ask the model for one step, offering `tools` (OpenAI format). Messages are
@@ -827,6 +830,7 @@ fn parse_tool_turn(v: &Value) -> ToolTurn {
         if !calls.is_empty() {
             t.content = rest;
             t.calls = calls;
+            t.via_text = true;
         }
     }
     // Thinking that leaked into the text.
@@ -888,5 +892,6 @@ mod tool_tests {
         assert_eq!(t.calls[0].name, "list_files");
         assert_eq!(t.content, "Let me look.");
         assert_eq!(t.reasoning, "hmm");
+        assert!(t.via_text);
     }
 }

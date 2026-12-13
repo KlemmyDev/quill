@@ -46,6 +46,9 @@ show();
 </script></body></html>"""
 
 
+TEXT_TOOLS = False
+
+
 def code_step(req):
     """Code mode: a scripted run through the tools, one step per request."""
     msgs = req.get("messages", [])
@@ -54,6 +57,11 @@ def code_step(req):
     names = {t["function"]["name"] for t in req["tools"]}
 
     def call(name, **args):
+        if TEXT_TOOLS:
+            # Every step written as text, like llama-server without --jinja.
+            body = json.dumps({"name": name, "arguments": args})
+            return {"choices": [{"message": {"role": "assistant", "content": f"<tool_call>\n{body}\n</tool_call>"}}],
+                    "usage": {"prompt_tokens": sum(len(m.get("content") or "") for m in msgs) // 3}}
         return {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [
             {"id": f"c{len(msgs)}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}}],
             "usage": {"prompt_tokens": sum(len(m.get("content") or "") for m in msgs) // 3}}
@@ -197,9 +205,11 @@ if __name__ == "__main__":
     p.add_argument("--ctx", type=int, default=98304)
     p.add_argument("--delay", type=float, default=0.04, help="seconds between words")
     p.add_argument("--api-key", default="", help="require this key, like llama-server --api-key")
+    p.add_argument("--text-tools", action="store_true", help="write every tool call as text, like llama-server without --jinja")
     p.add_argument("--fail-first", type=int, default=0, help="fail this many chat replies with a 500 first")
     p.add_argument("--props", default="default", choices=["default", "params", "none", "swap"],
                    help="where /props puts the context size (builds differ)")
     a = p.parse_args()
+    TEXT_TOOLS = a.text_tools
     print(f"fake llama-server on http://127.0.0.1:{a.port}")
     ThreadingHTTPServer(("127.0.0.1", a.port), handler(a)).serve_forever()

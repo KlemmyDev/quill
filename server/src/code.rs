@@ -619,6 +619,7 @@ async fn run(s: &AppState, task_id: &str, user: &store::User, resume: Resume) ->
 
     let tools_v = tools(planning);
     let mut steps = t.steps;
+    let mut warned = false;
     loop {
         if stop.load(Ordering::Relaxed) {
             save(&s.db, task_id, &convo, steps).await;
@@ -636,8 +637,23 @@ async fn run(s: &AppState, task_id: &str, user: &store::User, resume: Resume) ->
         trim(&mut convo, s.per_slot(&m).await);
         let turn = {
             let _slot = s.slots.acquire(|_| {}).await;
-            llm::chat_tools(&s.http, &m.base_url, &m.api_key, &m.model, &convo, &tools_v).await?
+            match llm::chat_tools(&s.http, &m.base_url, &m.api_key, &m.model, &convo, &tools_v).await {
+                Ok(t) => t,
+                Err(e) => {
+                    if e.to_string().contains("--jinja") {
+                        seen_tools(&s.db, &m.base_url, "unsupported").await;
+                    }
+                    return Err(e);
+                }
+            }
         };
+        if !turn.calls.is_empty() {
+            seen_tools(&s.db, &m.base_url, if turn.via_text { "text" } else { "native" }).await;
+            if turn.via_text && !warned {
+                warned = true;
+                event(&s.db, task_id, "warn", json!({ "text": "The model is writing its tool steps as plain text, which is less reliable. Start llama-server with --jinja for better code tasks." })).await;
+            }
+        }
         if let Some(n) = turn.prompt_tokens {
             let _ = sqlx::query("UPDATE code_tasks SET prompt_tokens = ? WHERE id = ?").bind(n).bind(task_id).execute(&s.db).await;
         }
@@ -788,6 +804,12 @@ fn trim(convo: &mut [Value], per_slot: Option<i64>) {
         }
         i += 1;
     }
+}
+
+/// What the model actually did with tools, for the admin's model page.
+async fn seen_tools(db: &SqlitePool, base_url: &str, how: &str) {
+    let v = json!({ "how": how, "at": now(), "base_url": base_url });
+    let _ = store::set_setting(db, "tools_seen", &v.to_string()).await;
 }
 
 async fn save(db: &SqlitePool, id: &str, convo: &[Value], steps: i64) {

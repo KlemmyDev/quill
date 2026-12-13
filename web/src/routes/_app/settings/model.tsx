@@ -65,6 +65,7 @@ function ModelPage() {
 	}, [saved, form]);
 
 	const server = status?.detail?.server;
+	const seen = status?.detail?.tools_seen;
 	const running = status?.model_ok;
 	const perChat =
 		server?.ctx_per_slot ??
@@ -230,13 +231,33 @@ function ModelPage() {
 								{status?.slots_total === 1 ? "chat" : "chats"} at once
 							</span>
 							{server && (
-								<span style={chip}>
+								<span
+									style={{
+										...chip,
+										...(seen && seen.how !== "native"
+											? { background: "#fdf4e7", color: "#7a4a12" }
+											: seen?.how === "native"
+												? { background: "#e8f5ec", color: "#1c6b3d" }
+												: {}),
+									}}
+									title={
+										seen
+											? "Seen on the last code task"
+											: "From the model's template. Run a code task to check for real."
+									}
+								>
 									Tool use:{" "}
-									{server.tools_ready
-										? "on"
-										: server.tools_ready === false
-											? "off (add --jinja)"
-											: "unknown"}
+									{seen?.how === "native"
+										? "working"
+										: seen?.how === "text"
+											? "text only (add --jinja)"
+											: seen?.how === "unsupported"
+												? "off (add --jinja)"
+												: server.tools_ready
+													? "probably on, not tried yet"
+													: server.tools_ready === false
+														? "off (add --jinja)"
+														: "not tried yet"}
 								</span>
 							)}
 						</div>

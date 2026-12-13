@@ -25,12 +25,19 @@ pub struct StatusDetail {
     base_url: String,
     model: String,
     server: ServerInfo,
+    /// How the model handled tools on the last code task: native | text | unsupported.
+    tools_seen: Option<serde_json::Value>,
 }
 
 /// "Is Quill working?" Everyone signed in can ask.
 pub async fn status(State(s): State<AppState>, who: AuthUser) -> AppResult<Json<Status>> {
     let m = store::model_settings(&s.db, &s.cfg).await?;
     let info = llm::probe(&s.http, &m.base_url, &m.api_key).await;
+    let tools_seen = store::get_setting(&s.db, "tools_seen")
+        .await?
+        .and_then(|j| serde_json::from_str::<serde_json::Value>(&j).ok())
+        // Only what was seen with the model server in use now.
+        .filter(|v| v["base_url"].as_str() == Some(m.base_url.as_str()));
     Ok(Json(Status {
         model_ok: info.reachable,
         slots_total: s.slots.total(),
@@ -40,6 +47,7 @@ pub async fn status(State(s): State<AppState>, who: AuthUser) -> AppResult<Json<
             base_url: m.base_url,
             model: m.model,
             server: info,
+            tools_seen,
         }),
     }))
 }

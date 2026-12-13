@@ -59,6 +59,7 @@ export interface CodeEvent {
 		| "error"
 		| "ask"
 		| "reply"
+		| "warn"
 		| "done";
 	// biome-ignore lint/suspicious/noExplicitAny: event payloads vary by kind
 	data: any;

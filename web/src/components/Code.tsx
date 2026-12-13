@@ -420,6 +420,7 @@ export function Steps({
 			e.kind === "say" ||
 			e.kind === "note" ||
 			e.kind === "reply" ||
+			e.kind === "warn" ||
 			e.kind === "error",
 	);
 	return (
@@ -468,6 +469,42 @@ export function Steps({
 							>
 								{e.data.text}
 							</span>
+						</li>
+					);
+				if (e.kind === "warn")
+					return (
+						<li
+							key={e.id}
+							role="note"
+							style={{
+								margin: "4px 0",
+								padding: "10px 12px",
+								borderRadius: 12,
+								background: "#fdf4e7",
+								border: "1px solid #f3dcb8",
+								fontSize: 13.5,
+								lineHeight: 1.45,
+								color: "#7a4a12",
+								display: "flex",
+								gap: 10,
+								alignItems: "flex-start",
+							}}
+						>
+							<svg
+								aria-hidden="true"
+								width="16"
+								height="16"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="#c27a1e"
+								strokeWidth="2.2"
+								strokeLinecap="round"
+								strokeLinejoin="round"
+								style={{ flex: "none", marginTop: 1 }}
+							>
+								<path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" />
+							</svg>
+							<span>{e.data.text}</span>
 						</li>
 					);
 				if (e.kind === "note" || e.kind === "error")
