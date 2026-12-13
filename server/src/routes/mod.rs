@@ -31,7 +31,7 @@ mod updates;
 mod users;
 
 pub use updates::auto_loop as updates_auto_loop;
-pub(crate) use chats::generate_for_mesh;
+pub(crate) use chats::{generate_for_mesh, mesh_stop_bytes};
 
 pub fn router(state: AppState) -> Router {
     let api = Router::new()

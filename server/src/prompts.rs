@@ -37,20 +37,36 @@ const MESH: &str = "You are answering over a slow radio link. Reply in plain tex
     can. Lead with the answer. If the question needs a long answer, give the most useful part \
     and say they can ask for more in the Quill app.";
 
+/// The same, when the person sent LONG: room for a few more sentences.
+const MESH_LONG: &str = "You are answering over a slow radio link. Reply in plain text: no Markdown, \
+    no lists, no emoji, no links. They asked for a longer answer: use up to six short sentences, \
+    under 700 characters. Lead with the answer.";
+
+/// Where a reply is going.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mesh {
+    /// The app: Markdown, artifacts, tappable questions.
+    Off,
+    /// A MeshCore radio: one or two plain sentences.
+    Short,
+    /// A MeshCore radio, after LONG: a few plain sentences.
+    Long,
+}
+
 pub fn system_prompt(user: &User, today: &str, about: Option<&str>) -> String {
-    system_prompt_for(user, today, about, false)
+    system_prompt_for(user, today, about, Mesh::Off)
 }
 
 /// `mesh`: the reply goes over a MeshCore radio, so it must be tiny and plain.
-pub fn system_prompt_for(user: &User, today: &str, about: Option<&str>, mesh: bool) -> String {
+pub fn system_prompt_for(user: &User, today: &str, about: Option<&str>, mesh: Mesh) -> String {
     let mut p = format!(
         "You are Quill, the family's own AI assistant. You run on the family's home \
          server, so nothing said here leaves the house. You are talking with {name}. \
          Today is {today}.\n\n",
         name = user.display_name,
     );
-    if mesh {
-        p.push_str(MESH);
+    if mesh != Mesh::Off {
+        p.push_str(if mesh == Mesh::Long { MESH_LONG } else { MESH });
     } else {
         p.push_str(
             "Be warm, clear and brief. Use Markdown when it helps: short lists, tables, code blocks. \
@@ -145,7 +161,8 @@ mod tests {
 
     #[test]
     fn mesh_replies_drop_markdown_artifacts_and_asks() {
-        let mesh = system_prompt_for(&u(Role::Parent, None), "Monday", Some("Vegetarian."), true);
+        let mesh = system_prompt_for(&u(Role::Parent, None), "Monday", Some("Vegetarian."), Mesh::Short);
+        assert!(system_prompt_for(&u(Role::Parent, None), "Monday", None, Mesh::Long).contains("longer answer"));
         assert!(mesh.contains("slow radio link") && mesh.contains("Vegetarian."));
         assert!(!mesh.contains("Markdown when it helps") && !mesh.contains("<artifact") && !mesh.contains("<ask"));
         let app = system_prompt(&u(Role::Parent, None), "Monday", None);
