@@ -781,6 +781,8 @@ export function Composer({
 	big,
 	initialText = "",
 	context,
+	onContext,
+	contextOpen,
 	autoFocus,
 }: {
 	onSend: (text: string, files: Attachment[]) => void;
@@ -790,6 +792,9 @@ export function Composer({
 	big?: boolean;
 	initialText?: string;
 	context?: { used: number; size: number | null };
+	/** Opens the chat's memory view from the ring. */
+	onContext?: () => void;
+	contextOpen?: boolean;
 	autoFocus?: boolean;
 }) {
 	const [text, setText] = useState(initialText);
@@ -1002,7 +1007,9 @@ export function Composer({
 					{Icon.grid({ size: 15, width: 2 })}Make an artifact
 				</button>
 				<span style={{ flex: 1 }} />
-				{pct !== null && <ContextRing pct={pct} />}
+				{pct !== null && (
+					<ContextRing pct={pct} onClick={onContext} open={contextOpen} />
+				)}
 				<button
 					type="button"
 					disabled
@@ -1078,27 +1085,20 @@ export function Composer({
 	);
 }
 
-function ContextRing({ pct }: { pct: number }) {
+function ContextRing({
+	pct,
+	onClick,
+	open,
+}: {
+	pct: number;
+	onClick?: () => void;
+	open?: boolean;
+}) {
 	const c = 2 * Math.PI * 8;
 	const warn = pct >= 80;
 	const stroke = warn ? "#b45309" : C.ink;
-	return (
-		<span
-			role="img"
-			aria-label={`This chat is ${pct}% full`}
-			title="How much of the model's memory this chat uses. Near 100%, start a new chat."
-			style={{
-				display: "flex",
-				alignItems: "center",
-				gap: 6,
-				borderRadius: 999,
-				padding: "0 10px 0 7px",
-				minHeight: 36,
-				fontSize: 13,
-				fontWeight: 600,
-				color: warn ? "#b45309" : C.quiet,
-			}}
-		>
+	const inner = (
+		<>
 			<svg
 				className="q-ring"
 				width="22"
@@ -1124,10 +1124,50 @@ function ContextRing({ pct }: { pct: number }) {
 					strokeWidth="3"
 					strokeLinecap="round"
 					strokeDasharray={`${((pct / 100) * c).toFixed(1)} ${c.toFixed(1)}`}
+					style={{ transition: "stroke-dasharray .6s var(--q-ease)" }}
 				/>
 			</svg>
 			{pct}% full
-		</span>
+		</>
+	);
+	const style: CSSProperties = {
+		display: "flex",
+		alignItems: "center",
+		gap: 6,
+		borderRadius: 999,
+		padding: "0 10px 0 7px",
+		minHeight: 36,
+		fontSize: 13,
+		fontWeight: 600,
+		color: warn ? "#b45309" : C.quiet,
+	};
+	if (!onClick)
+		return (
+			<span role="img" aria-label={`This chat is ${pct}% full`} style={style}>
+				{inner}
+			</span>
+		);
+	return (
+		<button
+			type="button"
+			data-context-ring
+			className="q-btn"
+			onClick={onClick}
+			aria-expanded={!!open}
+			aria-label={`This chat is ${pct}% full. Show what Quill has in mind`}
+			title="See what Quill has in mind for this chat"
+			style={{
+				...style,
+				border: 0,
+				background: open ? C.wash : "none",
+				cursor: "pointer",
+				font: "inherit",
+				fontSize: 13,
+				fontWeight: 600,
+			}}
+		>
+			{inner}
+		</button>
 	);
 }
 

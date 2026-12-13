@@ -1,6 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
+import { ContextViewer } from "#/components/ContextViewer";
 import {
 	AssistantMessage,
 	CarriedSummary,
@@ -10,6 +17,7 @@ import {
 } from "#/components/Messages";
 import { C, ChatHeader, Composer, Disclaimer, Icon } from "#/components/shell";
 import { ApiError, api } from "#/lib/api";
+import { usePresence } from "#/lib/motion";
 import { useMe } from "#/lib/session";
 import { clearError, startReply, stopReply, useLiveReply } from "#/lib/streams";
 
@@ -30,6 +38,8 @@ function ChatPage() {
 	const [dismissed, setDismissed] = useState<string | null>(null);
 	const [summing, setSumming] = useState(false);
 	const [sumError, setSumError] = useState<string | null>(null);
+	const [showContext, setShowContext] = useState(false);
+	const closeContext = useCallback(() => setShowContext(false), []);
 	const scroller = useRef<HTMLDivElement>(null);
 	// Messages already there when the chat opened don't animate; new ones do.
 	const seen = useRef<{ chat: string; ids: Set<string> } | null>(null);
@@ -40,6 +50,7 @@ function ChatPage() {
 		};
 	const isNew = (id: string) => !seen.current?.ids.has(id);
 	const stick = useRef(true);
+	const [away, setAway] = useState(false);
 
 	// Follow the reply as it streams, unless the reader has scrolled up.
 	useLayoutEffect(() => {
@@ -49,6 +60,9 @@ function ChatPage() {
 	// biome-ignore lint/correctness/useExhaustiveDependencies: reset scrolling when the chat changes
 	useEffect(() => {
 		stick.current = true;
+		setShowContext(false);
+		setAway(false);
+		if (typeof window !== "undefined") window.speechSynthesis?.cancel();
 	}, [chatId]);
 
 	if (error) {
@@ -138,7 +152,10 @@ function ChatPage() {
 				ref={scroller}
 				onScroll={(e) => {
 					const el = e.currentTarget;
-					stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+					const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+					stick.current = near;
+					const far = el.scrollHeight - el.scrollTop - el.clientHeight > 320;
+					if (far !== away) setAway(far);
 				}}
 				style={{ flex: 1, overflowY: "auto", padding: "12px 40px 24px" }}
 			>
@@ -181,6 +198,20 @@ function ChatPage() {
 										? () => startReply(qc, chatId, null)
 										: undefined
 								}
+								followUps={
+									m.id === lastAssistant?.id &&
+									!busy &&
+									!reply &&
+									messages[messages.length - 1]?.id === m.id
+										? me.role === "kid"
+											? KID_FOLLOW_UPS
+											: FOLLOW_UPS
+										: undefined
+								}
+								onFollowUp={(ask) => {
+									stick.current = true;
+									void startReply(qc, chatId, ask);
+								}}
 							/>
 						) : null,
 					)}
@@ -268,6 +299,25 @@ function ChatPage() {
 							</button>
 							<button
 								type="button"
+								data-context-ring
+								onClick={() => setShowContext(true)}
+								style={{
+									border: 0,
+									background: "none",
+									fontSize: 14,
+									fontWeight: 600,
+									color: C.ink3,
+									minHeight: 40,
+									padding: "0 6px",
+									cursor: "pointer",
+									textDecoration: "underline",
+									textUnderlineOffset: 3,
+								}}
+							>
+								See what's using it
+							</button>
+							<button
+								type="button"
 								onClick={() => setDismissed(chatId)}
 								style={{
 									border: 0,
@@ -305,11 +355,33 @@ function ChatPage() {
 							{status.text}
 						</div>
 					)}
-					<div>
+					<div style={{ position: "relative" }}>
+						<LatestButton
+							show={away}
+							onClick={() => {
+								const el = scroller.current;
+								if (!el) return;
+								stick.current = true;
+								el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+							}}
+						/>
+						<ContextViewer
+							chatId={chatId}
+							version={`${messages.length}-${lastAssistant?.tokens ?? 0}-${busy}`}
+							open={showContext}
+							onClose={closeContext}
+							onSummarize={summarize}
+							onJump={() => {
+								stick.current = false;
+							}}
+							summing={summing}
+						/>
 						<Composer
 							key={chatId}
 							busy={busy}
 							context={context}
+							onContext={() => setShowContext((v) => !v)}
+							contextOpen={showContext}
 							placeholder={
 								me.role === "kid" ? "Ask Quill a question" : "Message Quill"
 							}
@@ -331,5 +403,59 @@ function ChatPage() {
 				</div>
 			</div>
 		</main>
+	);
+}
+
+const FOLLOW_UPS = [
+	{ label: "Shorter", ask: "Make that shorter." },
+	{ label: "More detail", ask: "Go into more detail." },
+	{ label: "As a list", ask: "Put that as a short list." },
+];
+
+const KID_FOLLOW_UPS = [
+	{ label: "Explain it more simply", ask: "Can you explain that more simply?" },
+	{ label: "Give me an example", ask: "Can you give me an example?" },
+	{ label: "Quiz me", ask: "Can you ask me a question to check I understand?" },
+];
+
+function LatestButton({
+	show,
+	onClick,
+}: {
+	show: boolean;
+	onClick: () => void;
+}) {
+	const { mounted, state } = usePresence(show, 200);
+	if (!mounted) return null;
+	return (
+		<button
+			type="button"
+			className="q-latest"
+			data-state={state}
+			onClick={onClick}
+			aria-label="Jump to the newest message"
+			style={{
+				position: "absolute",
+				left: "50%",
+				bottom: "calc(100% + 12px)",
+				zIndex: 5,
+				display: "inline-flex",
+				alignItems: "center",
+				gap: 6,
+				border: `1px solid ${C.line}`,
+				background: "#fff",
+				color: C.ink,
+				borderRadius: 999,
+				padding: "0 14px 0 10px",
+				minHeight: 36,
+				fontSize: 13.5,
+				fontWeight: 600,
+				boxShadow: "0 8px 24px -10px rgba(0,0,0,.25)",
+				cursor: "pointer",
+			}}
+		>
+			{Icon.down({ size: 15, width: 2.2 })}
+			Latest
+		</button>
 	);
 }

@@ -54,6 +54,55 @@ pub async fn get(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id):
     Ok(Json(ChatWithMessages { chat, messages, context_size }))
 }
 
+#[derive(Serialize)]
+pub struct ContextView {
+    /// Tokens one chat can hold, if known.
+    size: Option<i64>,
+    /// The model's own count for the last reply (prompt + answer), if any.
+    measured: Option<i64>,
+    /// Kept free for the next reply.
+    reply_room: i64,
+    parts: Vec<Part>,
+    /// Average tokens per back-and-forth, for "about N more turns".
+    per_turn: Option<i64>,
+}
+
+/// What the model is given for this chat's next reply, piece by piece.
+pub async fn context(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>) -> AppResult<Json<ContextView>> {
+    let chat = store::own_chat(&s.db, &who.user.id, &id).await?;
+    let history = store::messages(&s.db, &chat.id).await?;
+    let model = store::model_settings(&s.db, &s.cfg).await?;
+    let per_slot = model.ctx_size.map(|c| (c / model.parallel.max(1)) as usize);
+    let Prompt { mut parts, .. } = build_prompt(&s, &who.user, &history, per_slot).await?;
+
+    // The estimate is rough (characters / 3). When the model has counted the
+    // last reply itself, scale every part so the total matches its count.
+    let last = history.iter().rev().find(|m| m.role == "assistant" && m.tokens.is_some());
+    let measured = last.and_then(|m| m.tokens);
+    if let (Some(real), Some(last)) = (measured, last) {
+        // Parts the model had when it counted: everything up to that reply.
+        let upto = parts.iter().rposition(|p| p.id.as_deref() == Some(last.id.as_str())).unwrap_or(parts.len().saturating_sub(1));
+        let upto = upto.min(parts.len().saturating_sub(1));
+        // The count may predate a settings change, so compare it both with
+        // what fits now and with everything, and trust the closer match.
+        let kept_est: i64 = parts[..=upto].iter().filter(|p| p.kept).map(|p| p.tokens).sum();
+        let all_est: i64 = parts[..=upto].iter().map(|p| p.tokens).sum();
+        let ratio = |est: i64| if est > 0 { real as f64 / est as f64 } else { f64::MAX };
+        let (a, b) = (ratio(kept_est), ratio(all_est));
+        let best = if (a.ln()).abs() <= (b.ln()).abs() { a } else { b };
+        if best.is_finite() && best != f64::MAX {
+            let factor = best.clamp(0.5, 2.0);
+            for p in &mut parts {
+                p.tokens = ((p.tokens as f64) * factor).round().max(1.0) as i64;
+            }
+        }
+    }
+    let turns: Vec<i64> = parts.iter().filter(|p| p.kind == "message" || p.kind == "file").map(|p| p.tokens).collect();
+    let users = parts.iter().filter(|p| p.role.as_deref() == Some("user")).count() as i64;
+    let per_turn = (users > 0).then(|| turns.iter().sum::<i64>() / users);
+    Ok(Json(ContextView { size: per_slot.map(|v| v as i64), measured, reply_room: REPLY_ROOM as i64, parts, per_turn }))
+}
+
 #[derive(Deserialize)]
 pub struct UpdateChat {
     title: Option<String>,
@@ -183,16 +232,57 @@ fn ev<T: Serialize>(name: &str, data: &T) -> Event {
 /// Rough characters-per-token for budgeting history before we have exact counts.
 const CHARS_PER_TOKEN: usize = 3;
 
-async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Event>) -> Result<(), AppError> {
-    let model = store::model_settings(&s.db, &s.cfg).await?;
-    let per_slot = model.ctx_size.map(|c| (c / model.parallel.max(1)) as usize);
+/// One piece of what the model is sent, for the chat's memory view.
+#[derive(Serialize, Clone)]
+pub struct Part {
+    /// instructions, about, summary, note, file, message
+    kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+    label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    role: Option<String>,
+    /// Estimated tokens (scaled to the model's own count when known).
+    tokens: i64,
+    /// false: too old to fit, so the model no longer sees it.
+    kept: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    preview: Option<String>,
+    #[serde(skip)]
+    chars: usize,
+}
 
-    let history = store::messages(&s.db, chat_id).await?;
+/// Everything sent to the model for the next reply, and how it breaks down.
+struct Prompt {
+    msgs: Vec<ChatMessage>,
+    parts: Vec<Part>,
+    used: Vec<Value>,
+}
+
+fn preview_of(text: &str) -> String {
+    // Plain words only: drop Markdown table bars, rules, headings and emphasis.
+    let cleaned: String = text
+        .lines()
+        .filter(|l| !l.trim().trim_matches(|c| c == '|' || c == '-' || c == ':' || c == ' ').is_empty() || l.trim().is_empty())
+        .map(|l| l.replace('|', " ").replace("**", "").replace('`', "").trim_start_matches(['#', '>', ' ']).to_string())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let flat: String = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() > 140 { format!("{}…", flat.chars().take(140).collect::<String>()) } else { flat }
+}
+
+/// Room kept free for the reply itself.
+const REPLY_ROOM: usize = 1024;
+
+async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: Option<usize>) -> Result<Prompt, AppError> {
     // A file can use up to half of what fits in one chat.
     let file_chars = per_slot.map(|t| t * CHARS_PER_TOKEN / 2).unwrap_or(60_000).max(4_000);
     let mut msgs: Vec<ChatMessage> = vec![];
+    // Per message: its own part plus the parts of its files, in order.
+    let mut msg_parts: Vec<Vec<Part>> = vec![];
     for m in history.iter().filter(|m| m.role != "system" && !(m.role == "assistant" && m.content.is_empty())) {
         let mut content = m.content.clone();
+        let mut parts = vec![];
         let ids: Vec<String> = m
             .attachments
             .as_deref()
@@ -200,32 +290,50 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
             .map(|v| v.into_iter().map(|a| a.id).collect())
             .unwrap_or_default();
         if !ids.is_empty() {
-            let blocks: Vec<String> = files::by_ids(&s.db, &ids).await?.iter().map(|f| files::for_prompt(f, file_chars)).collect();
-            let ask = if content.is_empty() { "Here is a file. Tell me what it is and what's important in it.".to_string() } else { content };
+            let found = files::by_ids(&s.db, &ids).await?;
+            let blocks: Vec<String> = found.iter().map(|f| files::for_prompt(f, file_chars)).collect();
+            for (f, b) in found.iter().zip(&blocks) {
+                parts.push(Part { kind: "file", id: Some(m.id.clone()), label: f.name.clone(), role: None, tokens: 0, kept: true, preview: None, chars: b.len() });
+            }
+            let ask = if content.is_empty() { "Here is a file. Tell me what it is and what's important in it.".to_string() } else { content.clone() };
             content = format!("{}\n\n{ask}", blocks.join("\n\n"));
         }
+        parts.push(Part {
+            kind: "message",
+            id: Some(m.id.clone()),
+            label: if m.role == "user" { user.display_name.clone() } else { "Quill".into() },
+            role: Some(m.role.clone()),
+            tokens: 0,
+            kept: true,
+            preview: Some(preview_of(&m.content)),
+            chars: m.content.len().max(1),
+        });
         msgs.push(ChatMessage { role: m.role.clone(), content });
+        msg_parts.push(parts);
     }
     let carried = history.iter().find(|m| m.role == "system").map(|m| m.content.clone());
-    if let Some(slot) = per_slot {
-        // Keep the newest messages that fit, leaving room for the reply.
-        let budget = slot.saturating_sub(1024) * CHARS_PER_TOKEN;
-        let mut used = 0;
-        let keep_from = msgs
-            .iter()
-            .rposition(|m| {
-                used += m.content.len();
-                used > budget
-            })
-            .map(|i| i + 1)
-            .unwrap_or(0);
-        msgs.drain(..keep_from.min(msgs.len().saturating_sub(1)));
-    }
     let about = store::get_setting(&s.db, &format!("about:{}", user.id)).await.ok().flatten();
-    let mut system = prompts::system_prompt(user, &today_string(), about.as_deref());
+    let today = today_string();
+    let base_len = prompts::system_prompt(user, &today, None).len();
+    let mut system = prompts::system_prompt(user, &today, about.as_deref());
+    let mut parts = vec![Part { kind: "instructions", id: None, label: "Quill's instructions".into(), role: None, tokens: 0, kept: true, preview: None, chars: base_len }];
+    if system.len() > base_len {
+        parts.push(Part {
+            kind: "about",
+            id: None,
+            label: "About you".into(),
+            role: None,
+            tokens: 0,
+            kept: true,
+            preview: about.as_deref().map(preview_of),
+            chars: system.len() - base_len,
+        });
+    }
     if let Some(summary) = carried {
+        let before = system.len();
         system.push_str("\n\nThis chat carries on from an earlier one. What was said there, in short:\n");
         system.push_str(&summary);
+        parts.push(Part { kind: "summary", id: None, label: "Summary of the earlier chat".into(), role: None, tokens: 0, kept: true, preview: Some(preview_of(&summary)), chars: system.len() - before });
     }
 
     // Pick the memory notes that fit this request.
@@ -238,12 +346,52 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     if let Some(block) = memory::prompt_block(&user.display_name, &picked) {
         system.push_str("\n\n");
         system.push_str(&block);
+        // Share the block between the notes by size.
+        let total: usize = picked.iter().map(|n| n.text.len() + n.title.len()).sum::<usize>().max(1);
+        for n in &picked {
+            let share = (block.len() * (n.text.len() + n.title.len())) / total;
+            parts.push(Part { kind: "note", id: Some(n.id.clone()), label: n.title.clone(), role: None, tokens: 0, kept: true, preview: Some(preview_of(&n.text)), chars: share.max(1) });
+        }
     }
+    if let Some(slot) = per_slot {
+        // Keep the newest messages that fit alongside the instructions and
+        // notes, leaving room for the reply.
+        let budget = slot.saturating_sub(REPLY_ROOM).saturating_mul(CHARS_PER_TOKEN).saturating_sub(system.len());
+        let mut used = 0;
+        let keep_from = msgs
+            .iter()
+            .rposition(|m| {
+                used += m.content.len();
+                used > budget
+            })
+            .map(|i| i + 1)
+            .unwrap_or(0)
+            .min(msgs.len().saturating_sub(1));
+        msgs.drain(..keep_from);
+        for p in msg_parts.iter_mut().take(keep_from).flatten() {
+            p.kept = false;
+        }
+    }
+    msgs.insert(0, ChatMessage { role: "system".into(), content: system });
+    parts.extend(msg_parts.into_iter().flatten());
+    for p in &mut parts {
+        p.tokens = p.chars.div_ceil(CHARS_PER_TOKEN) as i64;
+    }
+    Ok(Prompt { msgs, parts, used })
+}
+
+async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Event>) -> Result<(), AppError> {
+    let model = store::model_settings(&s.db, &s.cfg).await?;
+    let per_slot = model.ctx_size.map(|c| (c / model.parallel.max(1)) as usize);
+
+    let history = store::messages(&s.db, chat_id).await?;
+    let Prompt { msgs, used, .. } = build_prompt(s, user, &history, per_slot).await?;
+    // What the person typed (not the files with it): memory learns from this.
+    let latest = history.iter().rev().find(|m| m.role == "user").map(|m| m.content.clone()).unwrap_or_default();
     if !used.is_empty() {
         let _ = tx.send(ev("memories", &json!({ "memories": used }))).await;
     }
     let used_json = (!used.is_empty()).then(|| Value::Array(used).to_string());
-    msgs.insert(0, ChatMessage { role: "system".into(), content: system });
 
     let _slot = s
         .slots

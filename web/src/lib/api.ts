@@ -377,6 +377,8 @@ export const api = {
 	deleteChat: (id: string) => request<{ ok: true }>("DELETE", `/chats/${id}`),
 	summarizeChat: (id: string) =>
 		request<Chat>("POST", `/chats/${id}/summarize`),
+	chatContext: (id: string) =>
+		request<ContextView>("GET", `/chats/${id}/context`),
 
 	limits: (userId: string) =>
 		request<{ limits: Limits; status: TimeStatus; time_zone: string }>(
@@ -520,3 +522,24 @@ function parseFrame(frame: string): StreamEvent | null {
 		return null;
 	}
 }
+
+/** One piece of what the model is given for a chat's next reply. */
+export type ContextPart = {
+	kind: "instructions" | "about" | "summary" | "note" | "file" | "message";
+	/** The message id (for messages and their files) or note id. */
+	id?: string;
+	label: string;
+	role?: "user" | "assistant";
+	tokens: number;
+	/** false: too old to fit, so the model no longer sees it. */
+	kept: boolean;
+	preview?: string;
+};
+
+export type ContextView = {
+	size: number | null;
+	measured: number | null;
+	reply_room: number;
+	parts: ContextPart[];
+	per_turn: number | null;
+};

@@ -220,3 +220,27 @@ button:not(:disabled):not(.q-row):active { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) {
   .q-pulse, .q-flow, .q-pop-check { animation: none; }
 }
+
+/* Context viewer: a message the viewer points at glows briefly. */
+@keyframes q-spot { 0% { box-shadow: 0 0 0 0 rgba(226,85,45,0); background-color: transparent; } 20% { box-shadow: 0 0 0 8px rgba(226,85,45,.14); background-color: rgba(226,85,45,.06); } 100% { box-shadow: 0 0 0 0 rgba(226,85,45,0); background-color: transparent; } }
+.q-spot { animation: q-spot 1.6s ease-out; border-radius: 14px; }
+.q-seg { transition: flex-grow .6s var(--q-ease), opacity .2s ease, filter .2s ease; }
+.q-tile { transition: transform .15s var(--q-ease), opacity .2s ease, box-shadow .15s ease; }
+.q-tile:hover, .q-tile:focus-visible { transform: translateY(-2px); box-shadow: 0 4px 10px -4px rgba(0,0,0,.25); }
+@media (prefers-reduced-motion: reduce) { .q-spot { animation: none; } .q-seg, .q-tile { transition: none; } }
+
+/* Read aloud: little level bars. */
+.q-bars { display: inline-flex; align-items: center; gap: 2px; height: 12px; }
+.q-bars i { display: block; width: 2px; height: 100%; background: #fff; border-radius: 1px; animation: q-bar .9s ease-in-out infinite; transform-origin: center; }
+.q-bars i:nth-child(2) { animation-delay: -.3s; }
+.q-bars i:nth-child(3) { animation-delay: -.6s; }
+.q-bars i:nth-child(4) { animation-delay: -.15s; }
+@keyframes q-bar { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
+.q-chip { transition: background-color .15s ease, border-color .15s ease, transform .15s var(--q-ease); }
+.q-chip:hover { border-color: #c9c9c3 !important; }
+.q-chip:active { transform: scale(.97); }
+/* Jump to the newest message. */
+.q-latest { transition: opacity var(--q-mid) ease, transform var(--q-mid) var(--q-ease); }
+.q-latest[data-state="closed"] { opacity: 0; transform: translate(-50%, 8px) scale(.92); pointer-events: none; }
+.q-latest[data-state="open"] { opacity: 1; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { .q-bars i { animation: none; transform: scaleY(.7); } }

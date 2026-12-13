@@ -64,7 +64,8 @@ pub fn router(state: AppState) -> Router {
         .route("/chats/{id}", get(chats::get).patch(chats::update).delete(chats::delete))
         .route("/chats/{id}/messages", post(chats::send))
         .route("/chats/{id}/retry", post(chats::retry))
-        .route("/chats/{id}/summarize", post(chats::summarize));
+        .route("/chats/{id}/summarize", post(chats::summarize))
+        .route("/chats/{id}/context", get(chats::context));
 
     Router::new()
         .nest("/api", api)

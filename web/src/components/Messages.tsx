@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { memo, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
@@ -33,6 +33,7 @@ export function UserBubble({ m, animate }: { m: Message; animate?: boolean }) {
 	const files = attachmentsOf(m);
 	return (
 		<div
+			data-mid={m.id}
 			className={animate ? "q-rise" : undefined}
 			style={{
 				alignSelf: "flex-end",
@@ -150,12 +151,17 @@ export function CarriedSummary({ m }: { m: Message }) {
 export function AssistantMessage({
 	m,
 	onRetry,
+	followUps,
+	onFollowUp,
 }: {
 	m: Message;
 	onRetry?: () => void;
+	/** Quick next steps, shown under the newest reply only. */
+	followUps?: { label: string; ask: string }[];
+	onFollowUp?: (ask: string) => void;
 }) {
 	return (
-		<div style={{ fontSize: 16, lineHeight: 1.6 }}>
+		<div data-mid={m.id} style={{ fontSize: 16, lineHeight: 1.6 }}>
 			<MemoryLine used={usedMemories(m)} />
 			{m.reasoning && <Thought text={m.reasoning} />}
 			{m.content && <Markdown text={m.content} />}
@@ -169,15 +175,162 @@ export function AssistantMessage({
 					The reply was cut off.
 				</p>
 			)}
-			<div style={{ display: "flex", gap: 2, marginTop: 10 }}>
+			<div
+				style={{ display: "flex", gap: 2, marginTop: 10, alignItems: "center" }}
+			>
 				<CopyButton text={m.content} />
+				{m.content && <ReadAloud id={m.id} text={m.content} />}
 				{onRetry && (
 					<IconButton label="Try again" onClick={onRetry}>
 						{Icon.retry({ size: 16, color: C.quiet, width: 2 })}
 					</IconButton>
 				)}
 			</div>
+			{followUps && onFollowUp && m.content && m.status === "done" && (
+				<div
+					className="q-rise"
+					style={{
+						display: "flex",
+						gap: 8,
+						flexWrap: "wrap",
+						marginTop: 12,
+						animationDelay: "120ms",
+					}}
+				>
+					{followUps.map((f) => (
+						<button
+							key={f.label}
+							type="button"
+							className="q-btn q-chip"
+							onClick={() => onFollowUp(f.ask)}
+							style={{
+								border: `1px solid ${C.line2}`,
+								background: "#fff",
+								borderRadius: 999,
+								padding: "0 14px",
+								minHeight: 36,
+								fontSize: 14,
+								color: C.ink,
+								cursor: "pointer",
+							}}
+						>
+							{f.label}
+						</button>
+					))}
+				</div>
+			)}
 		</div>
+	);
+}
+
+// ---------- read aloud (the device's own voices; nothing leaves the house) ----------
+
+let speaking: string | null = null;
+const listeners = new Set<() => void>();
+function setSpeaking(id: string | null) {
+	speaking = id;
+	for (const l of listeners) l();
+}
+
+/** Markdown to plain sentences for the voice. */
+function forSpeech(md: string) {
+	return md
+		.replace(/```[\s\S]*?```/g, " (code) ")
+		.replace(/`([^`]*)`/g, "$1")
+		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+		.replace(/^\s*[|:-]+\s*$/gm, "")
+		.replace(/[|#>*_~]/g, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+function ReadAloud({ id, text }: { id: string; text: string }) {
+	const [, force] = useState(0);
+	useEffect(() => {
+		const l = () => force((n) => n + 1);
+		listeners.add(l);
+		return () => {
+			listeners.delete(l);
+		};
+	}, []);
+	if (typeof window === "undefined" || !("speechSynthesis" in window))
+		return null;
+	const on = speaking === id;
+
+	function toggle() {
+		const synth = window.speechSynthesis;
+		synth.cancel();
+		if (on) {
+			setSpeaking(null);
+			return;
+		}
+		const u = new SpeechSynthesisUtterance(forSpeech(text));
+		u.rate = 1;
+		u.onend = () => speaking === id && setSpeaking(null);
+		u.onerror = () => speaking === id && setSpeaking(null);
+		setSpeaking(id);
+		synth.speak(u);
+	}
+
+	if (!on)
+		return (
+			<IconButton label="Read aloud" onClick={toggle}>
+				<svg
+					width="17"
+					height="17"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke={C.quiet}
+					strokeWidth="2"
+					strokeLinecap="round"
+					strokeLinejoin="round"
+					aria-hidden="true"
+				>
+					<path d="M11 5 6 9H3v6h3l5 4z" />
+					<path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+				</svg>
+			</IconButton>
+		);
+	return (
+		<button
+			type="button"
+			onClick={toggle}
+			aria-label="Stop reading aloud"
+			className="q-scale-in"
+			style={{
+				display: "inline-flex",
+				alignItems: "center",
+				gap: 8,
+				border: 0,
+				background: C.ink,
+				color: "#fff",
+				borderRadius: 999,
+				padding: "0 12px 0 10px",
+				minHeight: 32,
+				fontSize: 13,
+				fontWeight: 600,
+				cursor: "pointer",
+				margin: "0 4px",
+			}}
+		>
+			<svg
+				width="12"
+				height="12"
+				viewBox="0 0 24 24"
+				fill="#fff"
+				aria-hidden="true"
+			>
+				<rect x="6" y="5" width="4" height="14" rx="1" />
+				<rect x="14" y="5" width="4" height="14" rx="1" />
+			</svg>
+			Reading aloud
+			<span aria-hidden="true" className="q-bars">
+				<i />
+				<i />
+				<i />
+				<i />
+			</span>
+		</button>
 	);
 }
 
