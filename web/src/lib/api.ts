@@ -442,6 +442,7 @@ export type StreamEvent =
 	| { type: "user_message"; message: Message }
 	| { type: "title"; title: string }
 	| { type: "queued"; place: number }
+	| { type: "waking" }
 	| { type: "start" }
 	| { type: "memories"; memories: UsedMemory[] }
 	| { type: "reasoning"; text: string }

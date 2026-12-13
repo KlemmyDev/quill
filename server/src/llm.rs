@@ -151,6 +151,9 @@ pub enum Delta {
     Text(String),
     Reasoning(String),
     Usage { prompt: i64, completion: i64 },
+    /// The model isn't answering yet (asleep, loading, restarting): Quill is
+    /// waiting and will try again.
+    Waking,
 }
 
 pub struct StreamRequest<'a> {
@@ -164,6 +167,9 @@ pub struct StreamRequest<'a> {
 
 /// Stream a chat completion, sending each piece down `tx` as it arrives.
 /// Returns early (Ok) if the receiver goes away, which is how "Stop" works.
+/// How long a reply waits for a model that is loading or waking up.
+const WAKE_WAIT: Duration = Duration::from_secs(90);
+
 pub async fn stream_chat(
     http: &reqwest::Client,
     req: StreamRequest<'_>,
@@ -183,11 +189,50 @@ pub async fn stream_chat(
         body["temperature"] = json!(t);
     }
 
-    let resp = with_key(http.post(format!("{}/v1/chat/completions", base(req.base_url))), req.api_key)
-        .json(&body)
-        .send()
-        .await
-        .map_err(|_| AppError::Upstream("Can't reach the model right now.".into()))?;
+    // The first message after a quiet spell often meets a model that is
+    // loading, waking from sleep or restarting, or a connection the server
+    // already closed. Keep trying for a while before giving up.
+    let started = std::time::Instant::now();
+    let mut attempt = 0u32;
+    let mut told = false;
+    let resp = loop {
+        attempt += 1;
+        let sent = with_key(http.post(format!("{}/v1/chat/completions", base(req.base_url))), req.api_key).json(&body).send().await;
+        let retry_reason = match &sent {
+            Ok(r) if r.status().is_success() => None,
+            Ok(r) if matches!(r.status().as_u16(), 502..=504) => Some(format!("status {}", r.status())),
+            Ok(_) => None, // a real answer (bad key, bad request): don't retry
+            Err(e) => Some(e.to_string()),
+        };
+        match retry_reason {
+            None => break sent.map_err(|_| AppError::Upstream("Can't reach the model right now.".into()))?,
+            Some(why) => {
+                if tx.is_closed() {
+                    return Ok(()); // gave up waiting
+                }
+                if started.elapsed() > WAKE_WAIT {
+                    tracing::warn!(attempts = attempt, "model: gave up waiting ({why})");
+                    return Err(match sent {
+                        Ok(r) => {
+                            let status = r.status().as_u16();
+                            let text = r.text().await.unwrap_or_default();
+                            AppError::Upstream(upstream_message(status, &text))
+                        }
+                        Err(_) => AppError::Upstream("Can't reach the model right now.".into()),
+                    });
+                }
+                tracing::info!(attempt, "model: not ready, trying again ({why})");
+                // A dead pooled connection is fixed by simply trying again.
+                if attempt > 1 && !told {
+                    told = true;
+                    let _ = tx.send(Delta::Waking).await;
+                }
+                if attempt > 1 {
+                    tokio::time::sleep(Duration::from_secs(u64::from(attempt.min(5)))).await;
+                }
+            }
+        }
+    };
     if !resp.status().is_success() {
         let status = resp.status();
         let text = resp.text().await.unwrap_or_default();

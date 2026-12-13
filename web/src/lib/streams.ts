@@ -13,7 +13,7 @@ import {
  * you switch chats, and so the new-chat page can hand off to the chat page.
  */
 export interface LiveReply {
-	phase: "sending" | "queued" | "thinking" | "writing" | "error";
+	phase: "sending" | "queued" | "waking" | "thinking" | "writing" | "error";
 	place?: number;
 	text: string;
 	reasoning: string;
@@ -116,6 +116,9 @@ export async function startReply(
 						break;
 					case "queued":
 						patch(chatId, { phase: "queued", place: e.place });
+						break;
+					case "waking":
+						patch(chatId, { phase: "waking" });
 						break;
 					case "memories":
 						patch(chatId, { memories: e.memories });

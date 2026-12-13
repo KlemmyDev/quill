@@ -25,7 +25,9 @@ impl AppState {
         let model = store::model_settings(&db, &cfg).await?;
         let http = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(5))
-            .pool_idle_timeout(Duration::from_secs(90))
+            // llama-server closes idle connections after ~5s; drop ours first
+            // so a message never goes down a line the server already hung up.
+            .pool_idle_timeout(Duration::from_secs(4))
             .tcp_nodelay(true)
             .build()?;
         Ok(Self {

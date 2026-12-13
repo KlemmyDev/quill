@@ -479,6 +479,11 @@ export function liveStatus(reply: LiveReply | undefined) {
 			text: `Quill is answering ${n} in the family right now. You're next.`,
 		};
 	}
+	if (reply.phase === "waking")
+		return {
+			color: "#b45309",
+			text: "Waking up the model. After a quiet spell this can take up to a minute; your message will send by itself.",
+		};
 	if (reply.phase === "writing")
 		return {
 			color: C.good,

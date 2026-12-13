@@ -424,6 +424,7 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
                 reasoning.push_str(&r);
                 tx.send(ev("reasoning", &json!({ "text": r }))).await
             }
+            Delta::Waking => tx.send(ev("waking", &json!({}))).await,
             Delta::Usage { prompt, completion } => {
                 usage = Some((prompt, completion));
                 Ok(())
