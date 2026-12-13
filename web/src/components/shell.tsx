@@ -1164,6 +1164,7 @@ export function Composer({
 						padding: "0 12px",
 						minHeight: 36,
 						fontSize: 14,
+						whiteSpace: "nowrap",
 						color: makeArt ? "#a8501a" : C.ink,
 						cursor: "pointer",
 						transition: "background .2s, border-color .2s, color .2s",
@@ -1174,7 +1175,7 @@ export function Composer({
 						width: 2,
 						color: makeArt ? "#c2611f" : undefined,
 					})}
-					<span className="q-hide-phone">Make an artifact</span>
+					<span className="q-hide-phone q-art-label">Make an artifact</span>
 				</button>
 				<EffortPicker />
 				<span style={{ flex: 1 }} />
