@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
 	Fragment,
+	type RefObject,
 	useCallback,
 	useEffect,
 	useLayoutEffect,
@@ -61,7 +62,6 @@ function ChatPage() {
 		};
 	const isNew = (id: string) => !seen.current?.ids.has(id);
 	const stick = useRef(true);
-	const [away, setAway] = useState(false);
 
 	// Follow the reply as it streams, unless the reader has scrolled up.
 	useLayoutEffect(() => {
@@ -72,7 +72,6 @@ function ChatPage() {
 	useEffect(() => {
 		stick.current = true;
 		setShowContext(false);
-		setAway(false);
 		if (typeof window !== "undefined") window.speechSynthesis?.cancel();
 	}, [chatId]);
 
@@ -188,12 +187,12 @@ function ChatPage() {
 				<ChatHeader />
 				<div
 					ref={scroller}
+					// Only a ref here: state set while scrolling would re-render the
+					// whole conversation mid-scroll (the Latest button watches for itself).
 					onScroll={(e) => {
 						const el = e.currentTarget;
-						const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-						stick.current = near;
-						const far = el.scrollHeight - el.scrollTop - el.clientHeight > 320;
-						if (far !== away) setAway(far);
+						stick.current =
+							el.scrollHeight - el.scrollTop - el.clientHeight < 80;
 					}}
 					className="q-thread"
 					style={{ flex: 1, overflowY: "auto", padding: "12px 40px 24px" }}
@@ -424,7 +423,8 @@ function ChatPage() {
 						)}
 						<div style={{ position: "relative" }}>
 							<LatestButton
-								show={away}
+								key={chatId}
+								scroller={scroller}
 								onClick={() => {
 									const el = scroller.current;
 									if (!el) return;
@@ -546,12 +546,23 @@ function SummedUp({ m, count }: { m: { content: string }; count: number }) {
 }
 
 function LatestButton({
-	show,
+	scroller,
 	onClick,
 }: {
-	show: boolean;
+	scroller: RefObject<HTMLDivElement | null>;
 	onClick: () => void;
 }) {
+	// Shows once the reader is well up the chat. It listens to the scrolling
+	// itself, so only this button re-renders, never the messages.
+	const [show, setShow] = useState(false);
+	useEffect(() => {
+		const el = scroller.current;
+		if (!el) return;
+		const check = () =>
+			setShow(el.scrollHeight - el.scrollTop - el.clientHeight > 320);
+		el.addEventListener("scroll", check, { passive: true });
+		return () => el.removeEventListener("scroll", check);
+	}, [scroller]);
 	const { mounted, state } = usePresence(show, 200);
 	if (!mounted) return null;
 	return (

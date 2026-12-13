@@ -184,6 +184,7 @@ function Recall({ items }: { items: UsedMemory[] }) {
 				onClick={() => setOpen(!open)}
 				style={{ "--aura": auraStops(tones) } as React.CSSProperties}
 			>
+				<span className="q-aura-edge" aria-hidden="true" />
 				<span className="q-aura-in">
 					<span style={{ display: "flex", flex: "none" }}>
 						{items.slice(0, 3).map((it, i) => (
@@ -297,6 +298,7 @@ function AuraNote({
 				onClick={pop.toggle}
 				style={{ "--aura": auraStops([tone]) } as React.CSSProperties}
 			>
+				<span className="q-aura-edge" aria-hidden="true" />
 				<span className="q-aura-in" style={{ color: tone.ink }}>
 					<Dot item={item} tone={tone} kind={kind} ring={kind === "learned"} />
 					<span
