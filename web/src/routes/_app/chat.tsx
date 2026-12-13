@@ -215,7 +215,7 @@ function ChatsPanel({
 			}
 			footer={
 				<>
-					<PhoneMenu user={me} />
+					<PhoneMenu user={me} showCode={me.role !== "kid"} />
 					<PanelFooter>
 						Private to {me.display_name} · saved at home
 					</PanelFooter>

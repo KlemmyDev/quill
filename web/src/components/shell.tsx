@@ -664,11 +664,23 @@ export function ChatHeader({ left }: { left?: ReactNode }) {
 	);
 }
 
-/** The phone's stand-in for the rail: settings, and who's signed in. */
+const soonTag: CSSProperties = {
+	marginLeft: "auto",
+	fontSize: 12,
+	fontWeight: 500,
+	color: C.quiet,
+	background: C.wash,
+	borderRadius: 999,
+	padding: "3px 9px",
+};
+
+/** The phone's stand-in for the rail: sections, settings, and who's signed in. */
 export function PhoneMenu({
 	user,
+	showCode,
 }: {
 	user: { display_name: string; color: string };
+	showCode: boolean;
 }) {
 	const row: CSSProperties = {
 		display: "flex",
@@ -693,6 +705,16 @@ export function PhoneMenu({
 				paddingTop: 10,
 			}}
 		>
+			<span style={{ ...row, color: C.faint }} aria-disabled="true">
+				{Icon.grid({ size: 20, color: C.faint })}Artifacts
+				<span style={soonTag}>Coming soon</span>
+			</span>
+			{showCode && (
+				<span style={{ ...row, color: C.faint }} aria-disabled="true">
+					{Icon.code({ size: 20, color: C.faint })}Code
+					<span style={soonTag}>Coming soon</span>
+				</span>
+			)}
 			<Link to="/settings" className="q-row" style={row}>
 				{Icon.cog({ size: 20, color: C.quiet })}Settings
 			</Link>
