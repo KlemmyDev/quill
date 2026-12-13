@@ -131,16 +131,13 @@ pub enum Cmd {
     SetTime(u32),
     /// Asks for the next queued message; answered with a message or `NoMoreMessages`.
     SyncNext,
-    /// A plain-text DM to a contact the radio already knows.
-    SendText { to: KeyPrefix, timestamp: u32, text: String },
+    /// A plain-text DM to a contact the radio already knows. `id` is Quill's
+    /// own, to match the radio's reply; a retry keeps the timestamp and counts
+    /// `attempt` up, so the other radio can drop a copy it already has.
+    SendText { id: u64, to: KeyPrefix, timestamp: u32, attempt: u8, text: String },
 }
 
 impl Cmd {
-    /// A DM to send now.
-    pub fn text(to: KeyPrefix, text: &str) -> Cmd {
-        Cmd::SendText { to, timestamp: unix_now(), text: clip(text, MAX_TEXT).to_string() }
-    }
-
     pub fn encode(&self) -> Vec<u8> {
         match self {
             Cmd::DeviceQuery => vec![CMD_DEVICE_QUERY, APP_VERSION],
@@ -156,9 +153,9 @@ impl Cmd {
                 out
             }
             Cmd::SyncNext => vec![CMD_SYNC_NEXT_MESSAGE],
-            Cmd::SendText { to, timestamp, text } => {
+            Cmd::SendText { to, timestamp, attempt, text, .. } => {
                 // code, text type, attempt, timestamp, recipient prefix, text.
-                let mut out = vec![CMD_SEND_TXT_MSG, TXT_TYPE_PLAIN, 0];
+                let mut out = vec![CMD_SEND_TXT_MSG, TXT_TYPE_PLAIN, *attempt];
                 out.extend_from_slice(&timestamp.to_le_bytes());
                 out.extend_from_slice(to);
                 out.extend_from_slice(clip(text, MAX_TEXT).as_bytes());
@@ -260,7 +257,7 @@ fn parse_dm(f: &[u8], at: usize, snr: Option<f32>) -> Option<Event> {
 
 // ---------- What Quill does with events ----------
 
-fn unix_now() -> u32 {
+pub fn unix_now() -> u32 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as u32).unwrap_or(0)
 }
 
@@ -288,24 +285,63 @@ fn err_meaning(code: u8) -> &'static str {
     }
 }
 
+/// What the radio thread tells the service.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RadioEvent {
+    Dm(Dm),
+    /// The radio took send `id` and will report `ack` when the other radio has it.
+    Sent { id: u64, ack: u32, timeout_ms: u32 },
+    /// The radio refused send `id` (for example, it doesn't know the contact).
+    SendFailed { id: u64, code: u8 },
+    /// The other radio acknowledged a message.
+    Confirmed { ack: u32 },
+}
+
+/// The reply a command waits for. The radio answers commands in order, so
+/// the oldest one waiting owns the next reply; pushes (codes 0x80 and up)
+/// are not replies.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Waiting {
+    Other,
+    Send(u64),
+}
+
 /// The protocol logic: turns what the radio says into what to send back, and
-/// collects the DMs for the service to answer.
+/// collects what the service needs to hear.
 pub struct Bridge {
     clock: fn() -> u32,
     ready: bool,
-    inbox: Vec<Dm>,
+    inbox: Vec<RadioEvent>,
+    waiting: std::collections::VecDeque<Waiting>,
 }
 
 impl Default for Bridge {
     fn default() -> Self {
-        Self { clock: unix_now, ready: false, inbox: Vec::new() }
+        Self { clock: unix_now, ready: false, inbox: Vec::new(), waiting: Default::default() }
     }
 }
 
 impl Bridge {
-    /// DMs that arrived since the last call.
-    pub fn take_inbox(&mut self) -> Vec<Dm> {
+    /// Events for the service since the last call.
+    pub fn take_inbox(&mut self) -> Vec<RadioEvent> {
         std::mem::take(&mut self.inbox)
+    }
+
+    /// Call with every command as it's written, so replies can be matched.
+    pub fn wrote(&mut self, cmds: &[Cmd]) {
+        for c in cmds {
+            self.waiting.push_back(match c {
+                Cmd::SendText { id, .. } => Waiting::Send(*id),
+                _ => Waiting::Other,
+            });
+        }
+    }
+
+    /// For a reply from the radio: the command it answers.
+    fn answers(&mut self, ev: &Event) -> Option<Waiting> {
+        let push = matches!(ev, Event::MsgWaiting | Event::SendConfirmed { .. })
+            || matches!(ev, Event::Other(c) if *c >= 0x80);
+        if push { None } else { self.waiting.pop_front() }
     }
 
     /// True once the radio has answered the hello with its identity.
@@ -317,10 +353,15 @@ impl Bridge {
     /// arrived while Quill wasn't listening.
     pub fn on_connect(&mut self) -> Vec<Cmd> {
         self.ready = false;
+        self.waiting.clear();
         vec![Cmd::DeviceQuery, Cmd::AppStart, Cmd::SetTime((self.clock)()), Cmd::SyncNext]
     }
 
     pub fn on_event(&mut self, ev: Event) -> Vec<Cmd> {
+        let for_send = match self.answers(&ev) {
+            Some(Waiting::Send(id)) => Some(id),
+            _ => None,
+        };
         match ev {
             Event::MsgWaiting => vec![Cmd::SyncNext],
             Event::Dm(dm) => {
@@ -334,7 +375,7 @@ impl Bridge {
                 tracing::debug!("mesh: DM text: {:?}", dm.text);
                 // Room-server posts (signed) and CLI traffic aren't for Quill.
                 if dm.txt_type == TXT_TYPE_PLAIN {
-                    self.inbox.push(dm);
+                    self.inbox.push(RadioEvent::Dm(dm));
                 }
                 // Keep draining the radio's queue.
                 vec![Cmd::SyncNext]
@@ -356,14 +397,21 @@ impl Bridge {
             Event::Sent { flood, ack, timeout_ms } => {
                 let how = if flood { "flood" } else { "direct" };
                 tracing::info!("mesh: sent ({how}), ack {ack:08x}, expect it within {timeout_ms} ms");
+                if let Some(id) = for_send {
+                    self.inbox.push(RadioEvent::Sent { id, ack, timeout_ms });
+                }
                 Vec::new()
             }
             Event::SendConfirmed { ack, round_trip_ms } => {
                 tracing::info!("mesh: delivered, ack {ack:08x} after {round_trip_ms} ms");
+                self.inbox.push(RadioEvent::Confirmed { ack });
                 Vec::new()
             }
             Event::Err(code) => {
                 tracing::info!("mesh: radio answered error {code}: {}", err_meaning(code));
+                if let Some(id) = for_send {
+                    self.inbox.push(RadioEvent::SendFailed { id, code });
+                }
                 Vec::new()
             }
             Event::Ok | Event::NoMoreMessages => Vec::new(),
@@ -377,7 +425,8 @@ impl Bridge {
 
 // ---------- Serial loop ----------
 
-fn send<W: Write>(w: &mut W, cmds: &[Cmd]) -> io::Result<()> {
+fn send<W: Write>(w: &mut W, bridge: &mut Bridge, cmds: &[Cmd]) -> io::Result<()> {
+    bridge.wrote(cmds);
     for c in cmds {
         w.write_all(&frame(&c.encode()))?;
     }
@@ -387,19 +436,21 @@ fn send<W: Write>(w: &mut W, cmds: &[Cmd]) -> io::Result<()> {
 /// Talks to an open port until it fails. Reads are expected to time out now
 /// and then (that's when the outbox is sent and the hello repeated), not to
 /// block forever.
-pub fn run_session<P: Read + Write>(port: &mut P, bridge: &mut Bridge, outbox: &Receiver<Cmd>, deliver: &mut dyn FnMut(Dm)) -> io::Result<()> {
+pub fn run_session<P: Read + Write>(port: &mut P, bridge: &mut Bridge, outbox: &Receiver<Cmd>, deliver: &mut dyn FnMut(RadioEvent)) -> io::Result<()> {
     let mut reader = FrameReader::default();
     let mut buf = [0u8; 256];
-    send(port, &bridge.on_connect())?;
+    let hello = bridge.on_connect();
+    send(port, bridge, &hello)?;
     let mut hello_at = Instant::now();
     loop {
         if !bridge.ready() && hello_at.elapsed() >= HELLO_AGAIN {
-            send(port, &bridge.on_connect())?;
+            let hello = bridge.on_connect();
+            send(port, bridge, &hello)?;
             hello_at = Instant::now();
         }
         if bridge.ready() {
             let waiting: Vec<Cmd> = outbox.try_iter().collect();
-            send(port, &waiting)?;
+            send(port, bridge, &waiting)?;
         }
         let n = match port.read(&mut buf) {
             Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
@@ -410,9 +461,9 @@ pub fn run_session<P: Read + Write>(port: &mut P, bridge: &mut Bridge, outbox: &
         for &b in &buf[..n] {
             if let Some(f) = reader.push(b) {
                 let cmds = bridge.on_event(Event::parse(&f));
-                send(port, &cmds)?;
-                for dm in bridge.take_inbox() {
-                    deliver(dm);
+                send(port, bridge, &cmds)?;
+                for ev in bridge.take_inbox() {
+                    deliver(ev);
                 }
             }
         }
@@ -421,8 +472,9 @@ pub fn run_session<P: Read + Write>(port: &mut P, bridge: &mut Bridge, outbox: &
 
 /// Starts the radio thread. It opens the port, and if the radio is unplugged
 /// or not there yet, tries again every few seconds. Commands sent to the
-/// returned outbox go out once the radio is ready; DMs go to `deliver`.
-pub fn spawn(device: PathBuf, deliver: impl FnMut(Dm) + Send + 'static) -> Sender<Cmd> {
+/// returned outbox go out once the radio is ready; what the service needs to
+/// hear goes to `deliver`.
+pub fn spawn(device: PathBuf, deliver: impl FnMut(RadioEvent) + Send + 'static) -> Sender<Cmd> {
     let (outbox_tx, outbox) = std::sync::mpsc::channel::<Cmd>();
     let mut deliver = deliver;
     let started = std::thread::Builder::new().name("mesh".into()).spawn(move || {
@@ -492,7 +544,7 @@ mod tests {
     }
 
     fn bridge() -> Bridge {
-        Bridge { clock: || 1_765_000_000, ready: false, inbox: Vec::new() }
+        Bridge { clock: || 1_765_000_000, ..Bridge::default() }
     }
 
     #[test]
@@ -512,10 +564,10 @@ mod tests {
         assert_eq!(Cmd::DeviceQuery.encode(), vec![22, 3]);
         assert_eq!(Cmd::AppStart.encode(), b"\x01\0\0\0\0\0\0\0Quill".to_vec());
         assert_eq!(Cmd::SetTime(0x01020304).encode(), vec![6, 4, 3, 2, 1]);
-        let send = Cmd::SendText { to: ALICE, timestamp: 0x0a0b0c0d, text: "hi".into() }.encode();
-        assert_eq!(send, vec![2, 0, 0, 0x0d, 0x0c, 0x0b, 0x0a, 0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6, b'h', b'i']);
+        let send = Cmd::SendText { id: 9, to: ALICE, timestamp: 0x0a0b0c0d, attempt: 1, text: "hi".into() }.encode();
+        assert_eq!(send, vec![2, 0, 1, 0x0d, 0x0c, 0x0b, 0x0a, 0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6, b'h', b'i']);
         // The firmware's minimum for a send is 14 bytes; one character of text meets it.
-        assert!(Cmd::SendText { to: ALICE, timestamp: 0, text: "x".into() }.encode().len() >= 14);
+        assert!(Cmd::SendText { id: 1, to: ALICE, timestamp: 0, attempt: 0, text: "x".into() }.encode().len() >= 14);
     }
 
     #[test]
@@ -563,17 +615,40 @@ mod tests {
         assert_eq!(b.on_event(Event::parse(&dm_v3(BOB, TXT_TYPE_SIGNED_PLAIN, "post"))), vec![Cmd::SyncNext]);
         let inbox = b.take_inbox();
         assert_eq!(inbox.len(), 1);
-        assert_eq!((inbox[0].from, inbox[0].text.as_str()), (ALICE, "ping"));
+        let RadioEvent::Dm(dm) = &inbox[0] else { panic!() };
+        assert_eq!((dm.from, dm.text.as_str()), (ALICE, "ping"));
         assert!(b.take_inbox().is_empty());
         assert_eq!(b.on_event(Event::MsgWaiting), vec![Cmd::SyncNext]);
     }
 
     #[test]
     fn outgoing_text_fits_one_message_without_splitting_characters() {
-        let Cmd::SendText { to, text, .. } = Cmd::text(ALICE, &"é".repeat(100)) else { panic!() };
-        assert_eq!(to, ALICE);
-        assert_eq!(text.len(), MAX_TEXT); // 80 two-byte characters
-        assert!(Cmd::text(ALICE, &format!("a{}", "é".repeat(100))).encode().len() <= 13 + MAX_TEXT);
+        let long = Cmd::SendText { id: 1, to: ALICE, timestamp: 0, attempt: 0, text: format!("a{}", "é".repeat(100)) };
+        let bytes = long.encode();
+        assert_eq!(bytes.len(), 13 + MAX_TEXT - 1); // "a" and 79 two-byte characters
+        assert!(std::str::from_utf8(&bytes[13..]).is_ok());
+    }
+
+    #[test]
+    fn matches_replies_to_sends_and_skips_pushes() {
+        let mut b = bridge();
+        b.wrote(&[Cmd::SyncNext, Cmd::SendText { id: 7, to: ALICE, timestamp: 0, attempt: 0, text: "a".into() }]);
+        b.wrote(&[Cmd::SendText { id: 8, to: BOB, timestamp: 0, attempt: 0, text: "b".into() }]);
+        b.on_event(Event::NoMoreMessages); // answers the SyncNext
+        b.on_event(Event::SendConfirmed { ack: 1, round_trip_ms: 5 }); // a push: answers nothing
+        b.on_event(Event::MsgWaiting);
+        b.on_event(Event::Sent { flood: false, ack: 42, timeout_ms: 3000 });
+        b.on_event(Event::Err(2));
+        assert_eq!(b.take_inbox(), vec![
+            RadioEvent::Confirmed { ack: 1 },
+            RadioEvent::Sent { id: 7, ack: 42, timeout_ms: 3000 },
+            RadioEvent::SendFailed { id: 8, code: 2 },
+        ]);
+        // A fresh hello forgets what the old session was waiting for.
+        b.wrote(&[Cmd::SendText { id: 9, to: ALICE, timestamp: 0, attempt: 0, text: "c".into() }]);
+        b.on_connect();
+        b.on_event(Event::Sent { flood: false, ack: 43, timeout_ms: 0 });
+        assert!(b.take_inbox().is_empty());
     }
 
     /// A pretend radio: plays back a script, records what Quill writes.
@@ -609,7 +684,7 @@ mod tests {
         let mut port = FakePort { input: io::Cursor::new(script), written: Vec::new() };
         let mut b = bridge();
         let (out_tx, out_rx) = std::sync::mpsc::channel();
-        let reply = Cmd::SendText { to: ALICE, timestamp: 7, text: "pong".into() };
+        let reply = Cmd::SendText { id: 1, to: ALICE, timestamp: 7, attempt: 0, text: "pong".into() };
         out_tx.send(reply.clone()).unwrap();
         let mut got = Vec::new();
 
@@ -617,7 +692,7 @@ mod tests {
         assert_eq!(end.kind(), io::ErrorKind::UnexpectedEof);
         assert!(b.ready());
         assert_eq!(got.len(), 1);
-        assert_eq!(got[0].text, "ping");
+        assert!(matches!(&got[0], RadioEvent::Dm(dm) if dm.text == "ping"));
 
         // The hello, one fetch per queued item, and the outbox once the radio is ready.
         let mut expected = Vec::new();

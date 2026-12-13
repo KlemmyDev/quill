@@ -202,6 +202,13 @@ def handler(args):
                         "<ask question=\"Which income will you have before 60?\" multiple>\n- Super\n- Rental property\n- Shares outside super\n- Part-time work\n</ask>")
             elif "counting game" in last.lower():
                 text = "Roar! Let's make it.\n\n<ask question=\"How many dinosaurs should we count up to?\">\n- 5\n- 10\n- 20\n</ask>"
+            elif "story" in last.lower():
+                # A long plain answer, for testing replies that need several radio messages.
+                text = ("Once upon a time a small fox lived at the edge of a pine forest. Every morning she walked to the river to watch the herons fish. "
+                        "One day the river froze solid, and the herons had nothing to eat. The fox remembered a warm spring further up the valley, where the water never froze. "
+                        "She led the herons there, hopping from stone to stone through the snow. It took them most of the day, and the sun was low when they arrived. "
+                        "The spring was steaming and full of fish. The herons ate until they were full, then tucked their heads under their wings. "
+                        "From that winter on, the herons kept watch over the fox's den, calling out whenever a hunter came near. And the fox was never alone again.")
             elif "holiday" in last.lower():
                 text = "Sounds fun!\n\n<ask question=\"How long is the trip?\">\n- A weekend\n- One week\n- Two weeks or more\n</ask>"
             else:
