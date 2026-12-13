@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useRef, useState } from "react";
 import { ConfirmDialog, PromptDialog } from "#/components/Dialog";
-import { useScrolled } from "#/components/FloatBar";
+import { useScrolled } from "#/components/PageBack";
 import { C, Icon } from "#/components/shell";
 import { api, type Chat } from "#/lib/api";
 import { useEscape, usePresence } from "#/lib/motion";

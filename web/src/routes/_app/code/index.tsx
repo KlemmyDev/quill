@@ -11,7 +11,7 @@ import {
 	TaskRow,
 } from "#/components/Code";
 import { Dialog } from "#/components/Dialog";
-import { FloatBar } from "#/components/FloatBar";
+import { PageBack } from "#/components/PageBack";
 import { C } from "#/components/shell";
 import { ACTIVE, codeApi, WAITING } from "#/lib/code";
 import { useMe } from "#/lib/session";
@@ -30,7 +30,7 @@ export function CodeShell({
 			className="q-page-in"
 			style={{ flex: 1, minWidth: 0, overflowY: "auto", background: C.paper }}
 		>
-			{home && <FloatBar back={{ to: "/chat", label: "Chats" }} />}
+			{home && <PageBack to="/chat" label="Chats" />}
 			<div
 				className="q-lib"
 				style={{ maxWidth: 920, margin: "0 auto", padding: "36px 28px 72px" }}
