@@ -45,14 +45,6 @@ export function PhoneBar({
 	return (
 		<div ref={bar} className="q-phonebar q-show-phone">
 			<div className="q-phonebar-mid">
-				{!chat && (
-					<span className="q-glass q-phonebar-title">
-						<span className="q-phonebar-text">
-							Quill{" "}
-							<span style={{ fontWeight: 400, color: C.quiet }}>Auto</span>
-						</span>
-					</span>
-				)}
 				{offline && (
 					<Link
 						to="/settings/status"
