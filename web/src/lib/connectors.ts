@@ -78,8 +78,11 @@ export interface ApprovalAsk {
 	can_always: boolean;
 }
 
-/** A WattsMyPower that answered on the home network. */
-export interface WattsMyPowerFound {
+/** An app Quill can find on the home network for you. */
+export type FindableApp = "wattsmypower" | "outpost";
+
+/** A WattsMyPower or Outpost that answered on the home network. */
+export interface FoundApp {
 	url: string;
 	version: string;
 	/** Its MCP server's address; null on a version from before it had one. */
@@ -126,10 +129,10 @@ export const connApi = {
 			"POST",
 			`/connectors/github/device/${flow}`,
 		),
-	findWattsMyPower: () =>
-		request<{ found: WattsMyPowerFound[]; looked: string | null }>(
+	find: (app: FindableApp) =>
+		request<{ found: FoundApp[]; looked: string | null }>(
 			"GET",
-			"/connectors/wattsmypower/find",
+			`/connectors/${app}/find`,
 		),
 	approve: (chatId: string, approval: string, allow: boolean, always = false) =>
 		request<{ ok: true }>("POST", `/chats/${chatId}/approve`, {
@@ -186,6 +189,16 @@ export const DIRECTORY: {
 			"Ask about your solar, battery, power use and bills. Found on your network for you.",
 		where: "network",
 		group: "Smart home",
+		preset: { header: "Authorization" },
+	},
+	{
+		key: "outpost",
+		kind: "mcp_http",
+		name: "Outpost",
+		blurb:
+			"Look things up in the offline library: Wikipedia, WikiMed and the first aid guides. Found on your network for you.",
+		where: "network",
+		group: "Home lab",
 		preset: { header: "Authorization" },
 	},
 	{

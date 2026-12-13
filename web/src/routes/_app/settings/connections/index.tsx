@@ -9,7 +9,8 @@ import {
 	type ConnCard,
 	connApi,
 	DIRECTORY,
-	type WattsMyPowerFound,
+	type FindableApp,
+	type FoundApp,
 } from "#/lib/connectors";
 
 export const Route = createFileRoute("/_app/settings/connections/")({
@@ -127,7 +128,7 @@ function Connections() {
 								}}
 							>
 								{d.can_add
-									? "Connect Proxmox, GitHub, Home Assistant, WattsMyPower, Home Hub or any MCP server, then switch it on in a chat."
+									? "Connect Proxmox, GitHub, Home Assistant, WattsMyPower, Outpost, Home Hub or any MCP server, then switch it on in a chat."
 									: "When a parent shares a connector with you, it shows up here."}
 							</p>
 							{d.can_add && (
@@ -457,6 +458,7 @@ function ConnectForm({
 		name: entry.kind.startsWith("mcp")
 			? entry.key === "homeassistant" ||
 				entry.key === "wattsmypower" ||
+				entry.key === "outpost" ||
 				entry.key === "homehub"
 				? entry.name
 				: ""
@@ -631,8 +633,9 @@ function ConnectForm({
 					</span>
 				</label>
 			)}
-			{entry.key === "wattsmypower" && (
-				<FindWattsMyPower
+			{(entry.key === "wattsmypower" || entry.key === "outpost") && (
+				<FindApp
+					app={entry.key}
 					chosen={v.url}
 					onChoose={(f) => setV((was) => ({ ...was, url: f.mcp ?? "" }))}
 				/>
@@ -666,6 +669,12 @@ function ConnectForm({
 								http://192.168.1.20:8080/api/v1/mcp.
 							</span>
 						)}
+						{entry.key === "outpost" && (
+							<span style={help}>
+								Its address with /api/mcp on the end, like
+								http://192.168.1.50:3000/api/mcp.
+							</span>
+						)}
 						{entry.key === "homehub" && (
 							<span style={help}>
 								On the hub: Settings → Apps → AI assistant → Turn on. It shows
@@ -686,7 +695,7 @@ function ConnectForm({
 							<>
 								Token{" "}
 								<span style={{ fontWeight: 400, color: C.quiet }}>
-									{entry.key === "wattsmypower"
+									{entry.key === "wattsmypower" || entry.key === "outpost"
 										? "(its key)"
 										: "(if it needs one)"}
 								</span>
@@ -704,9 +713,11 @@ function ConnectForm({
 								? "A long-lived access token from your Home Assistant profile."
 								: entry.key === "wattsmypower"
 									? "A key from WattsMyPower's Settings → Developers (it starts wmp_). Keys there can only read."
-									: entry.key === "homehub"
-										? "The key the hub showed when you turned the AI assistant on. Make a new one there if you've lost it."
-										: `Sent as the ${v.header} header.`}
+									: entry.key === "outpost"
+										? "The key from Outpost's Settings → Connections (it starts outpost_). Outpost's tools can only read."
+										: entry.key === "homehub"
+											? "The key the hub showed when you turned the AI assistant on. Make a new one there if you've lost it."
+											: `Sent as the ${v.header} header.`}
 						</span>
 					</label>
 				</>
@@ -951,17 +962,36 @@ function GitHubDevice({
 	);
 }
 
-/** Looks for WattsMyPower on the home network and fills in its address. */
-function FindWattsMyPower({
+const FINDABLE: Record<
+	FindableApp,
+	{ name: string; makeKey: string; tooOld: string }
+> = {
+	wattsmypower: {
+		name: "WattsMyPower",
+		makeKey: "Make a key for Quill in WattsMyPower",
+		tooOld: "Update it (Manage → System → Updates), then look again.",
+	},
+	outpost: {
+		name: "Outpost",
+		makeKey: "Make a key in Outpost's Settings → Connections",
+		tooOld: "Update it (Settings → Updates), then look again.",
+	},
+};
+
+/** Looks for WattsMyPower or Outpost on the home network and fills in its address. */
+function FindApp({
+	app,
 	chosen,
 	onChoose,
 }: {
+	app: FindableApp;
 	chosen: string;
-	onChoose: (f: WattsMyPowerFound) => void;
+	onChoose: (f: FoundApp) => void;
 }) {
+	const { name, makeKey, tooOld } = FINDABLE[app];
 	const q = useQuery({
-		queryKey: ["connectors", "find-wattsmypower"],
-		queryFn: connApi.findWattsMyPower,
+		queryKey: ["connectors", "find", app],
+		queryFn: () => connApi.find(app),
 		staleTime: 60_000,
 		retry: false,
 	});
@@ -983,12 +1013,12 @@ function FindWattsMyPower({
 	} as const;
 
 	if (q.isPending) {
-		return <p style={box}>Looking for WattsMyPower on your network…</p>;
+		return <p style={box}>Looking for {name} on your network…</p>;
 	}
 	if (q.isError || found.length === 0) {
 		return (
 			<p style={box}>
-				Couldn't find WattsMyPower
+				Couldn't find {name}
 				{q.data?.looked ? ` on ${q.data.looked}` : " on your network"}. Type its
 				address below.{" "}
 				<button type="button" style={linkish} onClick={() => q.refetch()}>
@@ -1004,7 +1034,7 @@ function FindWattsMyPower({
 					{f.ready ? (
 						<>
 							<strong style={{ color: C.ink }}>
-								Found WattsMyPower at {f.url.replace("http://", "")}
+								Found {name} at {f.url.replace("http://", "")}
 							</strong>{" "}
 							<span style={{ color: C.quiet }}>(version {f.version})</span>
 							<br />
@@ -1015,7 +1045,7 @@ function FindWattsMyPower({
 									rel="noreferrer"
 									style={{ ...linkish, color: C.ink, fontWeight: 600 }}
 								>
-									Make a key for Quill in WattsMyPower
+									{makeKey}
 								</a>
 							) : (
 								<button
@@ -1030,9 +1060,8 @@ function FindWattsMyPower({
 						</>
 					) : (
 						<>
-							Found WattsMyPower {f.version} at {f.url.replace("http://", "")},
-							but it's too old to talk to Quill. Update it (Manage → System →
-							Updates), then look again.
+							Found {name} {f.version} at {f.url.replace("http://", "")}, but
+							it's too old to talk to Quill. {tooOld}
 						</>
 					)}
 				</div>

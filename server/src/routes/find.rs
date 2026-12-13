@@ -1,9 +1,10 @@
-//! Finding WattsMyPower (the home energy dashboard) on the home network, so
-//! adding it as a connector needs no address typed in. WattsMyPower's open
-//! `/healthz` says `"app": "WattsMyPower"` and where its MCP server is; Quill
-//! asks that of this machine, the usual names, and every address on its own
-//! local network, on WattsMyPower's usual ports. Nothing secret is sent: the
-//! key is pasted in afterwards.
+//! Finding the family's own apps on the home network, so adding one as a
+//! connector needs no address typed in. WattsMyPower (the home energy
+//! dashboard) and Outpost (the offline library) both answer an open health
+//! check that names the app and says where its MCP server is. Quill asks that
+//! of this machine, the usual names, and every address on its own local
+//! network, on the app's usual ports. Nothing secret is sent: the key is pasted
+//! in afterwards.
 
 use std::{
     net::{IpAddr, Ipv4Addr, UdpSocket},
@@ -21,36 +22,66 @@ use crate::{
     store::Role,
 };
 
-/// WattsMyPower's own port, and 80 for one behind a reverse proxy.
-const PORTS: [u16; 2] = [8080, 80];
-const NAMES: [&str; 3] = ["127.0.0.1", "wattsmypower.local", "wattsmypower"];
 const EACH: Duration = Duration::from_millis(1500);
 const AT_ONCE: usize = 128;
 
-pub async fn find(State(s): State<AppState>, ReadyUser(who): ReadyUser) -> AppResult<Json<Value>> {
+/// An app Quill can look for.
+struct App {
+    /// Its own port first, then 80 for one behind a reverse proxy.
+    ports: &'static [u16],
+    names: &'static [&'static str],
+    /// The open health check, on the app's root.
+    health: &'static str,
+    recognise: fn(&str, &Value) -> Option<Value>,
+}
+
+const WATTSMYPOWER: App = App {
+    ports: &[8080, 80],
+    names: &["127.0.0.1", "wattsmypower.local", "wattsmypower"],
+    health: "/healthz",
+    recognise,
+};
+
+const OUTPOST: App = App {
+    ports: &[3000, 80],
+    names: &["127.0.0.1", "outpost.local", "outpost"],
+    health: "/api/healthz",
+    recognise: recognise_outpost,
+};
+
+pub async fn wattsmypower(s: State<AppState>, who: ReadyUser) -> AppResult<Json<Value>> {
+    find(s, who, &WATTSMYPOWER).await
+}
+
+pub async fn outpost(s: State<AppState>, who: ReadyUser) -> AppResult<Json<Value>> {
+    find(s, who, &OUTPOST).await
+}
+
+async fn find(State(s): State<AppState>, ReadyUser(who): ReadyUser, app: &App) -> AppResult<Json<Value>> {
     if who.user.role == Role::Kid {
         return Err(AppError::forbidden("Ask a parent to add connectors."));
     }
     let lan = own_address();
-    let mut hosts: Vec<String> = NAMES.iter().map(|n| n.to_string()).collect();
+    let mut hosts: Vec<String> = app.names.iter().map(|n| n.to_string()).collect();
     if let Some(ip) = lan {
         hosts.extend(neighbours(ip).map(|n| n.to_string()));
     }
     let bases: Vec<String> = hosts
         .iter()
-        .flat_map(|h| PORTS.iter().map(move |p| if *p == 80 { format!("http://{h}") } else { format!("http://{h}:{p}") }))
+        .flat_map(|h| app.ports.iter().map(move |p| if *p == 80 { format!("http://{h}") } else { format!("http://{h}:{p}") }))
         .collect();
     let http = s.http.clone();
+    let (health, recognise) = (app.health, app.recognise);
     let found: Vec<Value> = stream::iter(bases)
         .map(|base| {
             let http = http.clone();
             async move {
-                let r = http.get(format!("{base}/healthz")).timeout(EACH).send().await.ok()?;
+                let r = http.get(format!("{base}{health}")).timeout(EACH).send().await.ok()?;
                 if !r.status().is_success() {
                     return None;
                 }
-                let health: Value = r.json().await.ok()?;
-                recognise(&base, &health)
+                let body: Value = r.json().await.ok()?;
+                recognise(&base, &body)
             }
         })
         .buffer_unordered(AT_ONCE)
@@ -64,6 +95,11 @@ pub async fn find(State(s): State<AppState>, ReadyUser(who): ReadyUser) -> AppRe
     })))
 }
 
+/// An MCP path on the same server, as a full address.
+fn mcp_at(base: &str, health: &Value) -> Option<String> {
+    health["mcp"].as_str().filter(|p| p.starts_with('/')).map(|p| format!("{base}{p}"))
+}
+
 /// What a `/healthz` answer says about the app behind `base`, if it's WattsMyPower.
 pub fn recognise(base: &str, health: &Value) -> Option<Value> {
     let named = health["app"].as_str() == Some("WattsMyPower");
@@ -72,17 +108,35 @@ pub fn recognise(base: &str, health: &Value) -> Option<Value> {
     if !named && !older {
         return None;
     }
-    let mcp = health["mcp"].as_str().filter(|p| p.starts_with('/'));
+    let mcp = mcp_at(base, health);
     Some(json!({
         "url": base,
         "version": health["version"],
-        "mcp": mcp.map(|p| format!("{base}{p}")),
         "ready": mcp.is_some(),
+        "mcp": mcp,
         "keys": format!("{base}/settings/developers?name=Quill"),
     }))
 }
 
-/// One WattsMyPower often answers under several addresses (a name, its IP,
+/// What `/api/healthz` says about the app behind `base`, if it's Outpost.
+pub fn recognise_outpost(base: &str, health: &Value) -> Option<Value> {
+    let named = health["app"].as_str() == Some("Outpost");
+    // Versions before its MCP server answered without the app's name, but with these.
+    let older = health["ok"].as_bool() == Some(true) && health.get("release").is_some() && health["commit"].is_string() && health["uptime"].is_number();
+    if !named && !older {
+        return None;
+    }
+    let mcp = mcp_at(base, health);
+    Some(json!({
+        "url": base,
+        "version": health["version"],
+        "ready": mcp.is_some(),
+        "mcp": mcp,
+        "keys": format!("{base}/settings#connections"),
+    }))
+}
+
+/// One app often answers under several addresses (a name, its IP,
 /// 127.0.0.1 when it shares Quill's machine). Names first, then IPs, and
 /// loopback only if nothing else answered; an IP is dropped when a name with
 /// the same version already stands for it.
@@ -122,7 +176,7 @@ fn own_address() -> Option<Ipv4Addr> {
 }
 
 /// Every address on a /24 home network, this machine's own included, since
-/// WattsMyPower may well run on the same box as Quill.
+/// the app may well run on the same box as Quill.
 fn neighbours(me: Ipv4Addr) -> impl Iterator<Item = Ipv4Addr> {
     let [a, b, c, _] = me.octets();
     (1..=254u8).map(move |d| Ipv4Addr::new(a, b, c, d))
@@ -161,6 +215,21 @@ mod tests {
         // An MCP path that isn't a path on the same server is ignored.
         let f = recognise("http://x", &json!({"app": "WattsMyPower", "version": "1", "mcp": "http://evil/mcp"})).unwrap();
         assert_eq!(f["ready"], false);
+    }
+
+    #[test]
+    fn knows_outpost_when_it_sees_it() {
+        let h = json!({"ok": true, "app": "Outpost", "mcp": "/api/mcp", "version": "2026.12.13", "release": "alpha", "commit": "abc", "uptime": 5});
+        let f = recognise_outpost("http://192.168.1.50:3000", &h).unwrap();
+        assert_eq!(f["mcp"], "http://192.168.1.50:3000/api/mcp");
+        assert_eq!(f["ready"], true);
+        assert_eq!(f["keys"], "http://192.168.1.50:3000/settings#connections");
+        // An Outpost from before it had an MCP server.
+        let old = json!({"ok": true, "version": "2026.11.27", "release": "alpha", "commit": "abc", "uptime": 5});
+        assert_eq!(recognise_outpost("http://outpost.local:3000", &old).unwrap()["ready"], false);
+        // WattsMyPower isn't Outpost, and the other way round.
+        assert!(recognise_outpost("http://x", &json!({"ok": true, "app": "WattsMyPower", "version": "1"})).is_none());
+        assert!(recognise("http://x", &h).is_none());
     }
 
     #[test]
