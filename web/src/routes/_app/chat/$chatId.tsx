@@ -67,6 +67,21 @@ function ChatPage() {
 	const [showContext, setShowContext] = useState(false);
 	const closeContext = useCallback(() => setShowContext(false), []);
 	const scroller = useRef<HTMLDivElement>(null);
+	const dock = useRef<HTMLDivElement>(null);
+	// Phones: the message box floats over the chat, so the chat ends with
+	// room for it (--q-dock-h, read by .q-thread::after).
+	useEffect(() => {
+		const d = dock.current;
+		const sc = scroller.current;
+		if (!d || !sc) return;
+		const ro = new ResizeObserver(() => {
+			sc.style.setProperty("--q-dock-h", `${Math.ceil(d.offsetHeight)}px`);
+			// Keep the newest message in view when the box changes height.
+			if (stick.current) sc.scrollTop = sc.scrollHeight;
+		});
+		ro.observe(d);
+		return () => ro.disconnect();
+	}, []);
 	// Messages already there when the chat opened don't animate; new ones do.
 	const seen = useRef<{ chat: string; ids: Set<string> } | null>(null);
 	if (data && seen.current?.chat !== chatId)
@@ -341,6 +356,7 @@ function ChatPage() {
 						paddingBottom: "max(14px, env(safe-area-inset-bottom))",
 					}}
 					className="q-dock"
+					ref={dock}
 				>
 					<div
 						style={{

@@ -179,7 +179,14 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 
 /* The message box lifts a little when you're typing in it. */
 .q-composer { transition: border-color var(--q-mid) ease, box-shadow var(--q-mid) ease; }
-.q-composer:focus-within { border-color: var(--q-c-c9c9c3) !important; box-shadow: 0 10px 30px -12px rgba(0,0,0,.18) !important; }
+/* The message box wears the same glass as the tab bar and header buttons. */
+.q-composer {
+  background: var(--q-glass-sheen), var(--q-glass-tint) !important;
+  -webkit-backdrop-filter: var(--q-glass-filter); backdrop-filter: var(--q-glass-filter);
+  border-color: var(--q-glass-line) !important;
+  box-shadow: inset 0 1px 0 var(--q-glass-edge), var(--q-glass-drop) !important;
+}
+.q-composer:focus-within { border-color: color-mix(in srgb, var(--color-ink) 18%, transparent) !important; }
 
 /* Menus and popovers: scale and fade from where they open. */
 .q-pop { transition: opacity var(--q-fast) ease, transform var(--q-mid) var(--q-ease); }
@@ -407,7 +414,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 .q-phonebar, .q-floatback-bar, .q-floatback-space { display: none; }
 /* Liquid glass, kept quiet: a light see-through tint, soft blur, a faint top
    edge and a gentle shadow, so the page shows through as it scrolls. */
-.q-glass, .q-show-panel, .q-viewer-back, .q-viewer-actions, .q-tabbar {
+.q-glass, .q-show-panel, .q-viewer-back, .q-viewer-actions, .q-tabbar, .q-composer {
   --q-glass-filter: blur(28px) saturate(1.9);
   --q-glass-tint: color-mix(in srgb, var(--q-c-ffffff) 66%, transparent);
   --q-glass-edge: rgba(255,255,255,.6);
@@ -415,7 +422,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
   --q-glass-sheen: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,0) 60%);
   --q-glass-drop: 0 14px 34px -14px rgba(23,24,29,.32), 0 2px 6px rgba(23,24,29,.06);
 }
-:root[data-theme="dark"] .q-glass, :root[data-theme="dark"] .q-show-panel, :root[data-theme="dark"] .q-viewer-back, :root[data-theme="dark"] .q-viewer-actions, :root[data-theme="dark"] .q-tabbar {
+:root[data-theme="dark"] .q-glass, :root[data-theme="dark"] .q-show-panel, :root[data-theme="dark"] .q-viewer-back, :root[data-theme="dark"] .q-viewer-actions, :root[data-theme="dark"] .q-tabbar, :root[data-theme="dark"] .q-composer {
   --q-glass-filter: blur(28px) saturate(1.6);
   --q-glass-tint: color-mix(in srgb, var(--q-c-ffffff) 62%, transparent);
   --q-glass-edge: rgba(255,255,255,.07);
@@ -571,7 +578,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
   /* A tighter message box, and no small print under it mid-chat. */
   .q-dock { padding-left: 10px !important; padding-right: 10px !important; padding-bottom: max(10px, env(safe-area-inset-bottom)) !important; }
   .q-dock .q-disclaimer { display: none; }
-  .q-composer { padding: 10px 8px 8px 14px !important; box-shadow: 0 10px 30px -14px rgba(23,24,29,.28), 0 1px 3px rgba(23,24,29,.05) !important; }
+  .q-composer { padding: 10px 8px 8px 14px !important; }
 }
 
 /* The sheet a phone's chat actions open in. */
@@ -884,6 +891,10 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
   .q-shell:has(.q-tabbar) :is(.q-scroll, .q-start)::after { content: ""; display: block; flex: none; height: var(--q-tabbar-h); }
   .q-shell:has(.q-tabbar) .q-dock { padding-bottom: calc(var(--q-tabbar-h) + 6px) !important; }
   :root[data-keyboard] .q-shell:has(.q-tabbar) .q-dock { padding-bottom: 10px !important; }
+  /* The chat scrolls on under the floating message box and the bar. */
+  .q-dock { position: absolute; left: 0; right: 0; bottom: 0; z-index: 15; pointer-events: none; }
+  .q-dock > * { pointer-events: auto; }
+  .q-thread::after { content: ""; display: block; height: var(--q-dock-h, 0px); }
   /* The keyboard is up (lib/viewport.ts), so the bar steps aside. Focus
      alone isn't enough: opening a chat focuses the box without a keyboard. */
   :root[data-keyboard] .q-tabbar { display: none !important; }
