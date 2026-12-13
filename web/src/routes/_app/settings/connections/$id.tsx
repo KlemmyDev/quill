@@ -58,6 +58,20 @@ function Detail() {
 		void qc.invalidateQueries({ queryKey: ["connectors"] });
 	}
 
+	async function setAutoOn(on: boolean) {
+		setErr(null);
+		qc.setQueryData<ConnDetail>(["connector", id], (x) =>
+			x ? { ...x, connector: { ...x.connector, auto_on: on } } : x,
+		);
+		try {
+			await connApi.setAutoOn(id, on);
+		} catch (e) {
+			setErr(e instanceof Error ? e.message : "Couldn't save that.");
+		}
+		await qc.invalidateQueries({ queryKey: ["connector", id] });
+		void qc.invalidateQueries({ queryKey: ["connectors"] });
+	}
+
 	async function test() {
 		setTesting("Checking…");
 		const r = await connApi
@@ -226,6 +240,40 @@ function Detail() {
 					{err}
 				</p>
 			)}
+
+			<section style={{ marginTop: 26 }}>
+				<button
+					type="button"
+					role="switch"
+					aria-checked={c.auto_on}
+					onClick={() => void setAutoOn(!c.auto_on)}
+					className="q-row"
+					style={{
+						display: "flex",
+						alignItems: "center",
+						gap: 12,
+						width: "100%",
+						padding: "13px 16px",
+						background: "var(--q-c-ffffff)",
+						border: `1px solid ${C.line}`,
+						borderRadius: 18,
+						font: "inherit",
+						cursor: "pointer",
+						textAlign: "left",
+					}}
+				>
+					<span style={{ flex: 1, minWidth: 0 }}>
+						<span style={{ display: "block", fontSize: 15, fontWeight: 600 }}>
+							On in new chats
+						</span>
+						<span style={{ display: "block", fontSize: 13.5, color: C.quiet }}>
+							Your new chats start with it switched on. You can still turn it
+							off in any chat. Only your own chats change.
+						</span>
+					</span>
+					<Switch on={c.auto_on} />
+				</button>
+			</section>
 
 			<section style={{ marginTop: 26 }}>
 				<div

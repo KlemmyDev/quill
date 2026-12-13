@@ -26,6 +26,8 @@ pub struct Connector {
     pub tools: String,
     pub policy: String,
     pub shared: String,
+    /// People who want it on in their new chats.
+    pub auto_on: String,
     pub status: String,
     pub error: Option<String>,
     pub last_used: Option<i64>,
@@ -59,6 +61,10 @@ impl Connector {
     }
     pub fn shared(&self) -> Vec<String> {
         serde_json::from_str(&self.shared).unwrap_or_default()
+    }
+    /// Whether this person wants it switched on in their new chats.
+    pub fn auto_on_for(&self, user_id: &str) -> bool {
+        serde_json::from_str::<Vec<String>>(&self.auto_on).unwrap_or_default().iter().any(|u| u == user_id)
     }
     /// allow | ask | off for one tool, for this person.
     pub fn rule_for(&self, user_id: &str, t: &ToolDef) -> &'static str {
@@ -543,6 +549,7 @@ mod tests {
             tools: serde_json::to_string(&proxmox::tools()).unwrap(),
             policy: policy.into(),
             shared: shared.into(),
+            auto_on: "[\"kid\"]".into(),
             status: "ok".into(),
             error: None,
             last_used: None,
@@ -563,6 +570,15 @@ mod tests {
         // Shared people: look tools follow the owner's rule, nothing else ever.
         assert_eq!(c.rule_for("mom", &t("list_guests")), "ask");
         assert_eq!(c.rule_for("mom", &t("shutdown_guest")), "off");
+    }
+
+    #[test]
+    fn auto_on_is_per_person() {
+        let c = conn("{}", r#"["kid"]"#);
+        assert!(c.auto_on_for("kid"));
+        assert!(!c.auto_on_for("dad"));
+        let bad = Connector { auto_on: "not json".into(), ..c };
+        assert!(!bad.auto_on_for("kid"));
     }
 
     #[test]

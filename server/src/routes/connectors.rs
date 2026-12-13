@@ -38,6 +38,8 @@ pub struct Card {
     mine: bool,
     owner: String,
     shared_with: usize,
+    /// On in this person's new chats.
+    auto_on: bool,
 }
 
 fn card(c: &Connector, me: &str, owner: &str) -> Card {
@@ -56,6 +58,7 @@ fn card(c: &Connector, me: &str, owner: &str) -> Card {
         mine: c.user_id == me,
         owner: owner.to_string(),
         shared_with: c.shared().len(),
+        auto_on: c.auto_on_for(me),
     }
 }
 
@@ -294,6 +297,28 @@ pub async fn update(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(i
     }
     sqlx::query("UPDATE connectors SET updated_at = ? WHERE id = ?").bind(now()).bind(&c.id).execute(&s.db).await?;
     Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+pub struct AutoOn {
+    on: bool,
+}
+
+/// Switch a connector on or off in this person's new chats. Anyone who can
+/// use it decides this for themselves, so it isn't limited to the owner.
+pub async fn set_auto_on(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>, Json(b): Json<AutoOn>) -> AppResult<Json<Value>> {
+    let c = connectors::get(&s.db, &id).await?.ok_or(AppError::NotFound)?;
+    let me = &who.user.id;
+    if &c.user_id != me && !c.shared().contains(me) {
+        return Err(AppError::NotFound);
+    }
+    let mut list: Vec<String> = serde_json::from_str(&c.auto_on).unwrap_or_default();
+    list.retain(|u| u != me);
+    if b.on {
+        list.push(me.clone());
+    }
+    sqlx::query("UPDATE connectors SET auto_on = ? WHERE id = ?").bind(serde_json::to_string(&list).unwrap()).bind(&c.id).execute(&s.db).await?;
+    Ok(Json(json!({ "ok": true, "auto_on": b.on })))
 }
 
 /// Check the address and key still work, and pick up new tools.

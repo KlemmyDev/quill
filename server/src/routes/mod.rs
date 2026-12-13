@@ -128,6 +128,7 @@ pub fn router(state: AppState) -> Router {
         .route("/connectors/github/device/{flow}", post(connectors::github_poll))
         .route("/connectors/{id}", get(connectors::get).patch(connectors::update).delete(connectors::delete))
         .route("/connectors/{id}/test", post(connectors::test))
+        .route("/connectors/{id}/auto", put(connectors::set_auto_on))
         .route("/code/projects", get(code::projects).post(code::create_project))
         .route("/code/projects/{id}", get(code::get_project).patch(code::edit_project).delete(code::delete_project))
         .route("/code/projects/{id}/tasks", post(code::create_task))
