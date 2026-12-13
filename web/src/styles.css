@@ -100,6 +100,10 @@ body {
   .q-pad { padding: 20px 16px !important; }
   .q-cards { flex-direction: column; grid-template-columns: minmax(0, 1fr) !important; }
   .q-side-card { width: auto !important; }
+  /* A page that is one big card on desktop drops the frame on phones,
+     so its content gets the full width instead of a card inside a margin. */
+  .q-sheet { border: 0 !important; background: transparent !important; padding: 0 !important; border-radius: 0 !important; }
+  .q-card-pad { padding: 20px 18px !important; }
 }
 
 /* ---------- Motion ----------
@@ -280,7 +284,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
    which turns it dark to match while it's open. */
 .q-status-strip { display: none; }
 @media (max-width: 640px) {
-  .q-status-strip { display: block; position: fixed; top: 0; left: 0; right: 0; height: max(1px, env(safe-area-inset-top)); background: var(--q-c-ffffff); z-index: 25; pointer-events: none; transition: background-color var(--q-slow) var(--q-ease); }
+  .q-status-strip { display: block; position: fixed; top: 0; left: 0; right: 0; height: max(12px, env(safe-area-inset-top)); background: var(--q-c-ffffff); z-index: 25; pointer-events: none; transition: background-color var(--q-slow) var(--q-ease); }
   body:has(.q-panel-sheet[data-open="true"]) .q-status-strip { background: #17181d; }
 }
 /* A chat that reaches its end doesn't drag the page along with it. */
@@ -384,6 +388,13 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
     padding: 0 16px 0 74px; pointer-events: none;
   }
   .q-phonebar > * { pointer-events: auto; }
+  /* The conversation fades out before it reaches the buttons, so they sit
+     on a clean band of page colour instead of frosting the text behind them. */
+  .q-phonebar::before {
+    content: ""; position: absolute; z-index: -1; pointer-events: none;
+    top: -12px; left: 0; right: 0; height: 84px;
+    background: linear-gradient(var(--q-c-ffffff) 60%, color-mix(in srgb, var(--q-c-ffffff) 0%, transparent));
+  }
   .q-phonebar-mid { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px; }
   .q-phonebar-title {
     display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%;

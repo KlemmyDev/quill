@@ -19,13 +19,16 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 						"width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content",
 				},
 				{ title: "Quill" },
-				{ name: "theme-color", content: "#17181d" },
+				{ name: "theme-color", content: "#ffffff" }, // theme: keep
 				{ name: "apple-mobile-web-app-capable", content: "yes" },
 				{ name: "mobile-web-app-capable", content: "yes" },
 				{ name: "apple-mobile-web-app-title", content: "Quill" },
 				{
 					name: "apple-mobile-web-app-status-bar-style",
-					content: "black-translucent",
+					// Not "black-translucent": that lets the page run under the status
+					// bar, and iOS then blurs a deep band across the top of the
+					// Home Screen app, over the floating buttons.
+					content: "default",
 				},
 			],
 			links: [
@@ -44,12 +47,13 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 	return (
 		<html lang="en" suppressHydrationWarning>
 			<head>
-				{/* Pick light or dark before anything draws. */}
+				<HeadContent />
+				{/* Pick light or dark before anything draws (after the meta tags,
+				    so it can colour the status bar too). */}
 				<script
 					// biome-ignore lint/security/noDangerouslySetInnerHtml: a fixed inline script, no user input
 					dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }}
 				/>
-				<HeadContent />
 			</head>
 			<body>
 				{children}

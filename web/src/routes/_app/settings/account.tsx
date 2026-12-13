@@ -141,6 +141,7 @@ function Account() {
 			className="q-pad"
 		>
 			<div
+				className="q-sheet"
 				style={{
 					maxWidth: 860,
 					background: "var(--q-c-ffffff)",

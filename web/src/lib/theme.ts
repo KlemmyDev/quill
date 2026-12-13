@@ -9,9 +9,12 @@ import { useSyncExternalStore } from "react";
 export type ThemeChoice = "light" | "dark" | "auto";
 
 const KEY = "quill-theme";
+/** Status bar colour, matching the page behind it in each theme. */
+const LIGHT_BAR = "#ffffff"; // theme: keep
+const DARK_BAR = "#1f1f1e"; // theme: keep
 
 /** Runs inline in <head>: sets data-theme before first paint. Keep in step with apply(). */
-export const THEME_SCRIPT = `(function(){try{var c=localStorage.getItem("${KEY}");var d=c==="dark"||(c!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light"}catch(e){}})()`;
+export const THEME_SCRIPT = `(function(){try{var c=localStorage.getItem("${KEY}");var d=c==="dark"||(c!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light";var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=d?"${DARK_BAR}":"${LIGHT_BAR}"}catch(e){}})()`;
 
 const listeners = new Set<() => void>();
 
@@ -31,6 +34,9 @@ const systemDark = () =>
 function apply(choice: ThemeChoice) {
 	const dark = choice === "dark" || (choice === "auto" && systemDark());
 	document.documentElement.dataset.theme = dark ? "dark" : "light";
+	document
+		.querySelector('meta[name="theme-color"]')
+		?.setAttribute("content", dark ? DARK_BAR : LIGHT_BAR);
 }
 
 export function setTheme(choice: ThemeChoice) {

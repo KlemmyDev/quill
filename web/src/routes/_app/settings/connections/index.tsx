@@ -81,7 +81,7 @@ function Connections() {
 			</header>
 
 			<div
-				className="q-conn-grid"
+				className="q-conn-grid q-cards"
 				style={{
 					display: "grid",
 					gridTemplateColumns: "minmax(0,1fr) 280px",

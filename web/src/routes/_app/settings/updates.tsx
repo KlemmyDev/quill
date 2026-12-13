@@ -588,7 +588,7 @@ function HeroShell({
 					: "var(--q-c-ffffff)";
 	return (
 		<section
-			className="q-rise"
+			className="q-rise q-card-pad"
 			style={{
 				...card,
 				background: wash,
@@ -858,7 +858,7 @@ function Installing({
 
 	return (
 		<section
-			className="q-rise"
+			className="q-rise q-card-pad"
 			aria-live="polite"
 			style={{
 				...card,
