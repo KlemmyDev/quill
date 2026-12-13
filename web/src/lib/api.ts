@@ -470,7 +470,7 @@ export type StreamEvent =
 	| { type: "title"; title: string }
 	| { type: "queued"; place: number }
 	| { type: "waking" }
-	| { type: "start" }
+	| { type: "start"; prompt?: number; size?: number | null }
 	| { type: "memories"; memories: UsedMemory[] }
 	| { type: "reasoning"; text: string }
 	| { type: "delta"; text: string }

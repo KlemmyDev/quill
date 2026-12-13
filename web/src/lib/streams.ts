@@ -27,6 +27,9 @@ export interface LiveReply {
 	text: string;
 	reasoning: string;
 	memories?: UsedMemory[];
+	/** Tokens the prompt took, and how many one chat can hold (from "start"). */
+	prompt?: number;
+	size?: number | null;
 	error?: string;
 	controller: AbortController;
 }
@@ -52,7 +55,16 @@ export function useLiveReply(chatId: string) {
 		() => version,
 		() => version,
 	);
-	return { reply: live.get(chatId), context: lastContext.get(chatId) };
+	const reply = live.get(chatId);
+	// While a reply is being written, fill the ring as the words arrive.
+	if (reply && reply.phase !== "error" && reply.prompt !== undefined) {
+		const written = Math.ceil((reply.text.length + reply.reasoning.length) / 3);
+		return {
+			reply,
+			context: { used: reply.prompt + written, size: reply.size ?? null },
+		};
+	}
+	return { reply, context: lastContext.get(chatId) };
 }
 
 export function useAnyLive() {
@@ -146,7 +158,11 @@ export async function startReply(
 								patch(chatId, { memories: e.memories });
 								break;
 							case "start":
-								patch(chatId, { phase: "thinking" });
+								patch(chatId, {
+									phase: "thinking",
+									prompt: typeof e.prompt === "number" ? e.prompt : undefined,
+									size: typeof e.size === "number" ? e.size : null,
+								});
 								break;
 							case "reasoning": {
 								const cur = live.get(chatId);

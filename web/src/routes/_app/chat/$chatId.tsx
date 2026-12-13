@@ -93,11 +93,11 @@ function ChatPage() {
 				size: breakdown.data.size,
 			}
 		: undefined;
-	const context =
-		liveContext ??
-		(lastAssistant?.tokens
+	const context = liveContext
+		? { ...liveContext, size: liveContext.size ?? data?.context_size ?? null }
+		: lastAssistant?.tokens
 			? { used: lastAssistant.tokens, size: data?.context_size ?? null }
-			: estimated);
+			: estimated;
 	const pct =
 		context?.size && context.size > 0 ? context.used / context.size : 0;
 	// Long chats sum themselves up as they go; this only shows if that

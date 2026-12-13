@@ -494,7 +494,9 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     if tx.is_closed() {
         return Ok(()); // gave up while waiting
     }
-    let _ = tx.send(ev("start", &json!({}))).await;
+    // How much this reply starts with, so the ring can fill as it writes.
+    let prompt_tokens = msgs.iter().map(|m| m.content.len()).sum::<usize>().div_ceil(CHARS_PER_TOKEN);
+    let _ = tx.send(ev("start", &json!({ "prompt": prompt_tokens, "size": per_slot }))).await;
 
     let (dtx, mut drx) = mpsc::channel::<Delta>(256);
     let http = s.http.clone();
