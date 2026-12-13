@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { TimeRequests } from "#/components/KidTime";
+import { PhoneBar } from "#/components/PhoneBar";
 import { C, ChatHeader, Composer, Mark } from "#/components/shell";
 import { ApiError, type Attachment, api } from "#/lib/api";
 import { useMe } from "#/lib/session";
@@ -140,9 +141,11 @@ function NewChat() {
 				display: "flex",
 				flexDirection: "column",
 				background: "var(--q-c-ffffff)",
+				position: "relative",
 			}}
 		>
 			<ChatHeader />
+			<PhoneBar />
 			<div
 				className="q-stagger q-start"
 				style={{

@@ -19,6 +19,7 @@ import {
 	Markdown,
 	UserBubble,
 } from "#/components/Messages";
+import { PhoneBar } from "#/components/PhoneBar";
 import { C, ChatHeader, Composer, Disclaimer, Icon } from "#/components/shell";
 import { ApiError, api, compactionOf } from "#/lib/api";
 import { suggestFollowUps } from "#/lib/followups";
@@ -190,9 +191,11 @@ function ChatPage() {
 					display: "flex",
 					flexDirection: "column",
 					background: "var(--q-c-ffffff)",
+					position: "relative",
 				}}
 			>
 				<ChatHeader />
+				<PhoneBar chat={data?.chat} onMemory={() => setShowContext(true)} />
 				<div
 					ref={scroller}
 					// Only a ref here: state set while scrolling would re-render the
