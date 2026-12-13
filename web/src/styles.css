@@ -295,7 +295,16 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 .q-status-strip { display: none; }
 @media (max-width: 640px) {
   .q-status-strip { display: block; position: fixed; top: 0; left: 0; right: 0; height: max(12px, env(safe-area-inset-top)); background: var(--q-c-ffffff); z-index: 25; pointer-events: none; transition: background-color var(--q-slow) var(--q-ease); }
-  body:has(.q-panel-sheet[data-open="true"]) .q-status-strip { background: #17181d; }
+  /* With the chats drawer open the strip rises above it (the drawer alone is
+     too narrow for Safari to treat as the top edge, so iOS blurred it). Its
+     left part slides in with the drawer in the drawer's colour; the rest dims
+     with the backdrop. */
+  .q-status-strip::before, .q-status-strip::after { content: ""; position: absolute; inset: 0; }
+  .q-status-strip::before { right: auto; width: min(86vw, 330px); background: var(--q-c-fbfbfa); transform: translateX(-100%); transition: transform var(--q-slow) var(--q-ease); }
+  .q-status-strip::after { left: min(86vw, 330px); background: rgba(23,24,29,.28); opacity: 0; transition: opacity var(--q-slow) ease; }
+  body:has(.q-panel-sheet[data-open="true"]) .q-status-strip { z-index: 31; }
+  body:has(.q-panel-sheet[data-open="true"]) .q-status-strip::before { transform: none; }
+  body:has(.q-panel-sheet[data-open="true"]) .q-status-strip::after { opacity: 1; }
 }
 /* A chat that reaches its end doesn't drag the page along with it. */
 .q-thread { overscroll-behavior-y: contain; }
