@@ -239,7 +239,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 .q-panel-sheet[data-open="true"] > aside { transform: none; }
 /* Once slid away, the closed drawer is gone for clicks, Tab and screen readers too. */
 .q-panel-sheet[data-open="false"] > aside { visibility: hidden; transition: transform var(--q-slow) var(--q-ease), visibility 0s linear var(--q-slow); }
-.q-panel-sheet > .q-scrim { flex: 1; border: 0; background: rgba(23,24,29,.28); opacity: 0; transition: opacity var(--q-slow) ease; }
+.q-panel-sheet > .q-scrim { flex: 1; border: 0; background: rgba(23,24,29,.28); opacity: 0; transition: opacity var(--q-slow) ease; will-change: opacity; }
 .q-panel-sheet[data-open="true"] > .q-scrim { opacity: 1; }
 .q-main-shift { transition: padding-left var(--q-slow) var(--q-ease); }
 .q-show-panel { transition: opacity var(--q-mid) ease, transform var(--q-mid) var(--q-ease); }
@@ -336,17 +336,22 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
   .q-status-strip { display: block; position: fixed; top: 0; left: 0; right: 0; height: max(12px, env(safe-area-inset-top)); z-index: 25; pointer-events: none;
     /* Frosted, so the chat scrolls on up behind the clock like a native app. */
     background: color-mix(in srgb, var(--q-c-ffffff) 72%, transparent);
-    -webkit-backdrop-filter: blur(14px) saturate(1.6); backdrop-filter: blur(14px) saturate(1.6); }
+    -webkit-backdrop-filter: blur(14px) saturate(1.6); backdrop-filter: blur(14px) saturate(1.6);
+    transition: background-color var(--q-slow) ease; }
   /* With the chats drawer open the strip rises above it (the drawer alone is
      too narrow for Safari to treat as the top edge, so iOS blurred it). Its
-     left part slides in with the drawer in the drawer's colour; the rest dims
-     with the backdrop. */
+     left part slides in with the drawer in the drawer's colour; the rest takes
+     the backdrop's colour as it fades in. It's drawn above the backdrop, so it
+     carries the same tint itself instead of being dimmed twice. */
   .q-status-strip::before, .q-status-strip::after { content: ""; position: absolute; inset: 0; }
   .q-status-strip::before { right: auto; width: min(86vw, 330px); background: var(--q-c-fbfbfa); transform: translateX(-100%); transition: transform var(--q-slow) var(--q-ease); }
-  .q-status-strip::after { left: min(86vw, 330px); background: rgba(23,24,29,.28); opacity: 0; transition: opacity var(--q-slow) ease; }
-  body:has(.q-panel-sheet[data-open="true"]) .q-status-strip { z-index: 31; }
+  .q-status-strip::after { display: none; }
+  body:has(.q-panel-sheet[data-open="true"]) .q-status-strip {
+    z-index: 31; -webkit-backdrop-filter: none; backdrop-filter: none;
+    /* The backdrop over the page: rgba(23,24,29,.28) on the page colour. */
+    background: color-mix(in srgb, var(--q-c-ffffff) 72%, rgb(23 24 29));
+  }
   body:has(.q-panel-sheet[data-open="true"]) .q-status-strip::before { transform: none; }
-  body:has(.q-panel-sheet[data-open="true"]) .q-status-strip::after { opacity: 1; }
 }
 /* A chat that reaches its end doesn't drag the page along with it. */
 .q-thread { overscroll-behavior-y: contain; }
