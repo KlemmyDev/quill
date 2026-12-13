@@ -23,33 +23,6 @@ export function useScrolled(
 	}, []);
 }
 
-/** Phones: a plain back link at the top of a page. Hidden on larger screens. */
-export function PageBack({
-	label,
-	...link
-}: { label: string } & Pick<LinkProps, "to" | "params" | "search">) {
-	return (
-		<div className="q-show-phone q-pageback">
-			<Link {...(link as LinkProps)} className="q-row q-pageback-link">
-				<svg
-					width="22"
-					height="22"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke={C.ink}
-					strokeWidth="2.2"
-					strokeLinecap="round"
-					strokeLinejoin="round"
-					aria-hidden="true"
-				>
-					<path d="M15 5l-7 7 7 7" />
-				</svg>
-				{label}
-			</Link>
-		</div>
-	);
-}
-
 /** The nearest ancestor that scrolls. */
 function scrollParent(el: HTMLElement): HTMLElement | null {
 	for (let p = el.parentElement; p; p = p.parentElement) {

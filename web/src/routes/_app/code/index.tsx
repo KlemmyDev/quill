@@ -21,16 +21,29 @@ export const Route = createFileRoute("/_app/code/")({ component: CodeHome });
 export function CodeShell({
 	children,
 	home,
+	back,
 }: {
 	children: React.ReactNode;
 	home?: boolean;
+	/** Where the phone's floating back button goes. Code home goes to Chats;
+	 * other pages default to Code. */
+	back?: { to: string; label: string; params?: Record<string, string> };
 }) {
+	const to =
+		back ??
+		(home ? { to: "/chat", label: "Chats" } : { to: "/code", label: "Code" });
 	return (
 		<main
 			className="q-page-in"
 			style={{ flex: 1, minWidth: 0, overflowY: "auto", background: C.paper }}
 		>
-			{home && <FloatBack to="/chat" label="Chats" />}
+			<FloatBack
+				// biome-ignore lint/suspicious/noExplicitAny: a few known routes
+				to={to.to as any}
+				// biome-ignore lint/suspicious/noExplicitAny: see above
+				params={to.params as any}
+				label={to.label}
+			/>
 			<div
 				className="q-lib"
 				style={{ maxWidth: 920, margin: "0 auto", padding: "36px 28px 72px" }}

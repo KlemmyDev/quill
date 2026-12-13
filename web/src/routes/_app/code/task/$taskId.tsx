@@ -55,7 +55,13 @@ function TaskPage() {
 	const t = d.task;
 	const live = ACTIVE.includes(t.status);
 	return (
-		<CodeShell>
+		<CodeShell
+			back={{
+				to: "/code/$projectId",
+				params: { projectId: d.project.id },
+				label: d.project.name,
+			}}
+		>
 			<BackLink
 				to="/code/$projectId"
 				params={{ projectId: d.project.id }}

@@ -26,7 +26,7 @@ export function BackLink({
 			to={to as any}
 			// biome-ignore lint/suspicious/noExplicitAny: see above
 			params={params as any}
-			className="q-row"
+			className="q-row q-hide-phone"
 			style={{
 				display: "inline-flex",
 				alignItems: "center",

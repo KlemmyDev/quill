@@ -669,7 +669,7 @@ export function BackToChats({
 	return (
 		<Link
 			to={to}
-			className="q-row"
+			className={compact ? "q-row q-viewer-back" : "q-row"}
 			style={{
 				display: "inline-flex",
 				alignItems: "center",
