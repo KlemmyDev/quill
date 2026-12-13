@@ -74,7 +74,7 @@ export function PhoneBar({
 							aria-label={`Chat context, ${Math.round(pct)}% full`}
 							title={`Context ${Math.round(pct)}% full`}
 						>
-							<MiniRing pct={pct} size={20} />
+							<MiniRing pct={pct} size={22} />
 						</button>
 					)}
 					<Link
@@ -83,7 +83,7 @@ export function PhoneBar({
 						aria-label="New chat"
 						className="q-row q-phonebar-icon"
 					>
-						{Icon.pen({ size: 18, width: 1.9, color: C.ink })}
+						{Icon.pen({ size: 20, width: 1.9, color: C.ink })}
 					</Link>
 					<button
 						type="button"
@@ -92,7 +92,7 @@ export function PhoneBar({
 						className="q-row q-phonebar-icon"
 						onClick={() => setSheet(true)}
 					>
-						{Icon.more({ size: 18, width: 2.4, color: C.ink })}
+						{Icon.more({ size: 20, width: 2.4, color: C.ink })}
 					</button>
 				</div>
 			)}
