@@ -468,7 +468,7 @@ function Notifications() {
 								width: 16,
 								height: 16,
 								borderRadius: "50%",
-								background: "var(--q-c-ffffff)",
+								background: state === "on" ? C.surface : "#ffffff", // theme: keep (knob shows on both tracks)
 								transition: "left .2s var(--q-ease)",
 							}}
 						/>
