@@ -272,3 +272,7 @@ button:not(:disabled):not(.q-row):active { transform: scale(.97); }
   /* iOS zooms into any field under 16px; keep every one at 16px or more. */
   input, textarea, select { font-size: max(16px, 1em); }
 }
+
+.q-dark-row { transition: background var(--q-fast) ease; }
+@media (hover: hover) { .q-dark-row:hover { background: rgba(255,255,255,.08); } }
+.q-dark-row:active { background: rgba(255,255,255,.12); }

@@ -668,13 +668,14 @@ const soonTag: CSSProperties = {
 	marginLeft: "auto",
 	fontSize: 12,
 	fontWeight: 500,
-	color: C.quiet,
-	background: C.wash,
+	color: C.faint,
+	background: "rgba(255,255,255,.08)",
 	borderRadius: 999,
 	padding: "3px 9px",
 };
 
-/** The phone's stand-in for the rail: sections, settings, and who's signed in. */
+/** The phone's stand-in for the rail: the same dark block, with sections,
+ * settings, and who's signed in. */
 export function PhoneMenu({
 	user,
 	showCode,
@@ -686,25 +687,35 @@ export function PhoneMenu({
 		display: "flex",
 		alignItems: "center",
 		gap: 12,
-		minHeight: 48,
-		padding: "0 10px",
+		minHeight: 46,
+		padding: "0 12px",
 		borderRadius: 12,
 		textDecoration: "none",
-		color: C.ink,
+		color: "#fff",
 		fontSize: 16,
 	};
 	return (
-		<div
+		<nav
+			aria-label="Main"
 			className="q-show-phone"
 			style={{
 				display: "flex",
 				flexDirection: "column",
 				gap: 2,
-				borderTop: `1px solid ${C.line3}`,
-				marginTop: 10,
-				paddingTop: 10,
+				marginTop: 12,
+				padding: 8,
+				borderRadius: 18,
+				background: C.rail,
 			}}
 		>
+			<Link
+				to="/chat"
+				aria-current="page"
+				className="q-dark-row"
+				style={{ ...row, background: "rgba(255,255,255,.13)" }}
+			>
+				{Icon.chat({ size: 20, color: "#fff" })}Chats
+			</Link>
 			<span style={{ ...row, color: C.faint }} aria-disabled="true">
 				{Icon.grid({ size: 20, color: C.faint })}Artifacts
 				<span style={soonTag}>Coming soon</span>
@@ -715,10 +726,18 @@ export function PhoneMenu({
 					<span style={soonTag}>Coming soon</span>
 				</span>
 			)}
-			<Link to="/settings" className="q-row" style={row}>
-				{Icon.cog({ size: 20, color: C.quiet })}Settings
+			<Link to="/settings" className="q-dark-row" style={row}>
+				{Icon.cog({ size: 20, color: C.faint })}Settings
 			</Link>
-			<div style={{ ...row, gap: 12 }}>
+			<div
+				style={{
+					...row,
+					marginTop: 4,
+					paddingTop: 8,
+					borderTop: "1px solid rgba(255,255,255,.1)",
+					borderRadius: 0,
+				}}
+			>
 				<span
 					aria-hidden="true"
 					style={{
@@ -739,9 +758,9 @@ export function PhoneMenu({
 				<span style={{ flex: 1, fontWeight: 600 }}>{user.display_name}</span>
 				<Link
 					to="/signout"
-					className="q-row"
+					className="q-dark-row"
 					style={{
-						color: C.quiet,
+						color: C.faint,
 						fontSize: 14,
 						textDecoration: "none",
 						padding: "0 10px",
@@ -754,7 +773,7 @@ export function PhoneMenu({
 					Sign out
 				</Link>
 			</div>
-		</div>
+		</nav>
 	);
 }
 
