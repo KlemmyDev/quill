@@ -2,3 +2,6 @@
 quill-data/
 .env
 .DS_Store
+
+# Local test harness configs
+web/.statsharness/
