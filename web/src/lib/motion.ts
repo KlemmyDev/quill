@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 /**
  * Keep something on screen long enough to animate out.
@@ -71,4 +71,39 @@ export function useTween(target: number, ms = 500): number {
 		return () => cancelAnimationFrame(raf);
 	}, [target, ms]);
 	return shown;
+}
+
+/**
+ * Moving to another page already crossfades (a view transition). Entrance
+ * animations on the new page (rising messages, springing glass buttons,
+ * sliding sub-pages) would play underneath it and look like flicker, so
+ * when the page changes, jump the ones that just started to their end.
+ * Endless ones (spinners, the aura) keep going; the first load still
+ * animates.
+ */
+export function useSettleOnNavigate(key: string) {
+	const first = useRef(true);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: run when the page changes
+	useLayoutEffect(() => {
+		if (first.current) {
+			first.current = false;
+			return;
+		}
+		settleEntrances();
+		// Parts that mount a moment later (a nested page) settle too.
+		const raf = requestAnimationFrame(settleEntrances);
+		return () => cancelAnimationFrame(raf);
+	}, [key]);
+}
+
+function settleEntrances() {
+	if (typeof document === "undefined" || !document.getAnimations) return;
+	for (const a of document.getAnimations()) {
+		if (!(a instanceof CSSAnimation)) continue;
+		const t = a.effect?.getComputedTiming();
+		if (!t || t.iterations === Number.POSITIVE_INFINITY) continue;
+		// Only ones that have just begun: not something already mid-way.
+		if (Number(a.currentTime ?? 0) > 150) continue;
+		a.finish();
+	}
 }

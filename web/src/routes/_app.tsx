@@ -4,6 +4,7 @@ import { InstallTip } from "#/components/InstallTip";
 import { Resting } from "#/components/Resting";
 import { Rail } from "#/components/shell";
 import { api } from "#/lib/api";
+import { useSettleOnNavigate } from "#/lib/motion";
 import { usePushPresence } from "#/lib/push";
 import { requireReady, useMe } from "#/lib/session";
 import { useKeyboardHeight } from "#/lib/viewport";
@@ -20,6 +21,7 @@ function AppShell() {
 	const kid = me.role === "kid";
 	useKeyboardHeight();
 	usePushPresence();
+	useSettleOnNavigate(pathname);
 	const { data: time } = useQuery({
 		queryKey: ["myTime"],
 		queryFn: api.myTime,
