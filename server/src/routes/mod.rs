@@ -14,6 +14,7 @@ mod chats;
 mod files;
 mod limits;
 mod memory;
+mod mesh;
 mod model;
 mod skills;
 mod tuning;
@@ -30,6 +31,7 @@ mod updates;
 mod users;
 
 pub use updates::auto_loop as updates_auto_loop;
+pub(crate) use chats::generate_for_mesh;
 
 pub fn router(state: AppState) -> Router {
     let api = Router::new()
@@ -48,6 +50,9 @@ pub fn router(state: AppState) -> Router {
         .route("/push/unsubscribe", post(push::unsubscribe))
         .route("/push/presence", post(push::presence))
         .route("/push/test", post(push::test))
+        .route("/mesh", get(mesh::get))
+        .route("/mesh/code", post(mesh::code))
+        .route("/mesh/links/{key}", axum::routing::delete(mesh::unlink))
         .route("/auth/password", post(auth::change_password))
         .route("/auth/about", get(auth::get_about).put(auth::put_about))
         // memory notes

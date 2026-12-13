@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { ErrorBox } from "#/components/form";
 import { Avatar, C, RoleBadge } from "#/components/shell";
 import { ApiError, api } from "#/lib/api";
+import { type MeshLink, meshCode, meshStatus, meshUnlink } from "#/lib/mesh";
 import {
 	disablePush,
 	enablePush,
@@ -12,6 +13,7 @@ import {
 	pushState,
 	testPush,
 } from "#/lib/push";
+import { ago } from "#/lib/server";
 import { meQuery, useMe } from "#/lib/session";
 import { setTheme, type ThemeChoice, useTheme } from "#/lib/theme";
 
@@ -301,6 +303,8 @@ function Account() {
 
 				<Notifications />
 
+				{!kid && <MeshRadio />}
+
 				<Row
 					label="Data"
 					hint={
@@ -485,6 +489,132 @@ function Notifications() {
 					>
 						Send a test
 					</button>
+				)}
+			</div>
+		</Row>
+	);
+}
+
+/** MeshChats: link a MeshCore radio, so this person can message Quill off-grid. */
+function MeshRadio() {
+	const qc = useQueryClient();
+	const [code, setCode] = useState<{ code: string; until: number } | null>(
+		null,
+	);
+	const [note, setNote] = useState<string | null>(null);
+	const [busy, setBusy] = useState(false);
+	const { data } = useQuery({
+		queryKey: ["mesh"],
+		queryFn: meshStatus,
+		// While a code is showing, look for the new radio every few seconds.
+		refetchInterval: code ? 4000 : false,
+	});
+	// The radios linked when the code was made, to spot the new one.
+	const [known, setKnown] = useState<Set<string> | null>(null);
+
+	useEffect(() => {
+		if (!code || !data || !known) return;
+		if (data.links.some((l) => !known.has(l.key))) {
+			setCode(null);
+			setNote("Linked. Send the Quill node a question any time.");
+		} else if (Date.now() > code.until) {
+			setCode(null);
+			setNote("That code ran out. Get a new one when you're ready.");
+		}
+	}, [code, data, known]);
+
+	if (!data?.enabled) return null;
+
+	async function link() {
+		setBusy(true);
+		setNote(null);
+		try {
+			const r = await meshCode();
+			setKnown(new Set(data?.links.map((l) => l.key)));
+			setCode({ code: r.code, until: Date.now() + r.expires_in * 1000 });
+		} catch (e) {
+			setNote(e instanceof ApiError ? e.message : "Couldn't get a code.");
+		} finally {
+			setBusy(false);
+		}
+	}
+	async function unlink(l: MeshLink) {
+		setNote(null);
+		try {
+			await meshUnlink(l.key);
+			await qc.invalidateQueries({ queryKey: ["mesh"] });
+		} catch (e) {
+			setNote(e instanceof ApiError ? e.message : "Couldn't unlink it.");
+		}
+	}
+
+	const hint =
+		note ??
+		(code
+			? "From your radio, send this code as a direct message to the Quill node. It works once, for 10 minutes."
+			: "Message Quill from a MeshCore radio when there's no Wi-Fi or signal. Answers come back in one short message and appear in your chats here.");
+
+	return (
+		<Row label="Mesh radio" hint={hint}>
+			<div style={{ display: "grid", gap: 10 }}>
+				{data.links.map((l) => (
+					<div
+						key={l.key}
+						style={{
+							display: "flex",
+							gap: 10,
+							alignItems: "center",
+							flexWrap: "wrap",
+						}}
+					>
+						<span style={{ fontSize: 15 }}>
+							Radio{" "}
+							<span style={{ fontFamily: "ui-monospace, monospace" }}>
+								{l.key}
+							</span>
+						</span>
+						<span style={{ fontSize: 13, color: C.quiet }}>
+							{l.last_heard
+								? `last heard ${ago(l.last_heard)}`
+								: `linked ${ago(l.linked_at)}`}
+						</span>
+						<button
+							type="button"
+							className="q-btn"
+							style={{ ...quietBtn, minHeight: 36 }}
+							onClick={() => unlink(l)}
+							aria-label={`Unlink radio ${l.key}`}
+						>
+							Unlink
+						</button>
+					</div>
+				))}
+				{code ? (
+					<output
+						aria-live="polite"
+						style={{
+							display: "block",
+							fontFamily: "ui-monospace, monospace",
+							fontSize: 28,
+							fontWeight: 600,
+							letterSpacing: "0.15em",
+							color: C.ink,
+						}}
+					>
+						{code.code}
+					</output>
+				) : (
+					<div>
+						<button
+							type="button"
+							className="q-btn"
+							style={quietBtn}
+							onClick={link}
+							disabled={busy}
+						>
+							{data.links.length ? "Link another radio" : "Link a radio"}
+						</button>
+					</div>
 				)}
 			</div>
 		</Row>

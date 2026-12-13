@@ -75,12 +75,7 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(memory::dedupe_all(state.cfg.data_dir.clone()));
     tokio::spawn(backup::nightly(state.db.clone(), state.cfg.data_dir.clone()));
     if let Some(device) = cfg.mesh_device.clone() {
-        let echo_to = match cfg.mesh_echo_key.as_deref().map(mesh::parse_key_prefix) {
-            Some(Ok(k)) => Some(k),
-            Some(Err(e)) => anyhow::bail!("QUILL_MESH_ECHO_KEY {e}"),
-            None => None,
-        };
-        mesh::spawn(device, echo_to);
+        mesh::start(state.clone(), device);
     }
     let app = routes::router(state.clone()).merge(web::router(&cfg));
 

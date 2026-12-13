@@ -30,18 +30,36 @@ const ASKS: &str = "\n\nWhen you need the person's answer before you can help we
 /// Added when the person pressed "Make an artifact".
 pub const MAKE_ARTIFACT: &str = "The person wants an artifact for this: make one.";
 
+/// For replies sent over a MeshCore radio: each message holds 160 bytes and
+/// every extra one costs airtime on a mesh shared with the neighbours.
+const MESH: &str = "You are answering over a slow radio link. Reply in plain text: no Markdown, \
+    no lists, no emoji, no links. Use one or two short sentences, under 140 characters if you \
+    can. Lead with the answer. If the question needs a long answer, give the most useful part \
+    and say they can ask for more in the Quill app.";
+
 pub fn system_prompt(user: &User, today: &str, about: Option<&str>) -> String {
+    system_prompt_for(user, today, about, false)
+}
+
+/// `mesh`: the reply goes over a MeshCore radio, so it must be tiny and plain.
+pub fn system_prompt_for(user: &User, today: &str, about: Option<&str>, mesh: bool) -> String {
     let mut p = format!(
         "You are Quill, the family's own AI assistant. You run on the family's home \
          server, so nothing said here leaves the house. You are talking with {name}. \
-         Today is {today}.\n\n\
-         Be warm, clear and brief. Use Markdown when it helps: short lists, tables, code blocks. \
-         If a request is unclear, ask before a long answer. \
-         If you are not sure of a fact, say so rather than guess.",
+         Today is {today}.\n\n",
         name = user.display_name,
     );
-    p.push_str(ARTIFACTS);
-    p.push_str(ASKS);
+    if mesh {
+        p.push_str(MESH);
+    } else {
+        p.push_str(
+            "Be warm, clear and brief. Use Markdown when it helps: short lists, tables, code blocks. \
+             If a request is unclear, ask before a long answer. \
+             If you are not sure of a fact, say so rather than guess.",
+        );
+        p.push_str(ARTIFACTS);
+        p.push_str(ASKS);
+    }
     if user.role == Role::Kid {
         let age = user.age.map(|a| format!(" who is {a} years old")).unwrap_or_default();
         p.push_str(&format!(
@@ -123,6 +141,15 @@ mod tests {
         assert!(!leo.early_reader(), "a parent's choice wins over age");
         let emma = u(Role::Kid, None);
         assert!(!system_prompt(&emma, "Monday", None).contains("read out loud"));
+    }
+
+    #[test]
+    fn mesh_replies_drop_markdown_artifacts_and_asks() {
+        let mesh = system_prompt_for(&u(Role::Parent, None), "Monday", Some("Vegetarian."), true);
+        assert!(mesh.contains("slow radio link") && mesh.contains("Vegetarian."));
+        assert!(!mesh.contains("Markdown when it helps") && !mesh.contains("<artifact") && !mesh.contains("<ask"));
+        let app = system_prompt(&u(Role::Parent, None), "Monday", None);
+        assert!(app.contains("Markdown when it helps") && !app.contains("radio"));
     }
 
     #[test]

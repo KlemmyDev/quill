@@ -32,9 +32,6 @@ pub struct Config {
     /// A MeshCore companion radio on USB serial, e.g.
     /// /dev/serial/by-id/usb-…  Unset: MeshChats is off.
     pub mesh_device: Option<PathBuf>,
-    /// While MeshChats is being built: DMs from this public key (hex, at least
-    /// its first 12 characters) are echoed back. Others are only logged.
-    pub mesh_echo_key: Option<String>,
 }
 
 impl Config {
@@ -57,7 +54,6 @@ impl Config {
             updater_unit: PathBuf::from(env("QUILL_UPDATER_UNIT", "/etc/systemd/system/quill-updater.path")),
             github_client_id: std::env::var("QUILL_GITHUB_CLIENT_ID").ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
             mesh_device: std::env::var("QUILL_MESH_DEVICE").ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).map(PathBuf::from),
-            mesh_echo_key: std::env::var("QUILL_MESH_ECHO_KEY").ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
         }))
     }
 }
