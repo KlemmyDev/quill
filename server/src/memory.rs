@@ -409,7 +409,7 @@ fn looks_sensitive(s: &str) -> bool {
 
 /// Learn from one exchange. Runs in the background after a reply; gives up
 /// quietly if the model stays busy, so it never slows anyone's chat down.
-pub async fn learn(s: AppState, user: User, user_text: String, reply_text: String) {
+pub async fn learn(s: AppState, user: User, user_text: String, reply_text: String, message_id: String) {
     if user_text.trim().len() < 12 || !auto_learn(&s, &user.id).await {
         return;
     }
@@ -460,6 +460,7 @@ pub async fn learn(s: AppState, user: User, user_text: String, reply_text: Strin
         tracing::debug!(user = %user.username, "memory: no usable proposal");
         return;
     };
+    let mut saved_notes: Vec<serde_json::Value> = vec![];
     for a in proposal.actions.into_iter().take(2) {
         if a.title.trim().is_empty() || a.text.trim().is_empty() || looks_sensitive(&a.text) || looks_sensitive(&a.title) {
             continue;
@@ -493,6 +494,7 @@ pub async fn learn(s: AppState, user: User, user_text: String, reply_text: Strin
         };
         match save(&dir, note).await {
             Ok(n) => {
+                saved_notes.push(serde_json::json!({ "id": n.id, "title": n.title, "topic": n.topic, "new": existing.is_none() }));
                 tracing::info!(user = %user.username, note = %n.id, "memory: learned");
                 store::audit(&s.db, Some(&user.id), "memory.learned", Some(&n.id), None).await;
             }
@@ -500,6 +502,14 @@ pub async fn learn(s: AppState, user: User, user_text: String, reply_text: Strin
         }
     }
     prune(&dir).await;
+    // Show it on the reply: "Saved to memory: …".
+    if !saved_notes.is_empty() {
+        let _ = sqlx::query("UPDATE messages SET learned = ? WHERE id = ?")
+            .bind(serde_json::Value::Array(saved_notes).to_string())
+            .bind(&message_id)
+            .execute(&s.db)
+            .await;
+    }
 }
 
 /// Lowercase words only, so "Dinner preferences" and "dinner  preferences!" match.

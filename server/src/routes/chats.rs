@@ -391,7 +391,7 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
     let context: String = msgs.iter().rev().skip(1).take(4).map(|m| m.content.chars().take(600).collect::<String>()).collect::<Vec<_>>().join(" ");
     let notes = memory::list(&memory::dir(&s.cfg.data_dir, &user.username)).await;
     let picked = memory::select(&notes, &latest, &context);
-    let used: Vec<Value> = picked.iter().map(|n| json!({ "id": n.id, "title": n.title })).collect();
+    let used: Vec<Value> = picked.iter().map(|n| json!({ "id": n.id, "title": n.title, "topic": n.topic })).collect();
     if let Some(block) = memory::prompt_block(&user.display_name, &picked) {
         system.push_str("\n\n");
         system.push_str(&block);
@@ -501,7 +501,7 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     let saved = save_reply(s, chat_id, &text, &reasoning, status, usage, used_json.as_deref()).await?;
     if !stopped {
         // Learn from this exchange in the background, once the slot is free.
-        tokio::spawn(memory::learn(s.clone(), user.clone(), latest, text.clone()));
+        tokio::spawn(memory::learn(s.clone(), user.clone(), latest, text.clone(), saved.id.clone()));
         // Getting full: sum up the older part so the chat can keep going.
         let reply_tokens = text.len().div_ceil(CHARS_PER_TOKEN) as i64;
         let used_tokens = usage.map(|(p, c)| p + c).unwrap_or(0).max(full_tokens + reply_tokens);

@@ -6,6 +6,7 @@ import { ErrorBox } from "#/components/form";
 import { C, Icon } from "#/components/shell";
 import { ApiError, api, type MemoryNote } from "#/lib/api";
 import { useMe } from "#/lib/session";
+import { TOPICS, topicStyle } from "#/lib/topics";
 
 // Matched to canvas QMemory ("What Quill remembers").
 
@@ -13,20 +14,34 @@ export const Route = createFileRoute("/_app/settings/memory")({
 	component: MemoryPage,
 });
 
-const TOPIC_LABEL: Record<string, string> = {
-	food: "Food",
-	school: "School",
-	family: "Family",
-	home: "Home",
-	work: "Work",
-	tech: "Tech",
-	health: "Health",
-	hobbies: "Hobbies",
-	travel: "Travel",
-	money: "Money",
-	style: "How I like answers",
-	other: "Other",
-};
+const TOPIC_LABEL: Record<string, string> = Object.fromEntries(
+	Object.entries(TOPICS).map(([k, v]) => [k, v.label]),
+);
+
+function TopicPill({ topic }: { topic: string }) {
+	const t = topicStyle(topic);
+	return (
+		<span
+			style={{
+				display: "inline-flex",
+				alignItems: "center",
+				gap: 6,
+				background: t.soft,
+				color: t.ink,
+				border: `1px solid ${t.line}`,
+				borderRadius: 999,
+				padding: "1px 9px 1px 7px",
+				fontWeight: 600,
+				fontSize: 12,
+			}}
+		>
+			<span
+				style={{ width: 7, height: 7, borderRadius: "50%", background: t.dot }}
+			/>
+			{t.label}
+		</span>
+	);
+}
 
 const iconBtn = {
 	width: 34,
@@ -450,8 +465,18 @@ function NoteRow({
 				<br />
 				<span style={{ fontSize: 14, color: C.ink3 }}>{note.text}</span>
 				<br />
-				<span style={{ fontSize: 12.5, color: C.quiet }}>
-					{TOPIC_LABEL[note.topic] ?? "Other"} ·{" "}
+				<span
+					style={{
+						display: "inline-flex",
+						alignItems: "center",
+						gap: 8,
+						flexWrap: "wrap",
+						marginTop: 6,
+						fontSize: 12.5,
+						color: C.quiet,
+					}}
+				>
+					<TopicPill topic={note.topic} />
 					{note.source === "learned" ? "Learned by Quill" : "Added by you"} ·{" "}
 					{when(note.updated)}
 				</span>

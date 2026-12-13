@@ -294,3 +294,11 @@ button:not(:disabled):not(.q-row):active { transform: scale(.97); }
 }
 @keyframes q-subpage-in { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .q-subpage { animation: none !important; } }
+
+/* Memory chips: a soft glow when Quill has just saved something. */
+@keyframes q-mem-glow { 0% { box-shadow: 0 0 0 0 rgba(47,158,106,.45); } 70% { box-shadow: 0 0 0 9px rgba(47,158,106,0); } 100% { box-shadow: 0 0 0 0 rgba(47,158,106,0); } }
+.q-mem-new { animation: q-scale-in .35s var(--q-ease) both, q-mem-glow 1.6s ease-out .35s 2; }
+@media (max-width: 640px) {
+	.q-mem-pop { position: fixed !important; left: 12px !important; right: 12px !important; top: auto !important; bottom: max(12px, env(safe-area-inset-bottom)) !important; width: auto !important; z-index: 60 !important; transform-origin: bottom center !important; }
+}
+@media (prefers-reduced-motion: reduce) { .q-mem-new { animation: none; } }

@@ -5,11 +5,12 @@ import remarkGfm from "remark-gfm";
 import {
 	attachmentsOf,
 	carriedFrom,
+	learnedMemories,
 	type Message,
-	type UsedMemory,
 	usedMemories,
 } from "#/lib/api";
 import type { LiveReply } from "#/lib/streams";
+import { MemoryChips } from "./MemoryChips";
 import { attachmentDetail, C, FileChip, Icon } from "./shell";
 
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
@@ -166,9 +167,10 @@ export function AssistantMessage({
 }) {
 	return (
 		<div data-mid={m.id} style={{ fontSize: 16, lineHeight: 1.6 }}>
-			<MemoryLine used={usedMemories(m)} />
+			<MemoryChips used={usedMemories(m)} where="top" />
 			{m.reasoning && <Thought text={m.reasoning} />}
 			{m.content && <Markdown text={m.content} />}
+			<MemoryChips learned={learnedMemories(m)} where="bottom" />
 			{m.status === "stopped" && (
 				<p style={{ margin: "8px 0 0", fontSize: 13, color: C.quiet }}>
 					You stopped this reply.
@@ -455,7 +457,7 @@ export function LiveMessage({
 			className="q-in"
 			style={{ fontSize: 16, lineHeight: 1.6 }}
 		>
-			<MemoryLine used={reply.memories ?? []} />
+			<MemoryChips used={reply.memories ?? []} where="top" />
 			{reply.reasoning && <Thought text={reply.reasoning} live={!reply.text} />}
 			{reply.text ? (
 				<div className="caret">
@@ -625,54 +627,5 @@ function IconButton({
 		>
 			{children}
 		</button>
-	);
-}
-
-/** "Used 2 memories: Dinner preferences, Soccer days", linking to the notes. */
-function MemoryLine({ used }: { used: UsedMemory[] }) {
-	if (used.length === 0) return null;
-	return (
-		<Link
-			to="/settings/memory"
-			title="Notes Quill remembered for this reply. Open to see or change them."
-			style={{
-				display: "inline-flex",
-				alignItems: "center",
-				gap: 6,
-				marginBottom: 8,
-				fontSize: 13,
-				color: C.quiet,
-				textDecoration: "none",
-				background: C.paper,
-				border: `1px solid ${C.line}`,
-				borderRadius: 999,
-				padding: "3px 10px 3px 8px",
-				maxWidth: "100%",
-			}}
-		>
-			<svg
-				width="14"
-				height="14"
-				viewBox="0 0 24 24"
-				fill="none"
-				stroke={C.quiet}
-				strokeWidth="2"
-				strokeLinecap="round"
-				strokeLinejoin="round"
-				aria-hidden="true"
-				style={{ flex: "none" }}
-			>
-				<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" />
-			</svg>
-			<span
-				style={{
-					whiteSpace: "nowrap",
-					overflow: "hidden",
-					textOverflow: "ellipsis",
-				}}
-			>
-				Remembered {used.map((u) => u.title).join(", ")}
-			</span>
-		</Link>
 	);
 }

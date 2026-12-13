@@ -34,6 +34,8 @@ export interface Message {
 	created_at: number;
 	/** JSON list of {id, title} for the memory notes sent with this reply. */
 	memories: string | null;
+	/** JSON list of memory notes Quill saved after this reply. */
+	learned?: string | null;
 	/** JSON list of files sent with this message (or, on a "system" summary,
 	 * {from, title} of the chat it carried on from). */
 	attachments: string | null;
@@ -129,7 +131,18 @@ export interface MemoryNote {
 export type NoteInput = Pick<MemoryNote, "title" | "text"> &
 	Partial<Pick<MemoryNote, "topic" | "keywords" | "always">>;
 
-export type UsedMemory = { id: string; title: string };
+export type UsedMemory = { id: string; title: string; topic?: string };
+
+export function learnedMemories(
+	m: Message,
+): (UsedMemory & { new?: boolean })[] {
+	if (!m.learned) return [];
+	try {
+		return JSON.parse(m.learned);
+	} catch {
+		return [];
+	}
+}
 
 export function usedMemories(m: Message): UsedMemory[] {
 	if (!m.memories) return [];

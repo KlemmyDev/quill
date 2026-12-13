@@ -159,6 +159,13 @@ export async function startReply(
 							}
 							case "done":
 								appendMessage(e.message);
+								// Quill may save a memory note once the reply is in: look again
+								// shortly so "Saved to memory" appears on this reply.
+								for (const ms of [4000, 12000])
+									setTimeout(
+										() => void qc.invalidateQueries({ queryKey: key }),
+										ms,
+									);
 								if (e.context) lastContext.set(chatId, e.context);
 								live.delete(chatId);
 								emit();

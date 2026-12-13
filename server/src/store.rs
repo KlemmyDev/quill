@@ -279,6 +279,8 @@ pub struct Message {
     pub memories: Option<String>,
     /// JSON list of the files sent with this message.
     pub attachments: Option<String>,
+    /// JSON list of memory notes Quill saved after this reply.
+    pub learned: Option<String>,
 }
 
 pub async fn list_chats(db: &SqlitePool, user_id: &str, q: Option<&str>) -> sqlx::Result<Vec<Chat>> {

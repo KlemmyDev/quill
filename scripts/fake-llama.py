@@ -80,9 +80,14 @@ def handler(args):
             if "memory notes" in system:
                 # Quill asking what to remember: a dinner chat teaches one note.
                 learned = "mushroom" in last.lower()
+                soccer = "soccer" in last.lower()
                 text = json.dumps({"actions": [{"id": None, "title": "Dinner preferences", "topic": "food",
                                                 "keywords": ["dinner", "meals", "recipes", "mushrooms"],
-                                                "text": "One of the kids won't eat mushrooms. Weeknight dinners under 40 minutes."}]} if learned else {"actions": []})
+                                                "text": "One of the kids won't eat mushrooms. Weeknight dinners under 40 minutes."}]} if learned
+                                  else {"actions": [{"id": None, "title": "Soccer days", "topic": "family",
+                                                     "keywords": ["soccer", "emma", "tuesday", "thursday"],
+                                                     "text": "Emma has soccer practice on Tuesdays and Thursdays at 5pm."}]} if soccer
+                                  else {"actions": []})
             elif "dinner" in last.lower():
                 text = REPLY
             else:
