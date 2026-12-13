@@ -4,7 +4,9 @@ import { InstallTip } from "#/components/InstallTip";
 import { Resting } from "#/components/Resting";
 import { Rail } from "#/components/shell";
 import { api } from "#/lib/api";
+import { usePushPresence } from "#/lib/push";
 import { requireReady, useMe } from "#/lib/session";
+import { useKeyboardHeight } from "#/lib/viewport";
 
 export const Route = createFileRoute("/_app")({
 	beforeLoad: ({ context }) => requireReady(context.queryClient),
@@ -15,6 +17,8 @@ function AppShell() {
 	const me = useMe();
 	const { pathname } = useLocation();
 	const kid = me.role === "kid";
+	useKeyboardHeight();
+	usePushPresence();
 	const { data: time } = useQuery({
 		queryKey: ["myTime"],
 		queryFn: api.myTime,
@@ -27,7 +31,7 @@ function AppShell() {
 	return (
 		<div
 			style={{
-				height: "100dvh",
+				height: "var(--q-app-h, 100dvh)",
 				display: "flex",
 				overflow: "hidden",
 				background: "#fff",
@@ -51,6 +55,9 @@ function AppShell() {
 				<Outlet />
 			</div>
 			<InstallTip />
+			{/* Phones: a solid strip behind the status bar. Without something solid
+			    at the top edge, iOS 26 paints a blurred white haze there. */}
+			<div className="q-status-strip" aria-hidden="true" />
 		</div>
 	);
 }

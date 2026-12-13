@@ -5,6 +5,13 @@ import { useEffect, useState } from "react";
 import { ErrorBox } from "#/components/form";
 import { Avatar, C, RoleBadge } from "#/components/shell";
 import { ApiError, api } from "#/lib/api";
+import {
+	disablePush,
+	enablePush,
+	type PushState,
+	pushState,
+	testPush,
+} from "#/lib/push";
 import { meQuery, useMe } from "#/lib/session";
 
 // Matched to canvas QAccount ("6 · Settings").
@@ -282,6 +289,8 @@ function Account() {
 					/>
 				</Row>
 
+				<Notifications />
+
 				<Row
 					label="Data"
 					hint={
@@ -357,6 +366,118 @@ function Account() {
 				</div>
 			</div>
 		</main>
+	);
+}
+
+/** "Tell me when a reply is ready", for this device. */
+function Notifications() {
+	const [state, setState] = useState<PushState | null>(null);
+	const [busy, setBusy] = useState(false);
+	const [note, setNote] = useState<string | null>(null);
+	useEffect(() => {
+		void pushState().then(setState);
+	}, []);
+	if (state === null || state === "unsupported") return null;
+
+	async function toggle() {
+		setBusy(true);
+		setNote(null);
+		try {
+			setState(state === "on" ? await disablePush() : await enablePush());
+		} catch (e) {
+			setNote(
+				e instanceof ApiError
+					? e.message
+					: "This device couldn't turn notifications on.",
+			);
+		} finally {
+			setBusy(false);
+		}
+	}
+	async function test() {
+		setNote(null);
+		const r = await testPush().catch(() => ({ sent: 0 }));
+		setNote(
+			r.sent ? "Sent. It should arrive in a moment." : "Nothing was sent.",
+		);
+	}
+
+	const hint = {
+		"needs-install":
+			"On iPhone and iPad, add Quill to your Home Screen first (Share, then Add to Home Screen), then open it from there.",
+		"needs-https":
+			"Notifications need Quill to be opened over https (a secure address).",
+		blocked:
+			"Notifications are blocked for Quill. Allow them in this device's settings, then come back.",
+		off: "Get a notification when Quill finishes a reply while you're away from the app. Just for this device.",
+		on: "On for this device. You'll only hear from Quill when you're not looking at it.",
+	}[state];
+	const canToggle = state === "on" || state === "off";
+
+	return (
+		<Row label="Notifications" hint={note ?? hint}>
+			<div
+				style={{
+					display: "flex",
+					gap: 10,
+					flexWrap: "wrap",
+					alignItems: "center",
+				}}
+			>
+				<button
+					type="button"
+					role="switch"
+					aria-checked={state === "on"}
+					disabled={!canToggle || busy}
+					onClick={toggle}
+					className="q-btn"
+					style={{
+						...quietBtn,
+						display: "inline-flex",
+						alignItems: "center",
+						gap: 10,
+						opacity: canToggle ? 1 : 0.5,
+					}}
+				>
+					<span
+						aria-hidden="true"
+						style={{
+							width: 34,
+							height: 20,
+							borderRadius: 999,
+							background: state === "on" ? C.ink : "#d6d6d0",
+							position: "relative",
+							transition: "background-color .2s",
+							flex: "none",
+						}}
+					>
+						<span
+							style={{
+								position: "absolute",
+								top: 2,
+								left: state === "on" ? 16 : 2,
+								width: 16,
+								height: 16,
+								borderRadius: "50%",
+								background: "#fff",
+								transition: "left .2s var(--q-ease)",
+							}}
+						/>
+					</span>
+					Tell me when a reply is ready
+				</button>
+				{state === "on" && (
+					<button
+						type="button"
+						className="q-btn"
+						style={quietBtn}
+						onClick={test}
+					>
+						Send a test
+					</button>
+				)}
+			</div>
+		</Row>
 	);
 }
 

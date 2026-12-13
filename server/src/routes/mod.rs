@@ -15,6 +15,7 @@ mod files;
 mod limits;
 mod memory;
 mod model;
+mod push;
 mod setup;
 mod sharing;
 mod code;
@@ -35,6 +36,11 @@ pub fn router(state: AppState) -> Router {
         .route("/auth/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))
         .route("/auth/me", get(auth::me))
+        .route("/push/key", get(push::key))
+        .route("/push/subscribe", post(push::subscribe))
+        .route("/push/unsubscribe", post(push::unsubscribe))
+        .route("/push/presence", post(push::presence))
+        .route("/push/test", post(push::test))
         .route("/auth/password", post(auth::change_password))
         .route("/auth/about", get(auth::get_about).put(auth::put_about))
         // memory notes

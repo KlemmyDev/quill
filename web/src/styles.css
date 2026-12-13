@@ -27,6 +27,8 @@
 }
 
 html, body { min-height: 100%; }
+/* Safari takes the colour behind its bars from the page: say white. */
+html { background: #fff; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 button { font: inherit; cursor: pointer; }
 button:disabled { cursor: default; }
 body {
@@ -272,6 +274,16 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 .q-latest[data-state="closed"] { opacity: 0; transform: translate(-50%, 8px) scale(.92); pointer-events: none; }
 .q-latest[data-state="open"] { opacity: 1; transform: translate(-50%, 0); }
 @media (prefers-reduced-motion: reduce) { .q-bars i { animation: none; transform: scaleY(.7); } }
+
+/* Behind the status bar on phones (see _app.tsx). Under the chats drawer,
+   which turns it dark to match while it's open. */
+.q-status-strip { display: none; }
+@media (max-width: 640px) {
+  .q-status-strip { display: block; position: fixed; top: 0; left: 0; right: 0; height: max(1px, env(safe-area-inset-top)); background: #fff; z-index: 25; pointer-events: none; transition: background-color var(--q-slow) var(--q-ease); }
+  body:has(.q-panel-sheet[data-open="true"]) .q-status-strip { background: #17181d; }
+}
+/* A chat that reaches its end doesn't drag the page along with it. */
+.q-thread { overscroll-behavior-y: contain; }
 
 /* ---------- phones ---------- */
 @media (min-width: 641px) { .q-show-phone { display: none !important; } }

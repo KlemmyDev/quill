@@ -585,6 +585,8 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     let status = if stopped { "stopped" } else { "done" };
     let saved = save_reply(s, &user.id, chat_id, &text, &reasoning, status, usage, used_json.as_deref(), steps_json.as_deref()).await?;
     if !stopped {
+        // Their phone or another tab buzzes, unless Quill is on their screen.
+        tokio::spawn(crate::push::reply_ready(s.clone(), user.id.clone(), chat_id.to_string(), saved.content.clone()));
         // Learn from this exchange in the background, once the slot is free.
         tokio::spawn(memory::learn(s.clone(), user.clone(), latest, saved.content.clone(), saved.id.clone()));
         // Getting full: sum up the older part so the chat can keep going.
