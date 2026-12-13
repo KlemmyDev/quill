@@ -287,6 +287,11 @@ message box.
   WattsMyPower's `/healthz`, fills in the address, and links to the page in
   WattsMyPower where you make a key for Quill. Its tools only read, so they're
   all Look tools.
+- **Home Hub:** the family's fridge screen. Turn on Settings → Apps → AI
+  assistant on the hub, then paste its address (the hub's own address is
+  enough; Quill adds `/mcp`) and key. Quill can then read the calendar,
+  dinners, shopping list, pantry and countdowns, and add events, dinner ideas,
+  plans, shopping and countdowns. Deleting events starts Off.
 - **Rules per tool:** Allow runs straight away, Ask shows an approval card in
   the chat (Allow once / Always allow / Deny), Off is blocked. New tools start
   as Look → Allow, Change → Ask, Dangerous → Off.
