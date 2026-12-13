@@ -177,7 +177,7 @@ export function ContextViewer({
 			{data ? (
 				<Body
 					writing={(writing ?? 0) * scale}
-					data={scaled(data, scale)}
+					data={data.measured ? data : scaled(data, scale)}
 					onClose={onClose}
 					onJump={() => {
 						onJump?.();
@@ -881,7 +881,11 @@ function CountUp({ value }: { value: number }) {
 	return <>{fmt(useTween(value, 600))}</>;
 }
 
-/** The breakdown in the model's units, so it agrees with the ring. */
+/**
+ * Before the model has counted anything in this chat the breakdown is
+ * Quill's rough estimate: bring it in line with the ring. (Once it has,
+ * the server already matches the sizes to the model's count.)
+ */
 function scaled(data: ContextView, k: number): ContextView {
 	if (k === 1) return data;
 	const r = (n: number) => Math.round(n * k);
