@@ -133,9 +133,13 @@ pub async fn test(State(s): State<AppState>, ReadyUser(who): ReadyUser, Json(b):
 
 /// Public and cheap: lets the sign-in screen show "Model ready" without an
 /// account. Says only whether the model answers, nothing about it.
+///
+/// Asks `/v1/models` rather than `/health`: llama-server answers `/health`
+/// without the API key, so a wrong key would still look ready. `/v1/models`
+/// needs the key, and returns 503 while the model is still loading.
 pub async fn health(State(s): State<AppState>) -> AppResult<Json<serde_json::Value>> {
     let m = store::model_settings(&s.db, &s.cfg).await?;
-    let url = format!("{}/health", m.base_url.trim_end_matches('/'));
+    let url = format!("{}/v1/models", m.base_url.trim_end_matches('/').trim_end_matches("/v1"));
     let ok = matches!(
         llm::with_key(s.http.get(url), &m.api_key).timeout(std::time::Duration::from_millis(1500)).send().await,
         Ok(r) if r.status().is_success()
