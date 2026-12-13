@@ -551,6 +551,7 @@ function Thought({ text, live }: { text: string; live?: boolean }) {
 					border: 0,
 					background: "none",
 					padding: 0,
+					minHeight: 32,
 					fontSize: 14,
 					color: C.quiet,
 				}}
@@ -646,7 +647,7 @@ function IconButton({
 	return (
 		<button
 			type="button"
-			className="q-row"
+			className="q-row q-icon-btn"
 			onClick={onClick}
 			title={label}
 			aria-label={label}

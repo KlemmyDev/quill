@@ -420,6 +420,7 @@ function ChatRow({ chat }: { chat: Chat }) {
 					/>
 				) : (
 					<span
+						className="q-row-time"
 						style={{
 							fontSize: 12,
 							color: C.quiet,
@@ -435,6 +436,7 @@ function ChatRow({ chat }: { chat: Chat }) {
 				type="button"
 				onClick={() => setMenu((m) => !m)}
 				aria-label={`Options for ${chat.title}`}
+				className="q-row-more"
 				style={{
 					position: "absolute",
 					right: 4,

@@ -1121,10 +1121,12 @@ export function Composer({
 				<button
 					type="button"
 					aria-label="Attach a file"
+					className="q-tap"
 					title="Attach a PDF, Word document or text file"
 					onClick={() => picker.current?.click()}
 					style={{
 						cursor: "pointer",
+						flex: "none",
 						width: 36,
 						height: 36,
 						border: `1px solid ${C.line}`,
@@ -1158,6 +1160,7 @@ export function Composer({
 						minHeight: 36,
 						fontSize: 14,
 						whiteSpace: "nowrap",
+						flex: "none",
 						color: makeArt ? "#a8501a" : C.ink,
 						cursor: "pointer",
 						transition: "background .2s, border-color .2s, color .2s",
@@ -1205,6 +1208,7 @@ export function Composer({
 					disabled
 					aria-label="Dictate (coming soon)"
 					title="Dictation arrives with voice"
+					className="q-hide-phone"
 					style={{
 						...soon,
 						width: 36,
@@ -1224,7 +1228,9 @@ export function Composer({
 						type="button"
 						onClick={onStop}
 						aria-label="Stop writing"
+						className="q-send"
 						style={{
+							flex: "none",
 							width: 36,
 							height: 36,
 							border: 0,
@@ -1256,7 +1262,9 @@ export function Composer({
 						aria-label={
 							uploading ? "Wait for the file to finish reading" : "Send"
 						}
+						className="q-send"
 						style={{
+							flex: "none",
 							width: 36,
 							height: 36,
 							border: 0,

@@ -66,8 +66,9 @@ body {
 @media (prefers-reduced-motion: reduce) { .q-spin { animation-duration: 2.4s; } }
 
 .sr-only-q { position: absolute; left: -9999px; }
-.q-row:hover { background: #f0f0ec; }
-.q-btn:hover { filter: brightness(0.97); }
+@media (hover: hover) {
+  .q-row:hover { background: #f0f0ec; }
+}
 @keyframes qdot { 0%, 80%, 100% { opacity: .3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
 .q-input:focus { outline: 2px solid #1a1a1a; outline-offset: 1px; }
 .q-auth-brand { display: flex; }
@@ -118,7 +119,31 @@ button, a, input, select, textarea {
 }
 button:not(:disabled):not(.q-row):active { transform: scale(.97); }
 .q-row:active { background: #e9e9e4; }
-.q-btn:hover { filter: none; background-color: #f6f6f3; }
+@media (hover: hover) {
+  .q-btn:hover { background-color: #f6f6f3; }
+}
+/* Press feedback lands the instant a finger touches, and eases out on release.
+   (With the normal fade, a quick tap is over before the press ever shows.) */
+:is(button, a, [role="button"], .q-row, .q-chip, .q-card, .q-tile):active { transition-duration: 0s; }
+
+/* Touch: no double-tap zoom wait on controls, no text selection or the
+   iOS callout when a button is held, and tap targets of at least 40px. */
+button, a, input, select, textarea, label, summary, [role="button"], [role="tab"], [role="option"], [role="menuitem"] {
+  touch-action: manipulation;
+}
+button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+@media (pointer: coarse) {
+  /* iOS zooms the page into any field under 16px. */
+  input, select, textarea { font-size: max(16px, 1em) !important; }
+  .q-row-more { width: 40px !important; height: 40px !important; top: -2px !important; right: 0 !important; }
+  .q-send, .q-icon-btn, .q-tap { width: 40px !important; height: 40px !important; }
+  .q-chip { min-height: 40px !important; }
+}
+/* No hover on touch screens: show what hover would have revealed. */
+@media (hover: none) {
+  .q-row-more { opacity: 1 !important; }
+  .q-row-time { display: none; }
+}
 
 /* Focus rings fade in rather than snapping. */
 :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
@@ -228,7 +253,8 @@ button:not(:disabled):not(.q-row):active { transform: scale(.97); }
 .q-spot { animation: q-spot 1.6s ease-out; border-radius: 14px; }
 .q-seg { transition: flex-grow .6s var(--q-ease), opacity .2s ease, filter .2s ease; }
 .q-tile { transition: transform .15s var(--q-ease), opacity .2s ease, box-shadow .15s ease; }
-.q-tile:hover, .q-tile:focus-visible { transform: translateY(-2px); box-shadow: 0 4px 10px -4px rgba(0,0,0,.25); }
+.q-tile:focus-visible { transform: translateY(-2px); box-shadow: 0 4px 10px -4px rgba(0,0,0,.25); }
+@media (hover: hover) { .q-tile:hover { transform: translateY(-2px); box-shadow: 0 4px 10px -4px rgba(0,0,0,.25); } }
 @media (prefers-reduced-motion: reduce) { .q-spot { animation: none; } .q-seg, .q-tile { transition: none; } }
 
 /* Read aloud: little level bars. */
@@ -239,7 +265,7 @@ button:not(:disabled):not(.q-row):active { transform: scale(.97); }
 .q-bars i:nth-child(4) { animation-delay: -.15s; }
 @keyframes q-bar { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
 .q-chip { transition: background-color .15s ease, border-color .15s ease, transform .15s var(--q-ease); }
-.q-chip:hover { border-color: #c9c9c3 !important; }
+@media (hover: hover) { .q-chip:hover { border-color: #c9c9c3 !important; } }
 .q-chip:active { transform: scale(.97); }
 /* Jump to the newest message. */
 .q-latest { transition: opacity var(--q-mid) ease, transform var(--q-mid) var(--q-ease); }
@@ -263,8 +289,8 @@ button:not(:disabled):not(.q-row):active { transform: scale(.97); }
   .q-start { padding: 6vh 18px 24px !important; gap: 20px !important; justify-content: flex-start !important; }
   .q-starters { gap: 10px !important; }
   .q-settings-tabs { padding-left: 12px !important; padding-top: 0 !important; }
-  /* Tips sit at the top so they never cover the message box. */
-  .q-install-tip { bottom: auto !important; top: max(10px, env(safe-area-inset-top)) !important; left: 12px !important; right: 12px !important; transform: none !important; width: auto !important; max-width: none !important; }
+  /* Tips sit at the top so they never cover the message box, just under the chats button. */
+  .q-install-tip { bottom: auto !important; top: calc(max(8px, env(safe-area-inset-top)) + 48px) !important; left: 12px !important; right: 12px !important; transform: none !important; width: auto !important; max-width: none !important; }
   /* The memory view becomes a sheet from the bottom of the screen. */
   .q-ctx-pop { position: fixed !important; left: 0 !important; right: 0 !important; bottom: 0 !important; top: auto !important; width: auto !important; max-height: 86dvh !important; border-radius: 22px 22px 0 0 !important; padding-bottom: max(18px, env(safe-area-inset-bottom)) !important; transform-origin: bottom center !important; z-index: 60 !important; }
   .q-ctx-pop { box-shadow: 0 0 0 100vmax rgba(23,24,29,.28), 0 -12px 40px -20px rgba(0,0,0,.3) !important; border-left: 0 !important; border-right: 0 !important; border-bottom: 0 !important; }
@@ -437,3 +463,9 @@ button:not(:disabled):not(.q-row):active { transform: scale(.97); }
 .q-code-spin { width: 18px; height: 18px; margin: 4px; border-radius: 50%; border: 2px solid #e4e4df; border-top-color: #1a1a1a; animation: q-code-spin .8s linear infinite; flex: none; }
 @media (max-width: 760px) { .q-rules { grid-template-columns: minmax(0, 1fr) !important; } }
 @media (prefers-reduced-motion: reduce) { .q-code-live, .q-code-spin { animation: none; } }
+@media (hover: none) {
+  /* Keep chat titles clear of the always-visible options button. */
+  div:has(> .q-row-more) > a { padding-right: 44px !important; }
+}
+/* The install tip steps aside while the chats drawer is open. */
+body:has(.q-panel-sheet[data-open="true"]) .q-install-tip { display: none !important; }
