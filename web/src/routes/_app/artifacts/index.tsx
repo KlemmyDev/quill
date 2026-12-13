@@ -53,7 +53,7 @@ function Library() {
 			className="q-page-in"
 			style={{ flex: 1, minWidth: 0, overflowY: "auto", background: C.paper }}
 		>
-			<FloatBack to="/chat" label="Chats" />
+			<FloatBack to="/chat" label="Chats" noBack />
 			<div
 				className="q-lib"
 				style={{ maxWidth: 1180, margin: "0 auto", padding: "36px 32px 64px" }}

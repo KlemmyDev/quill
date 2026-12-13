@@ -239,7 +239,7 @@ function SettingsLayout() {
 				}}
 			>
 				{atList ? (
-					<FloatBack to="/chat" label="Chats" />
+					<FloatBack to="/chat" label="Chats" noBack />
 				) : deeper && current ? (
 					<FloatBack to={current.to} label={current.label} />
 				) : (

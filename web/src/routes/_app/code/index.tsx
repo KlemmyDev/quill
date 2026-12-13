@@ -47,6 +47,7 @@ export function CodeShell({
 				params={to.params as any}
 				label={to.label}
 				actions={actions}
+				noBack={home && !back}
 			/>
 			<div
 				className="q-lib"

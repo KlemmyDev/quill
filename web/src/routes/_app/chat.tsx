@@ -15,7 +15,6 @@ import {
 	Panel,
 	PanelFooter,
 	PanelHeading,
-	PhoneMenu,
 } from "#/components/shell";
 import { api, type Chat } from "#/lib/api";
 import { useOpenArtifact } from "#/lib/artifacts";
@@ -246,14 +245,11 @@ function ChatsPanel({
 				</span>
 			}
 			footer={
-				<>
-					<PhoneMenu user={me} showCode={me.role !== "kid"} />
-					<PanelFooter>
-						{me.role === "kid"
-							? "Saved at home · Mom or Dad can read your chats"
-							: `Private to ${me.display_name} · saved at home`}
-					</PanelFooter>
-				</>
+				<PanelFooter>
+					{me.role === "kid"
+						? "Saved at home · Mom or Dad can read your chats"
+						: `Private to ${me.display_name} · saved at home`}
+				</PanelFooter>
 			}
 		>
 			{searching ? (

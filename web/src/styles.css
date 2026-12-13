@@ -850,3 +850,35 @@ a.q-link:hover, button.q-link:hover { text-decoration-color: currentColor; }
 input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color: var(--q-c-e2552d); }
 /* In dark mode the rail sits a shade below the page, with a hairline edge */
 :root[data-theme="dark"] .q-rail { background: #0a0a0d !important; box-shadow: inset -1px 0 0 rgba(255,255,255,.05); } /* theme: keep */
+
+/* ---------- phones: bottom tab bar ---------- */
+.q-tabbar {
+  display: flex; flex: none; justify-content: space-around;
+  background: var(--q-c-ffffff);
+  box-shadow: inset 0 1px 0 var(--q-c-e4e4df);
+  padding: 6px 6px max(8px, env(safe-area-inset-bottom));
+}
+.q-tab {
+  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  min-height: 48px; justify-content: center;
+  font-size: 11.5px; font-weight: 500; letter-spacing: .01em;
+  color: var(--q-c-6b6b66); text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.q-tab[aria-current="page"] { color: var(--q-accent-text); font-weight: 600; }
+.q-tab-icon {
+  display: grid; place-items: center; width: 54px; height: 28px; border-radius: 999px;
+  transition: background-color var(--q-mid) ease, transform var(--q-fast) var(--q-ease);
+}
+.q-tab[aria-current="page"] .q-tab-icon { background: var(--q-accent-soft); }
+.q-tab:active .q-tab-icon { transform: scale(.92); }
+@media (max-width: 640px) {
+  .q-shell { flex-direction: column; }
+  /* The bar takes the bottom edge, so the message box needn't. */
+  .q-shell:has(.q-tabbar) .q-dock { padding-bottom: 10px !important; }
+  /* Typing: the keyboard is up, so the bar steps aside. */
+  .q-shell:has(textarea:focus, input:focus) .q-tabbar { display: none !important; }
+  .q-shell:has(textarea:focus, input:focus) .q-dock { padding-bottom: max(10px, env(safe-area-inset-bottom)) !important; }
+  /* A round icon-only artifact button, like its neighbours. */
+  .q-art-btn { width: 36px; padding: 0 !important; justify-content: center; }
+}

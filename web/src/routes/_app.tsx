@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { InstallTip } from "#/components/InstallTip";
 import { Resting } from "#/components/Resting";
-import { Rail } from "#/components/shell";
+import { PhoneTabs, Rail } from "#/components/shell";
 import { api } from "#/lib/api";
 import { useSettleOnNavigate } from "#/lib/motion";
 import { usePushPresence } from "#/lib/push";
@@ -29,6 +29,13 @@ function AppShell() {
 		// Check often while waiting for an answer, otherwise once a minute.
 		refetchInterval: (q) => (q.state.data?.asked_at ? 15_000 : 60_000),
 	});
+	const place = pathname.startsWith("/settings")
+		? "settings"
+		: pathname.startsWith("/artifacts") || pathname.startsWith("/shelf")
+			? "artifacts"
+			: pathname.startsWith("/code")
+				? "code"
+				: "chats";
 	if (kid && time && !time.open)
 		return <Resting name={me.display_name} time={time} />;
 	return (
@@ -44,22 +51,14 @@ function AppShell() {
 				position: "relative",
 			}}
 		>
-			<Rail
-				active={
-					pathname.startsWith("/settings")
-						? "settings"
-						: pathname.startsWith("/artifacts") || pathname.startsWith("/shelf")
-							? "artifacts"
-							: pathname.startsWith("/code")
-								? "code"
-								: "chats"
-				}
-				user={me}
-				showCode={me.role !== "kid"}
-			/>
-			<div style={{ flex: 1, minWidth: 0, display: "flex" }}>
+			<Rail active={place} user={me} showCode={me.role !== "kid"} />
+			<div
+				className="q-main"
+				style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex" }}
+			>
 				<Outlet />
 			</div>
+			<PhoneTabs active={place} showCode={me.role !== "kid"} />
 			<InstallTip />
 			{/* Phones: a solid strip behind the status bar. Without something solid
 			    at the top edge, iOS 26 paints a blurred white haze there. */}

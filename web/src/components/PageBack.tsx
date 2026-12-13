@@ -39,37 +39,44 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
 export function FloatBack({
 	label,
 	actions,
+	noBack,
 	...link
 }: {
 	label: string;
 	/** The page's own buttons, in a glass pill on the right. */
 	actions?: ReactNode;
+	/** A top-level page (the phone's bottom bar gets around): actions only. */
+	noBack?: boolean;
 } & Pick<LinkProps, "to" | "params" | "search">) {
 	const bar = useRef<HTMLDivElement>(null);
 	useScrolled(bar, scrollParent);
 	return (
 		<>
 			<div ref={bar} className="q-floatback-bar">
-				<Link
-					{...(link as LinkProps)}
-					className="q-glass q-floatback"
-					aria-label={`Back to ${label}`}
-					title={`Back to ${label}`}
-				>
-					<svg
-						width="24"
-						height="24"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke={C.ink}
-						strokeWidth="2.2"
-						strokeLinecap="round"
-						strokeLinejoin="round"
-						aria-hidden="true"
+				{noBack ? (
+					<span />
+				) : (
+					<Link
+						{...(link as LinkProps)}
+						className="q-glass q-floatback"
+						aria-label={`Back to ${label}`}
+						title={`Back to ${label}`}
 					>
-						<path d="M15 5l-7 7 7 7" />
-					</svg>
-				</Link>
+						<svg
+							width="24"
+							height="24"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke={C.ink}
+							strokeWidth="2.2"
+							strokeLinecap="round"
+							strokeLinejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M15 5l-7 7 7 7" />
+						</svg>
+					</Link>
+				)}
 				{actions && (
 					<div className="q-glass q-floatback-actions">{actions}</div>
 				)}

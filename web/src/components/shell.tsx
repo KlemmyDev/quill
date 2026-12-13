@@ -726,102 +726,49 @@ export function ChatHeader({ left }: { left?: ReactNode }) {
 
 /** The phone's stand-in for the rail: the same dark block, with sections,
  * settings, and who's signed in. */
-export function PhoneMenu({
-	user,
+/** Phones: the rail's places as a bar along the bottom of the screen. */
+export function PhoneTabs({
+	active,
 	showCode,
 }: {
-	user: { display_name: string; color: string };
+	active: "chats" | "artifacts" | "code" | "settings";
 	showCode: boolean;
 }) {
-	const row: CSSProperties = {
-		display: "flex",
-		alignItems: "center",
-		gap: 12,
-		minHeight: 46,
-		padding: "0 12px",
-		borderRadius: 12,
-		textDecoration: "none",
-		color: "var(--q-c-ffffff)",
-		fontSize: 16,
-	};
+	const tabs = [
+		{ key: "chats", to: "/chat", label: "Chats", icon: Icon.chat },
+		{
+			key: "artifacts",
+			to: "/artifacts",
+			label: showCode ? "Artifacts" : "My stuff",
+			icon: Icon.grid,
+		},
+		...(showCode
+			? [{ key: "code", to: "/code", label: "Code", icon: Icon.code }]
+			: []),
+		{ key: "settings", to: "/settings", label: "Settings", icon: Icon.cog },
+	] as const;
 	return (
-		<nav
-			aria-label="Main"
-			className="q-show-phone q-fixed"
-			style={{
-				display: "flex",
-				flexDirection: "column",
-				gap: 2,
-				marginTop: 12,
-				padding: 8,
-				borderRadius: 18,
-				background: C.rail,
-			}}
-		>
-			<Link
-				to="/chat"
-				aria-current="page"
-				className="q-dark-row"
-				style={{ ...row, background: "rgba(255,255,255,.13)" }}
-			>
-				{Icon.chat({ size: 20, color: "var(--q-c-ffffff)" })}Chats
-			</Link>
-			<Link to="/artifacts" className="q-dark-row" style={row}>
-				{Icon.grid({ size: 20, color: "var(--q-c-ffffff)" })}
-				{showCode ? "Artifacts" : "My stuff"}
-			</Link>
-			{showCode && (
-				<Link to="/code" className="q-dark-row" style={row}>
-					{Icon.code({ size: 20, color: "var(--q-c-ffffff)" })}Code
-				</Link>
-			)}
-			<Link to="/settings" className="q-dark-row" style={row}>
-				{Icon.cog({ size: 20, color: C.faint })}Settings
-			</Link>
-			<div
-				style={{
-					...row,
-					marginTop: 4,
-					paddingTop: 8,
-					borderTop: "1px solid rgba(255,255,255,.1)",
-					borderRadius: 0,
-				}}
-			>
-				<span
-					aria-hidden="true"
-					style={{
-						width: 30,
-						height: 30,
-						borderRadius: "50%",
-						background: user.color,
-						color: "#fff", // theme: keep (white on a person's colour)
-						display: "grid",
-						placeItems: "center",
-						fontWeight: 600,
-						fontSize: 13,
-						flex: "none",
-					}}
-				>
-					{initial(user.display_name)}
-				</span>
-				<span style={{ flex: 1, fontWeight: 600 }}>{user.display_name}</span>
-				<Link
-					to="/signout"
-					className="q-dark-row"
-					style={{
-						color: C.faint,
-						fontSize: 14,
-						textDecoration: "none",
-						padding: "0 10px",
-						minHeight: 40,
-						display: "flex",
-						alignItems: "center",
-						borderRadius: 10,
-					}}
-				>
-					Sign out
-				</Link>
-			</div>
+		<nav aria-label="Main" className="q-tabbar q-show-phone">
+			{tabs.map((t) => {
+				const on = t.key === active;
+				return (
+					<Link
+						key={t.key}
+						to={t.to}
+						aria-current={on ? "page" : undefined}
+						className="q-tab"
+					>
+						<span className="q-tab-icon">
+							{t.icon({
+								size: 21,
+								width: on ? 2.1 : 1.8,
+								color: on ? "var(--q-accent)" : C.quiet,
+							})}
+						</span>
+						{t.label}
+					</Link>
+				);
+			})}
 		</nav>
 	);
 }
@@ -1193,7 +1140,7 @@ export function Composer({
 				</button>
 				<button
 					type="button"
-					className="q-btn"
+					className="q-btn q-art-btn"
 					aria-label="Make an artifact"
 					aria-pressed={makeArt}
 					title="Ask Quill to make a page you can use: a quiz, game, chart or plan"

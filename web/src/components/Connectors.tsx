@@ -665,17 +665,17 @@ export function ConnectorPicker({
 					</>
 				) : (
 					<svg
-						width="17"
-						height="17"
+						width="16"
+						height="16"
 						viewBox="0 0 24 24"
 						fill="none"
-						stroke={C.ink2}
+						stroke={C.ink}
 						strokeWidth="2"
 						strokeLinecap="round"
 						strokeLinejoin="round"
 						aria-hidden="true"
 					>
-						<path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 01-10 0zM12 16v5" />
+						<path d="M9 2.5v4M15 2.5v4M6.5 6.5h11v4.5a5.5 5.5 0 01-11 0zM12 16.5v5" />
 					</svg>
 				)}
 			</button>
