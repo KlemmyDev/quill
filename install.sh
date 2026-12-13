@@ -21,6 +21,11 @@
 # the running one at /opt/quill/current, data in /var/lib/quill (back this
 # folder up), settings in /etc/quill/quill.env, service quill.service.
 set -euo pipefail
+# Never stop without saying why.
+on_error() {
+  printf '\n\033[31mxx\033[0m  The installer stopped unexpectedly (line %s, exit code %s).\n    Please share this message so it can be fixed.\n' "$1" "$2" >&2
+}
+trap 'on_error "$LINENO" "$?"' ERR
 
 REPO="${QUILL_REPO:-KlemmyDev/quill}"
 BASE="${QUILL_DIR:-/opt/quill}"

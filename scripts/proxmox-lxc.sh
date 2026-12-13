@@ -20,6 +20,11 @@
 # Quill doesn't run the model: point it at llama.cpp on your GPU machine,
 # started with --host 0.0.0.0 so the container can reach it.
 set -euo pipefail
+# Never stop without saying why.
+on_error() {
+  printf '\n\033[31mxx\033[0m  The installer stopped unexpectedly (line %s, exit code %s).\n    Please share this message so it can be fixed.\n' "$1" "$2" >&2
+}
+trap 'on_error "$LINENO" "$?"' ERR
 
 REPO="${QUILL_REPO:-KlemmyDev/quill}"
 
@@ -97,14 +102,17 @@ TEMPLATE_STORAGE="${TEMPLATE_STORAGE:-local}"
 TITLE="Quill for Proxmox VE"
 HAVE_WT=0; command -v whiptail >/dev/null 2>&1 && [ -t 0 ] && HAVE_WT=1
 wt() { whiptail --backtitle "$TITLE" "$@" 3>&1 1>&2 2>&3; }
-cancelled() { clear; echo "Cancelled. Nothing was created."; exit 0; }
+cancelled() { clear 2>/dev/null || true; echo "Cancelled. Nothing was created."; exit 0; }
 input() { # input "Label" default -> value
   wt --title "Advanced settings" --inputbox "$1" 10 68 "$2" || cancelled
 }
 
 ask_model_url() {
   MODEL_URL="$(wt --title "Your model" --inputbox "Where is llama.cpp running? Quill connects to it over your network.\n\nStart llama-server with --host 0.0.0.0 so the container can reach it. You can change this later in Quill's setup.\n\nExample: http://192.168.1.20:8080" 16 70 "${MODEL_URL:-http://}")" || cancelled
-  [ "$MODEL_URL" = "http://" ] && MODEL_URL=""
+  MODEL_URL="${MODEL_URL//[[:space:]]/}"
+  # An "if", not "[ ] && ...": as a function's last line, a false test would
+  # make the function fail and set -e would end the script without a word.
+  if [ "$MODEL_URL" = "http://" ]; then MODEL_URL=""; fi
 }
 
 advanced() {
@@ -204,13 +212,13 @@ Model    ${MODEL_URL:-set it later, in setup}
 Login    ${PASSWORD:+root password, }${SSH_KEY:+SSH keys, }pct enter $CTID
 
 Unprivileged, starting at boot." 19 66 || cancelled
-  clear
+  clear 2>/dev/null || true
 fi
 
 # --- Create ------------------------------------------------------------------------
 say "Finding the newest Debian template"
 pveam update >/dev/null 2>&1 || warn "Couldn't refresh the template list; using what's known."
-TEMPLATE="$(pveam available --section system | awk '{print $2}' | grep -E '^debian-[0-9]+-standard_.*_amd64\.tar\.zst$' | sort -V | tail -n 1)"
+TEMPLATE="$(pveam available --section system | awk '{print $2}' | grep -E '^debian-[0-9]+-standard_.*_amd64\.tar\.zst$' | sort -V | tail -n 1 || true)"
 [ -n "$TEMPLATE" ] || die "No Debian template is available from pveam."
 if ! pveam list "$TEMPLATE_STORAGE" | grep -q "$TEMPLATE"; then
   say "Downloading $TEMPLATE to $TEMPLATE_STORAGE"
@@ -256,9 +264,9 @@ Your family's own AI, running at home.
 
 **Open:** [$URL]($URL)
 
-**Update:** \`bash proxmox-lxc.sh --update $CTID\` on this host, or \`quill-update\` inside
+**Update:** \`pct exec $CTID -- quill-update\` on this host
 
-**Roll back:** \`bash proxmox-lxc.sh --rollback $CTID\`
+**Roll back:** \`pct exec $CTID -- quill-update --rollback\`
 
 Data: \`/var/lib/quill\` · settings: \`/etc/quill/quill.env\`" >/dev/null
 
@@ -267,9 +275,9 @@ cat <<EOF
 ${G}${B}Quill is running in CT $CTID:${N} $URL
   Open it in a browser to create the admin account and connect llama.cpp.
 
-  Update from this host:   bash proxmox-lxc.sh --update $CTID
-  Roll back:               bash proxmox-lxc.sh --rollback $CTID
-  Check it:                bash proxmox-lxc.sh --status $CTID
+  Update from this host:   pct exec $CTID -- quill-update
+  Roll back:               pct exec $CTID -- quill-update --rollback
+  Check it:                pct exec $CTID -- quill-update --status
 
   HTTPS: point your nginx at $URL (example: ops/nginx-quill.conf), then set
   QUILL_COOKIE_SECURE=true in /etc/quill/quill.env and run: pct exec $CTID -- systemctl restart quill

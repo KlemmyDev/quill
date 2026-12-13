@@ -48,12 +48,12 @@ the admin account.
 | Disk | 16 GB (build tools about 4 GB, plus the family's chats and files) |
 | Network | DHCP on `vmbr0`, port 8787. A static IP keeps the address the same on every iPad. |
 
-Later, from the Proxmox host:
+Later, from the Proxmox host (130 is the container ID the installer printed):
 
 ```bash
-bash proxmox-lxc.sh --update 130     # newest version
-bash proxmox-lxc.sh --rollback 130   # the version before the last update
-bash proxmox-lxc.sh --status 130     # version, channel and address
+pct exec 130 -- quill-update              # newest version
+pct exec 130 -- quill-update --rollback   # the version before the last update
+pct exec 130 -- quill-update --status     # version, channel and address
 ```
 
 `--yes` skips the questions. Every setting has a flag too: `--ctid`, `--ip`,
