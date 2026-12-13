@@ -164,7 +164,10 @@ function ChatPage() {
 	}
 
 	return (
-		<div style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex" }}>
+		<div
+			className="q-chat-split"
+			style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex" }}
+		>
 			<main
 				style={{
 					flex: 1,
@@ -416,6 +419,13 @@ function ChatPage() {
 									stick.current = false;
 								}}
 								summing={summing}
+								writing={
+									busy && reply
+										? Math.ceil(
+												(reply.text.length + reply.reasoning.length) / 3,
+											)
+										: undefined
+								}
 							/>
 							<Composer
 								key={chatId}

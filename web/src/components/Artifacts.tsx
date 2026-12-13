@@ -487,7 +487,8 @@ function Panel({
 			style={
 				docked
 					? {
-							width: "min(48vw, 760px)",
+							// Leaves the chat about 570px or more wherever it docks (1100px+).
+							width: "clamp(380px, 42vw, 720px)",
 							flex: "none",
 							display: "flex",
 							flexDirection: "column",

@@ -6,7 +6,7 @@ import {
 	useNavigate,
 	useParams,
 } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ConfirmDialog, PromptDialog } from "#/components/Dialog";
 import {
 	C,
@@ -18,6 +18,7 @@ import {
 	PhoneMenu,
 } from "#/components/shell";
 import { api, type Chat } from "#/lib/api";
+import { useOpenArtifact } from "#/lib/artifacts";
 import { usePresence } from "#/lib/motion";
 import { useMe } from "#/lib/session";
 import { useAnyLive } from "#/lib/streams";
@@ -41,6 +42,21 @@ function ChatLayout() {
 		mq.addEventListener("change", apply);
 		return () => mq.removeEventListener("change", apply);
 	}, []);
+	// An artifact beside the chat needs the room: tuck the chat list away
+	// while it's open, and put it back as it was when it closes.
+	const artifact = useOpenArtifact();
+	const listBefore = useRef<boolean | null>(null);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: react to the artifact opening or closing only
+	useEffect(() => {
+		if (narrow) return;
+		if (artifact && listBefore.current === null) {
+			listBefore.current = open;
+			setOpen(false);
+		} else if (!artifact && listBefore.current !== null) {
+			setOpen(listBefore.current);
+			listBefore.current = null;
+		}
+	}, [!!artifact, narrow]);
 	const { chatId } = useParams({ strict: false }) as { chatId?: string };
 	// biome-ignore lint/correctness/useExhaustiveDependencies: close the overlay after picking a chat
 	useEffect(() => {

@@ -302,14 +302,13 @@ button:not(:disabled):not(.q-row):active { transform: scale(.97); }
 
 /* ---------- Memory aura ----------
    Memory on a reply sits in capsules whose edge is a slow turn of the note's
-   topic colours (--aura), with a soft glow behind. The edge turns a few times
-   when a capsule appears, then rests; it turns again on hover or while open. */
+   topic colours (--aura), with a soft glow behind that brightens on hover. */
 @property --q-aura-a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 .q-aura {
   position: relative; isolation: isolate; display: inline-flex; max-width: 100%;
   border: 0; padding: 1.5px; border-radius: 999px; cursor: pointer; font: inherit; color: var(--color-ink);
   background: conic-gradient(from var(--q-aura-a), var(--aura));
-  animation: q-aura-spin 4s linear 3;
+  animation: q-aura-spin 4s linear infinite;
 }
 .q-aura::before {
   content: ""; position: absolute; inset: -3px; z-index: -1; border-radius: inherit;
@@ -320,10 +319,8 @@ button:not(:disabled):not(.q-row):active { transform: scale(.97); }
   background: #fff; border-radius: 999px; padding: 4px 13px 4px 4px; font-size: 13.5px; line-height: 1.3;
 }
 .q-aura-preview { font-size: 13px; color: var(--color-quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.q-aura[aria-expanded="true"] { animation-iteration-count: infinite; }
 .q-aura[aria-expanded="true"]::before { opacity: .55; }
 @media (hover: hover) {
-  .q-aura:hover { animation-iteration-count: infinite; }
   .q-aura:hover::before { opacity: .6; }
 }
 .q-aura:active { transform: scale(.98); }
@@ -395,6 +392,9 @@ button:not(:disabled):not(.q-row):active { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) { .q-effort-opt .q-effort-tile { transition: background-color var(--q-fast) ease; } .q-effort-opt:hover .q-effort-tile { transform: none; } }
 
 /* ---------- Artifacts ---------- */
+/* With an artifact docked beside it, the chat keeps its words wide: less
+   side padding around the messages. */
+.q-chat-split:has(> .q-art-dock) .q-thread { padding-left: 20px !important; padding-right: 20px !important; }
 .q-art-dock { animation: q-art-dock-in .32s var(--q-ease) both; }
 .q-art-dock[data-state="closed"] { animation: q-art-dock-out .24s var(--q-ease) both; }
 @keyframes q-art-dock-in { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
@@ -418,3 +418,6 @@ button:not(:disabled):not(.q-row):active { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) {
 	.q-art-dock, .q-art-dock[data-state="closed"], .q-art-sheet, .q-art-sheet[data-state="closed"], .q-art-spark { animation: none !important; }
 }
+.q-seg-live { animation: q-seg-live 1.2s ease-in-out infinite; }
+@keyframes q-seg-live { 50% { filter: brightness(1.18); } }
+@media (prefers-reduced-motion: reduce) { .q-seg-live { animation: none; } }

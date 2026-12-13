@@ -69,8 +69,11 @@ export function ContextViewer({
 	onSummarize,
 	onJump,
 	summing,
+	writing,
 }: {
 	chatId: string;
+	/** Tokens of the reply written so far, while one is streaming. */
+	writing?: number;
 	/** Changes when the chat does, so the view refreshes. */
 	version: string;
 	open: boolean;
@@ -88,6 +91,8 @@ export function ContextViewer({
 		queryFn: () => api.chatContext(chatId),
 		enabled: open,
 		staleTime: 15_000,
+		// Keep showing the last view while the next one loads, so it doesn't blink.
+		placeholderData: (prev) => prev,
 	});
 
 	// Click outside closes, but not the ring that opened it.
@@ -168,6 +173,7 @@ export function ContextViewer({
 			</div>
 			{data ? (
 				<Body
+					writing={writing}
 					data={data}
 					onClose={onClose}
 					onJump={() => {
@@ -198,8 +204,10 @@ function Body({
 	onJump,
 	onSummarize,
 	summing,
+	writing = 0,
 }: {
 	data: ContextView;
+	writing?: number;
 	onClose: () => void;
 	onJump: () => void;
 	onSummarize: () => void;
@@ -209,7 +217,7 @@ function Body({
 	const [openGroup, setOpenGroup] = useState<Group["key"] | null>(null);
 
 	const kept = data.parts.filter((p) => p.kept);
-	const used = kept.reduce((n, p) => n + p.tokens, 0);
+	const used = kept.reduce((n, p) => n + p.tokens, 0) + writing;
 	const size = data.size ?? 0;
 	const pct = size ? Math.min(100, Math.round((used / size) * 100)) : null;
 	const totals = useMemo(() => {
@@ -221,7 +229,9 @@ function Body({
 	const forgotten = data.parts.filter(
 		(p) => !p.kept && !p.folded && p.kind === "message",
 	).length;
-	const free = size ? Math.max(0, size - used - data.reply_room) : 0;
+	// The reply being written comes out of the room kept for it.
+	const room = Math.max(0, data.reply_room - writing);
+	const free = size ? Math.max(0, size - used - room) : 0;
 	const turnsLeft =
 		size && data.per_turn && data.per_turn > 0
 			? Math.floor(free / data.per_turn)
@@ -290,12 +300,24 @@ function Body({
 						/>
 					) : null,
 				)}
+				{writing > 0 && (
+					<span
+						title={`Being written now · ${fmt(writing)}`}
+						className="q-seg q-seg-live"
+						style={{
+							flexGrow: writing,
+							flexBasis: 4,
+							background: "#e07a2e",
+							opacity: hot ? 0.4 : 1,
+						}}
+					/>
+				)}
 				{size > 0 && (
 					<span
 						title="Kept free for Quill's reply"
 						className="q-seg"
 						style={{
-							flexGrow: data.reply_room,
+							flexGrow: room,
 							flexBasis: 4,
 							background:
 								"repeating-linear-gradient(135deg, #c9c9c3 0 3px, #fff 3px 7px)",
@@ -316,7 +338,26 @@ function Body({
 						marginTop: 6,
 					}}
 				>
-					<span>Used</span>
+					<span
+						style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+					>
+						{writing > 0 ? (
+							<>
+								<span
+									className="q-seg-live"
+									style={{
+										width: 8,
+										height: 8,
+										borderRadius: 4,
+										background: "#e07a2e",
+									}}
+								/>
+								Writing now · {fmt(writing)}
+							</>
+						) : (
+							"Used"
+						)}
+					</span>
 					<span
 						style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
 					>
