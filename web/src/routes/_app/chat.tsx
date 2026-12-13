@@ -27,8 +27,10 @@ export const Route = createFileRoute("/_app/chat")({
 });
 
 function ChatLayout() {
-	const [narrow, setNarrow] = useState(false);
-	const [open, setOpen] = useState(true);
+	// Read the screen size up front: starting open and then closing made the
+	// drawer slide away every time a phone came back to Chats.
+	const [narrow, setNarrow] = useState(() => isNarrow());
+	const [open, setOpen] = useState(() => !isNarrow());
 	useEffect(() => {
 		const mq = window.matchMedia("(max-width: 900px)");
 		const apply = () => {
@@ -144,6 +146,13 @@ function ChatLayout() {
 				</div>
 			</div>
 		</>
+	);
+}
+
+function isNarrow() {
+	return (
+		typeof window !== "undefined" &&
+		window.matchMedia("(max-width: 900px)").matches
 	);
 }
 
