@@ -26,6 +26,9 @@ pub struct AppState {
     pub code: Arc<code::Runner>,
     /// Connector steps waiting for the person's yes or no, by approval id.
     pub approvals: Arc<Mutex<HashMap<String, Approval>>>,
+    /// MeshChats: a radio is configured, and the codes that link radios to people.
+    pub mesh_on: bool,
+    pub mesh_codes: Arc<crate::mesh::LinkCodes>,
     /// What the model server last said one chat can hold: (address, size, when).
     ctx_seen: Arc<Mutex<Option<(String, Option<i64>, Instant)>>>,
 }
@@ -40,6 +43,7 @@ impl AppState {
             .pool_idle_timeout(Duration::from_secs(4))
             .tcp_nodelay(true)
             .build()?;
+        let mesh_on = cfg.mesh_device.is_some();
         Ok(Self {
             slots: Arc::new(Slots::new(model.parallel as usize)),
             cfg,
@@ -49,6 +53,8 @@ impl AppState {
             updates: Arc::new(updates::Cache::default()),
             code: Arc::new(code::Runner::new()),
             approvals: Arc::new(Mutex::new(HashMap::new())),
+            mesh_on,
+            mesh_codes: Arc::default(),
             ctx_seen: Arc::new(Mutex::new(None)),
         })
     }

@@ -74,7 +74,7 @@ pub async fn context(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(
     let history = store::messages(&s.db, &chat.id).await?;
     let model = store::model_settings(&s.db, &s.cfg).await?;
     let per_slot = s.per_slot(&model).await.map(|v| v as usize);
-    let Prompt { mut parts, .. } = build_prompt(&s, &who.user, &history, per_slot, false).await?;
+    let Prompt { mut parts, .. } = build_prompt(&s, &who.user, &history, per_slot, false, false).await?;
 
     // The estimate is rough (characters / 3). When the model has counted the
     // last reply itself, scale every part so the total matches its count.
@@ -217,7 +217,7 @@ pub async fn send(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id)
     } else {
         None
     };
-    Ok(reply_stream(s, who.user, chat.id, Some(user_msg), title, Opts { effort: b.effort, artifact: b.artifact, retry: false }))
+    Ok(reply_stream(s, who.user, chat.id, Some(user_msg), title, Opts { effort: b.effort, artifact: b.artifact, retry: false, mesh: false }))
 }
 
 /// "Try again": drop the last reply and generate a new one.
@@ -230,7 +230,7 @@ pub async fn retry(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id
     if msgs.last().map(|m| m.role.as_str()) != Some("user") {
         return Err(AppError::bad("nothing_to_retry", "There's no message to answer."));
     }
-    Ok(reply_stream(s, who.user, chat.id, None, None, Opts { effort, artifact: false, retry: true }))
+    Ok(reply_stream(s, who.user, chat.id, None, None, Opts { effort, artifact: false, retry: true, mesh: false }))
 }
 
 /// Per-reply choices from the message box.
@@ -240,6 +240,26 @@ struct Opts {
     artifact: bool,
     /// Try again: Auto may step up to thinking it through.
     retry: bool,
+    /// The reply goes over a MeshCore radio: tiny plain text, no tools or artifacts.
+    mesh: bool,
+}
+
+/// Stop writing a mesh reply past this many bytes: about three radio
+/// messages, so a rambling answer doesn't hold a slot for nothing.
+const MESH_STOP_BYTES: usize = 480;
+
+/// A reply for a MeshCore message: saved to the chat like any other, returned
+/// as the model wrote it (shaping it for the radio is the caller's job).
+pub(crate) async fn generate_for_mesh(s: &AppState, user: &User, chat_id: &str) -> Result<String, AppError> {
+    // Nobody watches these events; keep the channel drained so the reply isn't
+    // taken for a closed page and stopped.
+    let (tx, mut rx) = mpsc::channel::<Event>(256);
+    let drain = tokio::spawn(async move { while rx.recv().await.is_some() {} });
+    let opts = Opts { effort: llm::Effort::Off, artifact: false, retry: false, mesh: true };
+    let saved = generate(s, user, chat_id, &tx, opts).await;
+    drop(tx);
+    let _ = drain.await;
+    Ok(saved?.map(|m| m.content).unwrap_or_default())
 }
 
 fn reply_stream(s: AppState, user: User, chat_id: String, user_msg: Option<Message>, title: Option<String>, opts: Opts) -> EventStream {
@@ -251,7 +271,7 @@ fn reply_stream(s: AppState, user: User, chat_id: String, user_msg: Option<Messa
         if let Some(t) = title {
             let _ = tx.send(ev("title", &json!({ "title": t }))).await;
         }
-        if let Err(e) = generate(&s, &user, &chat_id, &tx, opts).await {
+        if let Err(e) = generate(&s, &user, &chat_id, &tx, opts).await.map(drop) {
             let _ = tx.send(ev("error", &json!({ "message": e.to_string() }))).await;
         }
     });
@@ -319,7 +339,7 @@ fn preview_of(text: &str) -> String {
 /// Room kept free for the reply itself.
 const REPLY_ROOM: usize = 1024;
 
-async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: Option<usize>, force_artifact: bool) -> Result<Prompt, AppError> {
+async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: Option<usize>, force_artifact: bool, mesh: bool) -> Result<Prompt, AppError> {
     // A file can use up to half of what fits in one chat.
     let file_chars = per_slot.map(|t| t * CHARS_PER_TOKEN / 2).unwrap_or(60_000).max(4_000);
     let mut msgs: Vec<ChatMessage> = vec![];
@@ -386,12 +406,12 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
     };
     let about = store::get_setting(&s.db, &format!("about:{}", user.id)).await.ok().flatten();
     let today = today_string();
-    let base_len = prompts::system_prompt(user, &today, None).len();
-    let mut system = prompts::system_prompt(user, &today, about.as_deref());
+    let base_len = prompts::system_prompt_for(user, &today, None, mesh).len();
+    let mut system = prompts::system_prompt_for(user, &today, about.as_deref(), mesh);
     // A parent's learning goals, topics to avoid and notes for Quill.
     let care_extra = crate::care::prompt_extra(&s.db, user).await;
     let base_len = base_len + care_extra.len();
-    system.insert_str(prompts::system_prompt(user, &today, None).len(), &care_extra);
+    system.insert_str(prompts::system_prompt_for(user, &today, None, mesh).len(), &care_extra);
     let mut parts = vec![Part { kind: "instructions", id: None, label: "Quill's instructions".into(), role: None, tokens: 0, kept: true, folded: false, preview: None, chars: base_len }];
     if system.len() > base_len {
         parts.push(Part {
@@ -459,7 +479,7 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
     // Design and writing skills, only when an artifact is on its way.
     let chat_has_artifact = history.iter().any(|m| m.role == "assistant" && m.content.contains("[[artifact:"));
     let mut skill_titles = vec![];
-    if force_artifact || crate::skills::wants_artifact(&latest, chat_has_artifact) {
+    if !mesh && (force_artifact || crate::skills::wants_artifact(&latest, chat_has_artifact)) {
         // The artifact being changed (its title and start) helps pick the topic.
         let context: String = msgs.iter().rev().skip(1).find(|m| m.role == "assistant").map(|m| m.content.chars().take(3000).collect()).unwrap_or_default();
         let all = crate::skills::active(&s.db).await;
@@ -504,13 +524,15 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
     Ok(Prompt { full_tokens, msgs, parts, used, skills: skill_titles })
 }
 
-async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Event>, opts: Opts) -> Result<(), AppError> {
+/// Writes the next reply in a chat, streaming it as events. Returns the saved
+/// reply, or None if the page gave up while waiting for a slot.
+async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Event>, opts: Opts) -> Result<Option<Message>, AppError> {
     let effort = opts.effort;
     let model = store::model_settings(&s.db, &s.cfg).await?;
     let per_slot = s.per_slot(&model).await.map(|v| v as usize);
 
     let history = store::messages(&s.db, chat_id).await?;
-    let Prompt { mut msgs, used, full_tokens, parts, skills } = build_prompt(s, user, &history, per_slot, opts.artifact).await?;
+    let Prompt { mut msgs, used, full_tokens, parts, skills } = build_prompt(s, user, &history, per_slot, opts.artifact, opts.mesh).await?;
     if let (Some(n), Some(sys)) = (effort.nudge(), msgs.first_mut()) {
         sys.content.push_str("\n\n");
         sys.content.push_str(n);
@@ -545,7 +567,7 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
         })
         .await;
     if tx.is_closed() {
-        return Ok(()); // gave up while waiting
+        return Ok(None); // gave up while waiting
     }
     // How much this reply starts with, so the ring can fill as it writes.
     let prompt_tokens = msgs.iter().map(|m| m.content.len()).sum::<usize>().div_ceil(CHARS_PER_TOKEN);
@@ -568,7 +590,8 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
         let _ = tx.send(ev("route", &json!({ "mode": r.mode, "reason": r.reason }))).await;
     }
 
-    let live = super::chat_tools::live(s, user, chat_id).await?;
+    // Connectors take steps and approvals, which a radio can't show.
+    let live = if opts.mesh { vec![] } else { super::chat_tools::live(s, user, chat_id).await? };
     let (mut text, mut reasoning) = (String::new(), String::new());
     let mut usage: Option<(i64, i64)> = None;
     let mut stopped = false;
@@ -607,6 +630,9 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
         let sent = match d {
             Delta::Text(t) => {
                 text.push_str(&t);
+                if opts.mesh && text.len() >= MESH_STOP_BYTES {
+                    break; // enough for the radio; the rest would only be cut
+                }
                 tx.send(ev("delta", &json!({ "text": t }))).await
             }
             Delta::Reasoning(r) => {
@@ -643,8 +669,11 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
         store::mark_model_good(&s.db, &model).await;
     }
     if !stopped {
-        // Their phone or another tab buzzes, unless Quill is on their screen.
-        tokio::spawn(crate::push::reply_ready(s.clone(), user.id.clone(), chat_id.to_string(), saved.content.clone()));
+        // Their phone or another tab buzzes, unless Quill is on their screen
+        // (or the reply went to their radio).
+        if !opts.mesh {
+            tokio::spawn(crate::push::reply_ready(s.clone(), user.id.clone(), chat_id.to_string(), saved.content.clone()));
+        }
         // Learn from this exchange in the background, once the slot is free.
         tokio::spawn(crate::care::check_exchange(s.clone(), user.clone(), chat_id.to_string(), saved.id.clone(), latest.clone(), saved.content.clone()));
         tokio::spawn(memory::learn(s.clone(), user.clone(), latest, saved.content.clone(), saved.id.clone()));
@@ -659,7 +688,7 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
             "context": usage.map(|(p, c)| json!({ "used": p + c, "size": per_slot })),
         })))
         .await;
-    Ok(())
+    Ok(Some(saved))
 }
 
 #[allow(clippy::too_many_arguments)]
