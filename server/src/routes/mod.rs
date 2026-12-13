@@ -56,6 +56,7 @@ pub fn router(state: AppState) -> Router {
         .route("/status", get(model::status))
         .route("/admin/model", get(model::get_settings).put(model::save_settings))
         .route("/admin/model/test", post(model::test))
+        .route("/admin/model/stats", get(model::stats))
         .route("/admin/updates", get(updates::status).put(updates::save_prefs))
         .route("/admin/updates/check", post(updates::check))
         .route("/admin/updates/install", post(updates::install))

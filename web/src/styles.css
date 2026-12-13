@@ -383,6 +383,16 @@ button:not(:disabled):not(.q-row):active { transform: scale(.97); }
 .q-sheet[data-state="open"] { transform: none; }
 @media (prefers-reduced-motion: reduce) { .q-sheet { transition: none; } }
 
+/* Model server stats: a busy llama.cpp slot has light running across it. */
+.q-slot-busy::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(100deg, transparent 30%, rgba(47,158,106,.16) 50%, transparent 70%);
+  background-size: 250% 100%; animation: q-slot-run 1.8s linear infinite;
+}
+@keyframes q-slot-run { from { background-position: 120% 0; } to { background-position: -20% 0; } }
+@media (max-width: 640px) { .q-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
+@media (prefers-reduced-motion: reduce) { .q-slot-busy::after { animation: none; } }
+
 /* Thinking picker options. Background lives here (not inline) so hover can win. */
 .q-effort-opt { background: transparent; }
 .q-effort-opt[aria-checked="true"] { background: #f0f0ec; }

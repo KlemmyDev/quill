@@ -331,6 +331,9 @@ pub async fn stream_chat(
         while let Some(pos) = buf.iter().position(|&b| b == b'\n') {
             let line = buf.split_to(pos + 1);
             let line = std::str::from_utf8(&line).unwrap_or("").trim();
+            if line.contains("\"timings\"") {
+                note_timings(line);
+            }
             match parse_sse_line(line) {
                 SseLine::Done => return Ok(()),
                 SseLine::Deltas(ds) => {
@@ -375,6 +378,217 @@ impl PartialEq for Delta {
     }
 }
 
+// ---------- Server stats ----------
+//
+// What the admin's model page shows about the machine running llama.cpp.
+// Everything comes from llama-server's own HTTP API, so it is the same on
+// Windows, macOS and Linux and needs nothing installed there. Each part is
+// best effort: `/slots` can be turned off (`--no-slots`), `/metrics` needs
+// `--metrics`, and proxies may answer none of them.
+
+/// Speeds llama-server reported with the last finished reply.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Timings {
+    /// Reading the prompt, tokens per second.
+    pub prompt_tps: Option<f64>,
+    /// Writing the answer, tokens per second.
+    pub gen_tps: Option<f64>,
+    pub prompt_n: Option<i64>,
+    pub gen_n: Option<i64>,
+    /// Prompt tokens reused from the cache instead of read again.
+    pub cached_n: Option<i64>,
+    /// Unix seconds.
+    pub at: i64,
+}
+
+static LAST_TIMINGS: std::sync::Mutex<Option<Timings>> = std::sync::Mutex::new(None);
+
+fn note_timings(line: &str) {
+    let Some(data) = line.strip_prefix("data:").map(str::trim) else { return };
+    let Ok(v) = serde_json::from_str::<Value>(data) else { return };
+    if let Some(t) = timings_of(&v["timings"]) {
+        *LAST_TIMINGS.lock().unwrap() = Some(t);
+    }
+}
+
+fn timings_of(t: &Value) -> Option<Timings> {
+    let gen_tps = t["predicted_per_second"].as_f64().filter(|x| x.is_finite() && *x > 0.0);
+    let prompt_tps = t["prompt_per_second"].as_f64().filter(|x| x.is_finite() && *x > 0.0);
+    if gen_tps.is_none() && prompt_tps.is_none() {
+        return None;
+    }
+    let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    Some(Timings {
+        prompt_tps,
+        gen_tps,
+        prompt_n: t["prompt_n"].as_i64(),
+        gen_n: t["predicted_n"].as_i64(),
+        cached_n: t["cache_n"].as_i64(),
+        at,
+    })
+}
+
+#[derive(Debug, Serialize, Default)]
+pub struct ModelMeta {
+    pub id: String,
+    /// Size of the weights in bytes: roughly what they take in VRAM (or
+    /// unified memory on a Mac) when fully offloaded, before the context.
+    pub size_bytes: Option<i64>,
+    pub n_params: Option<i64>,
+    /// The longest context the model was trained for.
+    pub n_ctx_train: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SlotStat {
+    pub id: i64,
+    pub busy: bool,
+    pub n_ctx: Option<i64>,
+    /// Tokens written so far in the reply this slot is working on.
+    pub decoded: Option<i64>,
+}
+
+#[derive(Debug, Serialize, Default, PartialEq)]
+pub struct Metrics {
+    pub prompt_tps: Option<f64>,
+    pub gen_tps: Option<f64>,
+    pub prompt_tokens_total: Option<f64>,
+    pub gen_tokens_total: Option<f64>,
+    pub requests_processing: Option<f64>,
+    pub requests_deferred: Option<f64>,
+    /// 0..1, older builds only.
+    pub kv_cache_usage: Option<f64>,
+    pub kv_cache_tokens: Option<f64>,
+}
+
+#[derive(Debug, Serialize, Default)]
+pub struct ServerStats {
+    pub reachable: bool,
+    pub error: Option<String>,
+    pub model: Option<ModelMeta>,
+    /// llama.cpp's build, e.g. "b6123-abc1234".
+    pub build: Option<String>,
+    pub ctx_per_slot: Option<i64>,
+    /// None when the server doesn't share them (`--no-slots`, or a proxy).
+    pub slots: Option<Vec<SlotStat>>,
+    /// None unless llama-server runs with `--metrics`.
+    pub metrics: Option<Metrics>,
+    pub last_reply: Option<Timings>,
+}
+
+pub async fn server_stats(http: &reqwest::Client, base_url: &str, api_key: &str) -> ServerStats {
+    let b = base(base_url);
+    let get = |path: &str| {
+        with_key(http.get(format!("{b}{path}")), api_key).timeout(Duration::from_secs(4)).send()
+    };
+    let (models, props, slots, metrics) = tokio::join!(get("/v1/models"), get("/props"), get("/slots"), get("/metrics"));
+    let mut out = ServerStats { last_reply: LAST_TIMINGS.lock().unwrap().clone(), ..Default::default() };
+    match models {
+        Ok(r) if r.status().is_success() => {
+            out.reachable = true;
+            if let Ok(v) = r.json::<Value>().await {
+                out.model = model_meta(&v);
+            }
+        }
+        Ok(r) if r.status() == reqwest::StatusCode::UNAUTHORIZED => {
+            out.error = Some("The model server didn't accept Quill's API key.".into());
+            return out;
+        }
+        Ok(r) => {
+            out.error = Some(format!("The model server answered with {}.", r.status()));
+            return out;
+        }
+        Err(_) => {
+            out.error = Some("Can't reach the model server.".into());
+            return out;
+        }
+    }
+    if let Ok(r) = props {
+        if r.status().is_success() {
+            if let Ok(v) = r.json::<Value>().await {
+                out.ctx_per_slot = n_ctx_in_props(&v);
+                out.build = v["build_info"].as_str().filter(|s| !s.is_empty()).map(String::from);
+            }
+        }
+    }
+    if let Ok(r) = slots {
+        if r.status().is_success() {
+            if let Ok(v) = r.json::<Value>().await {
+                out.slots = slots_of(&v);
+            }
+        }
+    }
+    if let Ok(r) = metrics {
+        if r.status().is_success() {
+            if let Ok(t) = r.text().await {
+                out.metrics = parse_metrics(&t);
+            }
+        }
+    }
+    out
+}
+
+fn model_meta(v: &Value) -> Option<ModelMeta> {
+    let m = v["data"].get(0)?;
+    let meta = &m["meta"];
+    Some(ModelMeta {
+        id: m["id"].as_str().unwrap_or_default().to_string(),
+        size_bytes: positive(&meta["size"]),
+        n_params: positive(&meta["n_params"]),
+        n_ctx_train: positive(&meta["n_ctx_train"]),
+    })
+}
+
+fn slots_of(v: &Value) -> Option<Vec<SlotStat>> {
+    let a = v.as_array()?;
+    Some(
+        a.iter()
+            .enumerate()
+            .map(|(i, s)| SlotStat {
+                id: s["id"].as_i64().unwrap_or(i as i64),
+                // Newer builds say is_processing; older ones state (0 idle, 1 busy).
+                busy: s["is_processing"].as_bool().unwrap_or_else(|| s["state"].as_i64().unwrap_or(0) != 0),
+                n_ctx: positive(&s["n_ctx"]),
+                decoded: s["next_token"]["n_decoded"].as_i64().or_else(|| s["n_decoded"].as_i64()),
+            })
+            .collect(),
+    )
+}
+
+/// Reads llama-server's Prometheus text (`llamacpp:name value`).
+pub fn parse_metrics(text: &str) -> Option<Metrics> {
+    let mut m = Metrics::default();
+    let mut any = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut parts = line.split_whitespace();
+        let (Some(name), Some(val)) = (parts.next(), parts.next()) else { continue };
+        let Some(name) = name.strip_prefix("llamacpp:") else { continue };
+        let name = name.split('{').next().unwrap_or(name);
+        let Ok(x) = val.parse::<f64>() else { continue };
+        if !x.is_finite() {
+            continue;
+        }
+        let slot = match name {
+            "prompt_tokens_seconds" => &mut m.prompt_tps,
+            "predicted_tokens_seconds" => &mut m.gen_tps,
+            "prompt_tokens_total" => &mut m.prompt_tokens_total,
+            "tokens_predicted_total" => &mut m.gen_tokens_total,
+            "requests_processing" => &mut m.requests_processing,
+            "requests_deferred" => &mut m.requests_deferred,
+            "kv_cache_usage_ratio" => &mut m.kv_cache_usage,
+            "kv_cache_tokens" => &mut m.kv_cache_tokens,
+            _ => continue,
+        };
+        *slot = Some(x);
+        any = true;
+    }
+    any.then_some(m)
+}
+
 fn parse_sse_line(line: &str) -> SseLine {
     let Some(data) = line.strip_prefix("data:").map(str::trim) else {
         return SseLine::Skip;
@@ -408,6 +622,39 @@ fn parse_sse_line(line: &str) -> SseLine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_llama_server_metrics() {
+        let text = "# HELP llamacpp:prompt_tokens_total Number of prompt tokens processed.\n\
+                    # TYPE llamacpp:prompt_tokens_total counter\n\
+                    llamacpp:prompt_tokens_total 1200\n\
+                    llamacpp:predicted_tokens_seconds 42.5\n\
+                    llamacpp:requests_processing 1\n\
+                    llamacpp:kv_cache_usage_ratio 0.25\n\
+                    other_metric 3\n";
+        let m = parse_metrics(text).unwrap();
+        assert_eq!(m.prompt_tokens_total, Some(1200.0));
+        assert_eq!(m.gen_tps, Some(42.5));
+        assert_eq!(m.requests_processing, Some(1.0));
+        assert_eq!(m.kv_cache_usage, Some(0.25));
+        assert_eq!(m.prompt_tps, None);
+        assert_eq!(parse_metrics("not metrics"), None);
+    }
+
+    #[test]
+    fn reads_slots_and_model_meta_from_old_and_new_builds() {
+        let s = slots_of(&json!([
+            {"id": 0, "n_ctx": 8192, "is_processing": true, "next_token": {"n_decoded": 57}},
+            {"id": 1, "n_ctx": 8192, "state": 0}
+        ])).unwrap();
+        assert!(s[0].busy && !s[1].busy);
+        assert_eq!(s[0].decoded, Some(57));
+        let m = model_meta(&json!({"data": [{"id": "qwen", "meta": {"size": 19_000_000_000i64, "n_params": 32_000_000_000i64, "n_ctx_train": 40960}}]})).unwrap();
+        assert_eq!((m.size_bytes, m.n_ctx_train), (Some(19_000_000_000), Some(40960)));
+        let t = timings_of(&json!({"prompt_n": 10, "prompt_per_second": 900.0, "predicted_n": 50, "predicted_per_second": 38.2, "cache_n": 4})).unwrap();
+        assert_eq!((t.gen_tps, t.cached_n), (Some(38.2), Some(4)));
+        assert!(timings_of(&json!({})).is_none());
+    }
 
     #[test]
     fn finds_the_context_size_in_each_props_layout() {
