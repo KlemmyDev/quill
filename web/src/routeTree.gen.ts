@@ -33,6 +33,8 @@ import { Route as AppShelfArtifactIdRouteImport } from './routes/_app/shelf/$art
 import { Route as AppCodeProjectIdIndexRouteImport } from './routes/_app/code/$projectId/index'
 import { Route as AppCodeProjectIdRulesRouteImport } from './routes/_app/code/$projectId/rules'
 import { Route as AppCodeTaskTaskIdRouteImport } from './routes/_app/code/task/$taskId'
+import { Route as AppSettingsConnectionsIndexRouteImport } from './routes/_app/settings/connections/index'
+import { Route as AppSettingsConnectionsIdRouteImport } from './routes/_app/settings/connections/$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -153,6 +155,18 @@ const AppCodeTaskTaskIdRoute = AppCodeTaskTaskIdRouteImport.update({
   path: '/code/task/$taskId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSettingsConnectionsIndexRoute =
+  AppSettingsConnectionsIndexRouteImport.update({
+    id: '/connections/',
+    path: '/connections/',
+    getParentRoute: () => AppSettingsRoute,
+  } as any)
+const AppSettingsConnectionsIdRoute =
+  AppSettingsConnectionsIdRouteImport.update({
+    id: '/connections/$id',
+    path: '/connections/$id',
+    getParentRoute: () => AppSettingsRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -177,7 +191,9 @@ export interface FileRoutesByFullPath {
   '/code/': typeof AppCodeIndexRoute
   '/code/$projectId/rules': typeof AppCodeProjectIdRulesRoute
   '/code/task/$taskId': typeof AppCodeTaskTaskIdRoute
+  '/settings/connections/$id': typeof AppSettingsConnectionsIdRoute
   '/code/$projectId/': typeof AppCodeProjectIdIndexRoute
+  '/settings/connections/': typeof AppSettingsConnectionsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -201,7 +217,9 @@ export interface FileRoutesByTo {
   '/code': typeof AppCodeIndexRoute
   '/code/$projectId/rules': typeof AppCodeProjectIdRulesRoute
   '/code/task/$taskId': typeof AppCodeTaskTaskIdRoute
+  '/settings/connections/$id': typeof AppSettingsConnectionsIdRoute
   '/code/$projectId': typeof AppCodeProjectIdIndexRoute
+  '/settings/connections': typeof AppSettingsConnectionsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -228,7 +246,9 @@ export interface FileRoutesById {
   '/_app/code/': typeof AppCodeIndexRoute
   '/_app/code/$projectId/rules': typeof AppCodeProjectIdRulesRoute
   '/_app/code/task/$taskId': typeof AppCodeTaskTaskIdRoute
+  '/_app/settings/connections/$id': typeof AppSettingsConnectionsIdRoute
   '/_app/code/$projectId/': typeof AppCodeProjectIdIndexRoute
+  '/_app/settings/connections/': typeof AppSettingsConnectionsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -255,7 +275,9 @@ export interface FileRouteTypes {
     | '/code/'
     | '/code/$projectId/rules'
     | '/code/task/$taskId'
+    | '/settings/connections/$id'
     | '/code/$projectId/'
+    | '/settings/connections/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -279,7 +301,9 @@ export interface FileRouteTypes {
     | '/code'
     | '/code/$projectId/rules'
     | '/code/task/$taskId'
+    | '/settings/connections/$id'
     | '/code/$projectId'
+    | '/settings/connections'
   id:
     | '__root__'
     | '/'
@@ -305,7 +329,9 @@ export interface FileRouteTypes {
     | '/_app/code/'
     | '/_app/code/$projectId/rules'
     | '/_app/code/task/$taskId'
+    | '/_app/settings/connections/$id'
     | '/_app/code/$projectId/'
+    | '/_app/settings/connections/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -487,6 +513,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCodeTaskTaskIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/settings/connections/': {
+      id: '/_app/settings/connections/'
+      path: '/connections'
+      fullPath: '/settings/connections/'
+      preLoaderRoute: typeof AppSettingsConnectionsIndexRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/connections/$id': {
+      id: '/_app/settings/connections/$id'
+      path: '/connections/$id'
+      fullPath: '/settings/connections/$id'
+      preLoaderRoute: typeof AppSettingsConnectionsIdRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
   }
 }
 
@@ -510,6 +550,8 @@ interface AppSettingsRouteChildren {
   AppSettingsModelRoute: typeof AppSettingsModelRoute
   AppSettingsStatusRoute: typeof AppSettingsStatusRoute
   AppSettingsUpdatesRoute: typeof AppSettingsUpdatesRoute
+  AppSettingsConnectionsIdRoute: typeof AppSettingsConnectionsIdRoute
+  AppSettingsConnectionsIndexRoute: typeof AppSettingsConnectionsIndexRoute
 }
 
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
@@ -519,6 +561,8 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsModelRoute: AppSettingsModelRoute,
   AppSettingsStatusRoute: AppSettingsStatusRoute,
   AppSettingsUpdatesRoute: AppSettingsUpdatesRoute,
+  AppSettingsConnectionsIdRoute: AppSettingsConnectionsIdRoute,
+  AppSettingsConnectionsIndexRoute: AppSettingsConnectionsIndexRoute,
 }
 
 const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(

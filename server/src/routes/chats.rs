@@ -116,12 +116,19 @@ fn measured_factor(history: &[Message], parts: &[Part]) -> Option<f64> {
 pub struct UpdateChat {
     title: Option<String>,
     pinned: Option<bool>,
+    /// Connector ids to switch on in this chat.
+    tools: Option<Vec<String>>,
 }
 
 pub async fn update(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>, Json(b): Json<UpdateChat>) -> AppResult<Json<Chat>> {
     let chat = store::own_chat(&s.db, &who.user.id, &id).await?;
     let title = b.title.as_deref().map(str::trim).filter(|t| !t.is_empty()).map(|t| t.chars().take(120).collect::<String>());
     store::update_chat(&s.db, &chat.id, title.as_deref(), b.pinned).await?;
+    if let Some(ids) = b.tools {
+        let usable: Vec<String> = crate::connectors::usable(&s.db, &who.user).await?.into_iter().map(|c| c.id).collect();
+        let keep: Vec<String> = ids.into_iter().filter(|i| usable.contains(i)).collect();
+        sqlx::query("UPDATE chats SET tools = ? WHERE id = ?").bind(serde_json::to_string(&keep).unwrap()).bind(&chat.id).execute(&s.db).await?;
+    }
     Ok(Json(store::own_chat(&s.db, &who.user.id, &id).await?))
 }
 
@@ -253,7 +260,7 @@ fn reply_stream(s: AppState, user: User, chat_id: String, user_msg: Option<Messa
     resp
 }
 
-fn ev<T: Serialize>(name: &str, data: &T) -> Event {
+pub(super) fn ev<T: Serialize>(name: &str, data: &T) -> Event {
     Event::default().event(name).data(serde_json::to_string(data).unwrap_or_else(|_| "{}".into()))
 }
 
@@ -509,6 +516,32 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     let scale = measured_factor(&history, &parts);
     let _ = tx.send(ev("start", &json!({ "prompt": prompt_tokens, "size": per_slot, "scale": scale }))).await;
 
+    let live = super::chat_tools::live(s, user, chat_id).await?;
+    let (mut text, mut reasoning) = (String::new(), String::new());
+    let mut usage: Option<(i64, i64)> = None;
+    let mut stopped = false;
+    let mut steps_json: Option<String> = None;
+    let result: Result<(), AppError> = if !live.is_empty() {
+        match super::chat_tools::run(s, user, chat_id, &msgs, &live, tx).await {
+            Ok(o) => {
+                if !o.steps.is_empty() {
+                    steps_json = Some(Value::Array(o.steps).to_string());
+                }
+                stopped = o.stopped;
+                if !stopped && !o.reasoning.is_empty() {
+                    let _ = tx.send(ev("reasoning", &json!({ "text": o.reasoning }))).await;
+                }
+                reasoning = o.reasoning;
+                if !stopped && !super::chat_tools::type_out(&o.text, tx).await {
+                    stopped = true;
+                }
+                usage = o.prompt_tokens.map(|p| (p, o.text.len().div_ceil(CHARS_PER_TOKEN) as i64));
+                text = o.text;
+                Ok(())
+            }
+            Err(e) => Err(e),
+        }
+    } else {
     let (dtx, mut drx) = mpsc::channel::<Delta>(256);
     let http = s.http.clone();
     let (base_url, api_key, model_id) = (model.base_url.clone(), model.api_key.clone(), model.model.clone());
@@ -516,9 +549,6 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
         llm::stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model_id, messages: &msgs, temperature: None, effort }, &dtx).await
     });
 
-    let (mut text, mut reasoning) = (String::new(), String::new());
-    let mut usage: Option<(i64, i64)> = None;
-    let mut stopped = false;
     while let Some(d) = drx.recv().await {
         let sent = match d {
             Delta::Text(t) => {
@@ -541,18 +571,19 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
         }
     }
     drop(drx); // ends the upstream request if we stopped early
-    let result = upstream.await.map_err(anyhow::Error::from)?;
+    upstream.await.map_err(anyhow::Error::from)?
+    };
 
     if let Err(e) = result {
         if text.is_empty() {
             return Err(e);
         }
         // Keep what arrived before the failure.
-        save_reply(s, &user.id, chat_id, &text, &reasoning, "error", usage, used_json.as_deref()).await?;
+        save_reply(s, &user.id, chat_id, &text, &reasoning, "error", usage, used_json.as_deref(), steps_json.as_deref()).await?;
         return Err(e);
     }
     let status = if stopped { "stopped" } else { "done" };
-    let saved = save_reply(s, &user.id, chat_id, &text, &reasoning, status, usage, used_json.as_deref()).await?;
+    let saved = save_reply(s, &user.id, chat_id, &text, &reasoning, status, usage, used_json.as_deref(), steps_json.as_deref()).await?;
     if !stopped {
         // Learn from this exchange in the background, once the slot is free.
         tokio::spawn(memory::learn(s.clone(), user.clone(), latest, saved.content.clone(), saved.id.clone()));
@@ -571,7 +602,8 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn save_reply(s: &AppState, user_id: &str, chat_id: &str, text: &str, reasoning: &str, status: &str, usage: Option<(i64, i64)>, memories: Option<&str>) -> Result<Message, AppError> {
+#[allow(clippy::too_many_arguments)]
+async fn save_reply(s: &AppState, user_id: &str, chat_id: &str, text: &str, reasoning: &str, status: &str, usage: Option<(i64, i64)>, memories: Option<&str>, steps: Option<&str>) -> Result<Message, AppError> {
     let mut saved = store::add_message(&s.db, NewMessage {
         chat_id,
         role: "assistant",
@@ -583,6 +615,10 @@ async fn save_reply(s: &AppState, user_id: &str, chat_id: &str, text: &str, reas
         attachments: None,
     })
     .await?;
+    if let Some(st) = steps {
+        sqlx::query("UPDATE messages SET steps = ? WHERE id = ?").bind(st).bind(&saved.id).execute(&s.db).await?;
+        saved.steps = Some(st.to_string());
+    }
     // Artifacts in the reply become saved, versioned pages; the message keeps
     // a marker where each one was.
     if !artifacts::find_blocks(text).is_empty() {

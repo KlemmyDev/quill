@@ -105,12 +105,15 @@ function NewChat() {
 	const navigate = useNavigate();
 	const [error, setError] = useState<string | null>(null);
 	const [draft, setDraft] = useState("");
+	const [tools, setTools] = useState<string[]>([]);
 	const kid = me.role === "kid";
 
 	async function send(text: string, files: Attachment[] = []) {
 		setError(null);
 		try {
-			const chat = await api.createChat();
+			let chat = await api.createChat();
+			// Connectors picked before the first message come with it.
+			if (tools.length) chat = await api.updateChat(chat.id, { tools });
 			qc.setQueryData(["chat", chat.id], {
 				chat,
 				messages: [],
@@ -173,6 +176,7 @@ function NewChat() {
 				</h1>
 				<div style={{ width: "100%", maxWidth: 720 }}>
 					<Composer
+						tools={{ on: tools, onChange: setTools }}
 						key={draft}
 						initialText={draft}
 						big

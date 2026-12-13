@@ -8,6 +8,13 @@ use sqlx::SqlitePool;
 
 use crate::{code, config::Config, slots::Slots, store, updates};
 
+pub struct Approval {
+    pub user_id: String,
+    pub chat_id: String,
+    /// (allow, always allow this tool)
+    pub tx: tokio::sync::oneshot::Sender<(bool, bool)>,
+}
+
 #[derive(Clone)]
 pub struct AppState {
     pub cfg: Arc<Config>,
@@ -17,6 +24,8 @@ pub struct AppState {
     pub login_limiter: Arc<LoginLimiter>,
     pub updates: Arc<updates::Cache>,
     pub code: Arc<code::Runner>,
+    /// Connector steps waiting for the person's yes or no, by approval id.
+    pub approvals: Arc<Mutex<HashMap<String, Approval>>>,
     /// What the model server last said one chat can hold: (address, size, when).
     ctx_seen: Arc<Mutex<Option<(String, Option<i64>, Instant)>>>,
 }
@@ -39,6 +48,7 @@ impl AppState {
             login_limiter: Arc::new(LoginLimiter::default()),
             updates: Arc::new(updates::Cache::default()),
             code: Arc::new(code::Runner::new()),
+            approvals: Arc::new(Mutex::new(HashMap::new())),
             ctx_seen: Arc::new(Mutex::new(None)),
         })
     }

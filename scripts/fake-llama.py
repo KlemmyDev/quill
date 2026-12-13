@@ -49,6 +49,28 @@ show();
 TEXT_TOOLS = False
 
 
+def connector_step(req):
+    """Chats with connectors on: look first, then ask to change something."""
+    msgs = req.get("messages", [])
+    last_user = max(i for i, m in enumerate(msgs) if m["role"] == "user")
+    done = [m for m in msgs[last_user:] if m["role"] == "tool"]
+    called = [tc["function"]["name"] for m in msgs[last_user:] if m["role"] == "assistant" for tc in m.get("tool_calls") or []]
+    names = [t["function"]["name"] for t in req["tools"]]
+    usage = {"prompt_tokens": sum(len(m.get("content") or "") for m in msgs) // 3}
+
+    def call(name, **args):
+        return {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [
+            {"id": f"t{len(msgs)}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}}], "usage": usage}
+    look = next((n for n in names if n.endswith("__list_guests")), None)
+    change = next((n for n in names if n.endswith("__shutdown_guest")), None)
+    if look and look not in called:
+        return call(look)
+    if change and change not in called:
+        return call(change, vmid=112)
+    said = " / ".join((m.get("content") or "")[:80] for m in done)
+    return {"choices": [{"message": {"role": "assistant", "content": f"The server is busy because **win11-test** is using nearly all its CPU. What the tools said: {said}"}}], "usage": usage}
+
+
 def code_step(req):
     """Code mode: a scripted run through the tools, one step per request."""
     msgs = req.get("messages", [])
@@ -134,6 +156,8 @@ def handler(args):
             if req.get("chat_template_kwargs") or req.get("reasoning_effort"):
                 print("thinking:", req.get("chat_template_kwargs"), req.get("reasoning_effort"), flush=True)
             if req.get("tools"):
+                if any("__" in t["function"]["name"] for t in req["tools"]):
+                    return self._json(connector_step(req))
                 return self._json(code_step(req))
             if req.get("stream") and FAILS["left"] > 0:
                 FAILS["left"] -= 1

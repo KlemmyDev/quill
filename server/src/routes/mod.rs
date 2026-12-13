@@ -9,6 +9,7 @@ use crate::state::AppState;
 
 mod artifacts;
 mod auth;
+mod chat_tools;
 mod chats;
 mod files;
 mod limits;
@@ -17,6 +18,7 @@ mod model;
 mod setup;
 mod sharing;
 mod code;
+mod connectors;
 mod updates;
 mod users;
 
@@ -73,6 +75,12 @@ pub fn router(state: AppState) -> Router {
         .route("/family", get(sharing::family))
         .route("/shelf", get(sharing::shelf))
         .route("/shelf/{id}", get(sharing::shelf_get))
+        .route("/chats/{id}/approve", post(chat_tools::approve))
+        .route("/connectors", get(connectors::list).post(connectors::create))
+        .route("/connectors/github/device", post(connectors::github_start))
+        .route("/connectors/github/device/{flow}", post(connectors::github_poll))
+        .route("/connectors/{id}", get(connectors::get).patch(connectors::update).delete(connectors::delete))
+        .route("/connectors/{id}/test", post(connectors::test))
         .route("/code/projects", get(code::projects).post(code::create_project))
         .route("/code/projects/{id}", get(code::get_project).patch(code::edit_project).delete(code::delete_project))
         .route("/code/projects/{id}/tasks", post(code::create_task))

@@ -196,7 +196,6 @@ export function EffortPicker() {
 		<span ref={box} style={{ position: "relative", display: "inline-flex" }}>
 			<button
 				type="button"
-				className="q-btn"
 				aria-haspopup="menu"
 				aria-expanded={open}
 				aria-label={`Thinking: ${current.label}. Change`}
@@ -205,6 +204,7 @@ export function EffortPicker() {
 					setPhone(window.matchMedia("(max-width: 640px)").matches);
 					setOpen(!open);
 				}}
+				className="q-btn q-effort-btn"
 				style={{
 					display: "flex",
 					alignItems: "center",
@@ -213,6 +213,8 @@ export function EffortPicker() {
 					background: open ? C.wash : "#fff",
 					borderRadius: 999,
 					padding: "0 11px 0 10px",
+					minWidth: 36,
+					justifyContent: "center",
 					minHeight: 36,
 					fontSize: 14,
 					color: C.ink,
@@ -222,8 +224,9 @@ export function EffortPicker() {
 				}}
 			>
 				<Meter bars={current.bars} small />
-				<span>{current.label}</span>
+				<span className="q-hide-phone">{current.label}</span>
 				<svg
+					className="q-hide-phone"
 					width="12"
 					height="12"
 					viewBox="0 0 24 24"

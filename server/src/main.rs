@@ -6,6 +6,9 @@
 
 mod artifacts;
 mod code;
+mod connectors;
+mod mcp;
+mod secret;
 mod auth;
 mod compact;
 mod config;
@@ -43,6 +46,7 @@ async fn main() -> anyhow::Result<()> {
         .with_context(|| format!("creating data folder {}", cfg.data_dir.display()))?;
 
     let pool = db::open(&cfg.data_dir.join("quill.db")).await?;
+    secret::init(&cfg.data_dir)?;
     let state = AppState::new(cfg.clone(), pool).await?;
     code::recover(&state.db).await;
     // Files uploaded but never sent are removed after a day.

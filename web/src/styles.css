@@ -478,3 +478,9 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 }
 /* The install tip steps aside while the chats drawer is open. */
 body:has(.q-panel-sheet[data-open="true"]) .q-install-tip { display: none !important; }
+@media (max-width: 640px) { .q-effort-btn { padding: 0 !important; width: 36px; } }
+/* The smallest phones (iPhone SE): the ring alone, and tighter buttons. */
+@media (max-width: 380px) {
+  .q-composer-row { gap: 4px !important; }
+  .q-ring-pct { display: none; }
+}

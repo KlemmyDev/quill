@@ -26,6 +26,9 @@ pub struct Config {
     /// The root updater's systemd path unit; its presence means updates can
     /// be installed from the app.
     pub updater_unit: PathBuf,
+    /// A GitHub OAuth app's client id, for "Connect GitHub" device sign-in.
+    /// Without one, people paste a personal access token instead.
+    pub github_client_id: Option<String>,
 }
 
 impl Config {
@@ -46,6 +49,7 @@ impl Config {
             repo: env("QUILL_REPO", "KlemmyDev/quill"),
             install_dir: std::env::var("QUILL_INSTALL_DIR").ok().filter(|s| !s.is_empty()).map(PathBuf::from),
             updater_unit: PathBuf::from(env("QUILL_UPDATER_UNIT", "/etc/systemd/system/quill-updater.path")),
+            github_client_id: std::env::var("QUILL_GITHUB_CLIENT_ID").ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
         }))
     }
 }

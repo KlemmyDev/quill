@@ -37,6 +37,14 @@ export const Route = createFileRoute("/_app/chat/$chatId")({
 	component: ChatPage,
 });
 
+function chatTools(j?: string): string[] {
+	try {
+		return j ? JSON.parse(j) : [];
+	} catch {
+		return [];
+	}
+}
+
 function ChatPage() {
 	const { chatId } = Route.useParams();
 	const me = useMe();
@@ -282,6 +290,7 @@ function ChatPage() {
 						)}
 						{reply && (
 							<LiveMessage
+								chatId={chatId}
 								reply={reply}
 								onRetry={() => {
 									clearError(chatId);
@@ -466,6 +475,20 @@ function ChatPage() {
 								}}
 								onStop={() => stopReply(chatId)}
 								autoFocus
+								tools={{
+									on: chatTools(data?.chat.tools),
+									onChange: (ids) => {
+										qc.setQueryData<typeof data>(["chat", chatId], (d) =>
+											d
+												? {
+														...d,
+														chat: { ...d.chat, tools: JSON.stringify(ids) },
+													}
+												: d,
+										);
+										void api.updateChat(chatId, { tools: ids });
+									},
+								}}
 							/>
 							<Disclaimer />
 						</div>

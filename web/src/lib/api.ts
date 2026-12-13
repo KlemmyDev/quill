@@ -22,6 +22,8 @@ export interface Chat {
 	pinned: boolean;
 	created_at: number;
 	updated_at: number;
+	/** JSON list of connector ids switched on in this chat. */
+	tools?: string;
 }
 
 export interface Message {
@@ -39,6 +41,8 @@ export interface Message {
 	/** JSON list of files sent with this message (or, on a "system" summary,
 	 * {from, title} of the chat it carried on from). */
 	attachments: string | null;
+	/** JSON list of connector steps behind this reply. */
+	steps?: string | null;
 }
 
 export interface Attachment {
@@ -405,8 +409,10 @@ export const api = {
 			"GET",
 			`/chats/${id}`,
 		),
-	updateChat: (id: string, b: { title?: string; pinned?: boolean }) =>
-		request<Chat>("PATCH", `/chats/${id}`, b),
+	updateChat: (
+		id: string,
+		b: { title?: string; pinned?: boolean; tools?: string[] },
+	) => request<Chat>("PATCH", `/chats/${id}`, b),
 	deleteChat: (id: string) => request<{ ok: true }>("DELETE", `/chats/${id}`),
 	summarizeChat: (id: string) =>
 		request<Chat>("POST", `/chats/${id}/summarize`),
@@ -486,6 +492,9 @@ export type StreamEvent =
 	| { type: "memories"; memories: UsedMemory[] }
 	| { type: "reasoning"; text: string }
 	| { type: "delta"; text: string }
+	| ({ type: "step" } & import("./connectors").ToolStep)
+	| ({ type: "approval" } & import("./connectors").ApprovalAsk)
+	| { type: "approved"; id: string; allow: boolean | null }
 	| {
 			type: "done";
 			message: Message;

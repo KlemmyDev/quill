@@ -8,6 +8,7 @@ import {
 	type UsedMemory,
 } from "./api";
 import { openArtifact, segments, takeMakeArtifact } from "./artifacts";
+import type { ApprovalAsk, ToolStep } from "./connectors";
 import { getEffort } from "./effort";
 
 /**
@@ -31,6 +32,9 @@ export interface LiveReply {
 	prompt?: number;
 	size?: number | null;
 	error?: string;
+	/** Connector steps so far, and a step waiting for the person's yes. */
+	steps?: ToolStep[];
+	approval?: ApprovalAsk | null;
 	controller: AbortController;
 }
 
@@ -198,6 +202,26 @@ export async function startReply(
 										phase: "thinking",
 										reasoning: cur.reasoning + e.text,
 									});
+								break;
+							}
+							case "step": {
+								const cur = live.get(chatId);
+								if (cur) {
+									const steps = [...(cur.steps ?? [])];
+									const i = steps.findIndex((s) => s.id === e.id);
+									if (i >= 0) steps[i] = e;
+									else steps.push(e);
+									patch(chatId, { phase: "thinking", steps });
+								}
+								break;
+							}
+							case "approval":
+								patch(chatId, { approval: e });
+								break;
+							case "approved": {
+								const cur = live.get(chatId);
+								if (cur?.approval?.id === e.id)
+									patch(chatId, { approval: null });
 								break;
 							}
 							case "delta": {

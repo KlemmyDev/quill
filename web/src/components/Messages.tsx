@@ -11,9 +11,11 @@ import {
 } from "#/lib/api";
 import { liveSegments, segments } from "#/lib/artifacts";
 import { liveAsks, splitAsks } from "#/lib/asks";
+import type { ToolStep } from "#/lib/connectors";
 import type { LiveReply } from "#/lib/streams";
 import { RichText } from "./Artifacts";
 import { AskCard } from "./AskCard";
+import { ApprovalCard, ToolSteps } from "./Connectors";
 import { MemoryChips } from "./MemoryChips";
 import { attachmentDetail, C, FileChip, Icon } from "./shell";
 
@@ -180,6 +182,7 @@ export function AssistantMessage({
 	return (
 		<div data-mid={m.id} style={{ fontSize: 16, lineHeight: 1.6 }}>
 			<MemoryChips used={usedMemories(m)} where="top" />
+			{m.steps && <ToolSteps steps={parseSteps(m.steps)} />}
 			{m.reasoning && <Thought text={m.reasoning} />}
 			{text && <RichText parts={segments(text)} />}
 			{asks.length > 0 && (
@@ -364,12 +367,22 @@ function ReadAloud({ id, text }: { id: string; text: string }) {
 }
 
 /** The reply being written, with the status line the canvas shows above the composer. */
+function parseSteps(j: string): ToolStep[] {
+	try {
+		return JSON.parse(j);
+	} catch {
+		return [];
+	}
+}
+
 export function LiveMessage({
 	reply,
 	onRetry,
+	chatId,
 }: {
 	reply: LiveReply;
 	onRetry: () => void;
+	chatId: string;
 }) {
 	if (reply.phase === "error") {
 		const offline =
@@ -482,6 +495,10 @@ export function LiveMessage({
 			style={{ fontSize: 16, lineHeight: 1.6 }}
 		>
 			<MemoryChips used={reply.memories ?? []} where="top" />
+			{reply.steps && reply.steps.length > 0 && (
+				<ToolSteps steps={reply.steps} live />
+			)}
+			{reply.approval && <ApprovalCard chatId={chatId} a={reply.approval} />}
 			{reply.reasoning && <Thought text={reply.reasoning} live={!reply.text} />}
 			{reply.text ? (
 				<>
@@ -500,7 +517,7 @@ export function LiveMessage({
 					)}
 				</>
 			) : (
-				!reply.reasoning && <Dots />
+				!reply.reasoning && !reply.approval && <Dots />
 			)}
 		</div>
 	);

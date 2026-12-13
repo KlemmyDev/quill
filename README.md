@@ -199,6 +199,27 @@ owner's folder (`users/<name>/code/<project>/repo`).
 - Whenever Quill needs you (a plan, a command, a question) it saves where it
   got to and stops, so a restart never loses a task: it waits for **Continue**.
 
+## How connectors work
+
+Connectors give Quill tools in chats: checking Proxmox, reading GitHub, or
+anything that speaks MCP. Each adult adds their own in **Settings →
+Connections**, then switches them on per chat from the plug button in the
+message box.
+
+- **Kinds:** Proxmox (an API token), GitHub (a personal access token, or
+  "Sign in with GitHub" when `QUILL_GITHUB_CLIENT_ID` is set to a GitHub OAuth
+  app with device flow on), any MCP server at an address on your network, and
+  (admins only) an MCP server started by a command inside the container.
+- **Rules per tool:** Allow runs straight away, Ask shows an approval card in
+  the chat (Allow once / Always allow / Deny), Off is blocked. New tools start
+  as Look → Allow, Change → Ask, Dangerous → Off.
+- **Sharing:** an owner can share a connector with family members. They only
+  ever get its Look tools. Kids can't add connectors.
+- **Keys** are encrypted at rest with a key in `data/secret.key` (created on
+  first run, readable only by Quill). Back it up with the database: without it,
+  saved connector keys can't be read and need entering again.
+- Tools need llama-server's `--jinja` (see Model and server → Tool use).
+
 ## Developing
 
 ```bash
@@ -220,5 +241,7 @@ Phase 1 is done:
   a "Quill is resting" screen, and asking a parent for 15 more minutes
 - a "Model offline" marker, and Home Screen icons for iPads
 
-Next come artifacts, Code mode, connectors and the kids' iPad screens. The
-build plan has the full list of phases.
+Since then: artifacts with family sharing, Code mode, and connectors
+(Proxmox, GitHub and MCP servers). Still to come: the kids' iPad screens,
+the parent review flow and the rest of the admin model settings. The build
+plan has the full list of phases.

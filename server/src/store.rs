@@ -261,6 +261,8 @@ pub struct Chat {
     pub pinned: bool,
     pub created_at: i64,
     pub updated_at: i64,
+    /// JSON list of connector ids switched on in this chat.
+    pub tools: String,
 }
 
 #[derive(Debug, Clone, FromRow, Serialize)]
@@ -281,6 +283,8 @@ pub struct Message {
     pub attachments: Option<String>,
     /// JSON list of memory notes Quill saved after this reply.
     pub learned: Option<String>,
+    /// JSON list of connector steps behind this reply.
+    pub steps: Option<String>,
 }
 
 pub async fn list_chats(db: &SqlitePool, user_id: &str, q: Option<&str>) -> sqlx::Result<Vec<Chat>> {

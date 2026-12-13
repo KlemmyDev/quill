@@ -1,0 +1,192 @@
+import { request } from "./api";
+
+export type Kind = "mcp_http" | "mcp_stdio" | "github" | "proxmox";
+export type Rule = "allow" | "ask" | "off";
+
+export interface ConnCard {
+	id: string;
+	kind: Kind;
+	name: string;
+	place: string;
+	status: "ok" | "error";
+	error: string | null;
+	tools: number;
+	ask: number;
+	last_used: number | null;
+	mine: boolean;
+	owner: string;
+	shared_with: number;
+}
+
+export interface ConnList {
+	mine: ConnCard[];
+	shared: ConnCard[];
+	can_add: boolean;
+	can_run_commands: boolean;
+	github_device: boolean;
+}
+
+export interface ConnTool {
+	name: string;
+	description: string;
+	group: "look" | "change" | "danger";
+	rule: Rule;
+}
+
+export interface ConnDetail {
+	connector: ConnCard;
+	// biome-ignore lint/suspicious/noExplicitAny: settings differ by kind
+	config: Record<string, any>;
+	saved: string[];
+	tools: ConnTool[];
+	family: {
+		id: string;
+		name: string;
+		color: string;
+		role: string;
+		shared: boolean;
+	}[];
+	log: {
+		tool: string;
+		summary: string;
+		outcome: string;
+		chat: string | null;
+		at: number;
+	}[];
+}
+
+export interface ToolStep {
+	id: number;
+	connector: string;
+	kind: Kind;
+	tool: string;
+	summary: string;
+	state: "running" | "waiting" | "done" | "failed" | "denied";
+	preview?: string;
+}
+
+export interface ApprovalAsk {
+	id: string;
+	step: number;
+	connector: string;
+	kind: Kind;
+	tool: string;
+	description: string;
+	group: string;
+	summary: string;
+	args: Record<string, unknown>;
+	can_always: boolean;
+}
+
+export const connApi = {
+	list: () => request<ConnList>("GET", "/connectors"),
+	get: (id: string) => request<ConnDetail>("GET", `/connectors/${id}`),
+	create: (b: {
+		kind: Kind;
+		name?: string;
+		config?: unknown;
+		secret?: unknown;
+	}) => request<{ id: string }>("POST", "/connectors", b),
+	update: (
+		id: string,
+		b: {
+			name?: string;
+			policy?: Record<string, Rule>;
+			shared?: string[];
+			config?: unknown;
+			secret?: unknown;
+		},
+	) => request<{ ok: true }>("PATCH", `/connectors/${id}`, b),
+	test: (id: string) =>
+		request<{ ok: boolean; tools?: number; error?: string }>(
+			"POST",
+			`/connectors/${id}/test`,
+		),
+	remove: (id: string) => request<{ ok: true }>("DELETE", `/connectors/${id}`),
+	githubStart: () =>
+		request<{
+			flow: string;
+			user_code: string;
+			verification_uri: string;
+			interval: number;
+		}>("POST", "/connectors/github/device"),
+	githubPoll: (flow: string) =>
+		request<{ state: "pending" | "connected"; id?: string }>(
+			"POST",
+			`/connectors/github/device/${flow}`,
+		),
+	approve: (chatId: string, approval: string, allow: boolean, always = false) =>
+		request<{ ok: true }>("POST", `/chats/${chatId}/approve`, {
+			approval,
+			allow,
+			always,
+		}),
+};
+
+/** Where the directory's connectors come from, and what they do. */
+export const DIRECTORY: {
+	key: string;
+	kind: Kind;
+	name: string;
+	blurb: string;
+	where: "network" | "internet";
+	group: "Home lab" | "Code" | "Smart home" | "Anything";
+	preset?: { url?: string; header?: string };
+}[] = [
+	{
+		key: "proxmox",
+		kind: "proxmox",
+		name: "Proxmox",
+		blurb: "See nodes, VMs and containers. Start, stop and snapshot them.",
+		where: "network",
+		group: "Home lab",
+	},
+	{
+		key: "github",
+		kind: "github",
+		name: "GitHub",
+		blurb: "Read repositories, issues and pull requests, and open issues.",
+		where: "internet",
+		group: "Code",
+	},
+	{
+		key: "homeassistant",
+		kind: "mcp_http",
+		name: "Home Assistant",
+		blurb:
+			"Read sensors, switch lights and run scenes, through its MCP server.",
+		where: "network",
+		group: "Smart home",
+		preset: {
+			url: "http://homeassistant.local:8123/api/mcp",
+			header: "Authorization",
+		},
+	},
+	{
+		key: "mcp_http",
+		kind: "mcp_http",
+		name: "Any MCP server",
+		blurb:
+			"An address on your network that speaks MCP, like Docker, a NAS or an uptime monitor.",
+		where: "network",
+		group: "Anything",
+	},
+	{
+		key: "mcp_stdio",
+		kind: "mcp_stdio",
+		name: "A command on the server",
+		blurb: "Start an MCP server with a command, like npx or uvx. Admins only.",
+		where: "network",
+		group: "Anything",
+	},
+];
+
+export function ago(t: number | null): string {
+	if (!t) return "not used yet";
+	const s = Date.now() / 1000 - t;
+	if (s < 90) return "used just now";
+	if (s < 3600) return `used ${Math.round(s / 60)}m ago`;
+	if (s < 86400) return `used ${Math.round(s / 3600)}h ago`;
+	if (s < 86400 * 2) return "used yesterday";
+	return `used ${new Date(t * 1000).toLocaleDateString(undefined, { weekday: "short" })}`;
+}

@@ -31,7 +31,8 @@ type To =
 	| "/settings/memory"
 	| "/settings/family"
 	| "/settings/status"
-	| "/settings/model";
+	| "/settings/model"
+	| "/settings/connections";
 
 const linkStyle = {
 	textDecoration: "none",
@@ -70,6 +71,13 @@ function SettingsLayout() {
 			label: "What Quill remembers",
 			hint: "Notes Quill keeps about you",
 			icon: "memory",
+			group: "You",
+		},
+		{
+			to: "/settings/connections",
+			label: "Connections",
+			hint: "Proxmox, GitHub and other tools",
+			icon: "plug",
 			group: "You",
 		},
 		...(me.role !== "kid"
@@ -293,6 +301,7 @@ type SettingLink = {
 };
 
 const ICONS = {
+	plug: <path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 01-10 0zM12 16v5" />,
 	user: (
 		<>
 			<circle cx="12" cy="8" r="4" />

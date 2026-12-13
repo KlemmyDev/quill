@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, type Attachment, api, fileKind, fileSize } from "#/lib/api";
 import { setMakeArtifact } from "#/lib/artifacts";
 import { useEscape, usePresence, useTween } from "#/lib/motion";
+import { ConnectorPicker } from "./Connectors";
 import { EffortPicker } from "./EffortPicker";
 
 export const C = {
@@ -917,7 +918,10 @@ export function Composer({
 	onContext,
 	contextOpen,
 	autoFocus,
+	tools,
 }: {
+	/** Connectors switched on for this chat, and how to change them. */
+	tools?: { on: string[]; onChange: (ids: string[]) => void };
 	onSend: (text: string, files: Attachment[]) => void;
 	onStop?: () => void;
 	busy?: boolean;
@@ -1100,6 +1104,7 @@ export function Composer({
 				}}
 			/>
 			<div
+				className="q-composer-row"
 				style={{
 					display: "flex",
 					alignItems: "center",
@@ -1174,6 +1179,7 @@ export function Composer({
 					<span className="q-hide-phone q-art-label">Make an artifact</span>
 				</button>
 				<EffortPicker />
+				{tools && <ConnectorPicker on={tools.on} onChange={tools.onChange} />}
 				<span style={{ flex: 1 }} />
 				{pct !== null ? (
 					<ContextRing pct={pct} onClick={onContext} open={contextOpen} />
@@ -1330,6 +1336,7 @@ function ContextRing({
 				/>
 			</svg>
 			<span
+				className="q-ring-pct"
 				style={{
 					whiteSpace: "nowrap",
 					fontVariantNumeric: "tabular-nums",
