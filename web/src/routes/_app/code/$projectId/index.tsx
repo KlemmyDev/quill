@@ -80,7 +80,55 @@ function ProjectPage() {
 	const open = (d?.tasks ?? []).filter((t) => OPEN.includes(t.status));
 	const done = (d?.tasks ?? []).filter((t) => !OPEN.includes(t.status));
 	return (
-		<CodeShell>
+		<CodeShell
+			actions={
+				<>
+					<Link
+						to="/code/$projectId/rules"
+						params={{ projectId }}
+						aria-label="Project rules"
+						title="Project rules"
+					>
+						<svg
+							width="20"
+							height="20"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke={C.ink}
+							strokeWidth="1.9"
+							strokeLinecap="round"
+							strokeLinejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M7 3h8l4 4v14H7z" />
+							<path d="M15 3v4h4M10 12h6M10 16h6" />
+						</svg>
+					</Link>
+					{d && (
+						<button
+							type="button"
+							onClick={() => setDeleting(true)}
+							aria-label="Delete this project"
+							title="Delete this project"
+						>
+							<svg
+								width="20"
+								height="20"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="var(--q-c-b42318)"
+								strokeWidth="1.9"
+								strokeLinecap="round"
+								strokeLinejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+							</svg>
+						</button>
+					)}
+				</>
+			}
+		>
 			<BackLink to="/code" label="Code" />
 			<header
 				style={{
@@ -107,7 +155,12 @@ function ProjectPage() {
 							"Quill reads the project notes in QUILL.md before every task."}
 					</p>
 				</div>
-				<Link to="/code/$projectId/rules" params={{ projectId }} style={light}>
+				<Link
+					to="/code/$projectId/rules"
+					params={{ projectId }}
+					className="q-hide-phone"
+					style={light}
+				>
 					Project rules
 				</Link>
 			</header>
@@ -214,7 +267,7 @@ function ProjectPage() {
 				</Section>
 			)}
 			{d && (
-				<div style={{ marginTop: 36 }}>
+				<div className="q-hide-phone" style={{ marginTop: 36 }}>
 					<button
 						type="button"
 						onClick={() => setDeleting(true)}

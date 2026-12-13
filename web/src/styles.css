@@ -389,7 +389,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 .q-phonebar .q-glass { animation: q-glass-in 420ms cubic-bezier(.32,1.28,.5,1) both; }
 .q-phonebar-group { animation-delay: 80ms !important; }
 @media (prefers-reduced-motion: reduce) {
-  .q-phonebar .q-glass, .q-floatback, .q-viewer-back, .q-viewer-actions { animation: none !important; }
+  .q-phonebar .q-glass, .q-floatback, .q-floatback-actions, .q-viewer-back, .q-viewer-actions { animation: none !important; }
   .q-glass, .q-glass :is(a, button) { transition: none; }
 }
 @media (max-width: 640px) {
@@ -449,6 +449,19 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
     animation: q-glass-in 420ms cubic-bezier(.32,1.28,.5,1) both;
   }
   .q-floatback:active { transform: scale(.92); }
+  /* A page's own buttons float top right in a glass pill. */
+  .q-floatback-actions {
+    position: absolute; top: calc(env(safe-area-inset-top) + 12px); right: 16px;
+    height: 48px; box-sizing: border-box; padding: 2px; border-radius: 999px;
+    display: flex; align-items: center; gap: 2px; pointer-events: auto;
+    animation: q-glass-in 420ms cubic-bezier(.32,1.28,.5,1) 60ms both;
+  }
+  .q-floatback-actions > a, .q-floatback-actions > button {
+    width: 42px; height: 42px; border: 0; border-radius: 50%; background: none; padding: 0;
+    display: grid; place-items: center; cursor: pointer; text-decoration: none;
+    transition: transform 260ms cubic-bezier(.32,1.28,.5,1), background-color 120ms ease;
+  }
+  .q-floatback-actions > :is(a, button):active { transform: scale(.9); background: color-mix(in srgb, var(--color-ink) 7%, transparent); }
   /* Artifact viewers: the toolbar floats over the artifact as glass
      buttons (back on the left, actions on the right); the title hides. */
   .q-viewer { position: relative; }
