@@ -150,6 +150,9 @@ button:not(:disabled):not(.q-row):active { transform: scale(.97); }
 /* Press feedback lands the instant a finger touches, and eases out on release.
    (With the normal fade, a quick tap is over before the press ever shows.) */
 :is(button, a, [role="button"], .q-row, .q-chip, .q-card, .q-tile):active { transition-duration: 0s; }
+/* The drawer's backdrop is a button only so a tap closes the drawer: it
+   neither shrinks when pressed nor skips its fade. */
+.q-panel-sheet > button.q-scrim:active { transform: none; transition-duration: var(--q-slow); }
 
 /* Touch: no double-tap zoom wait on controls, no text selection or the
    iOS callout when a button is held, and tap targets of at least 40px. */
