@@ -168,6 +168,9 @@ def handler(args):
                     m["content"] = " ".join(x.get("text", "") for x in m["content"] if x.get("type") == "text")
             if pictures and args.vision == "no":
                 return self._json({"error": {"code": 500, "message": "image input is not supported - hint: if this is unexpected, you may need to provide the mmproj", "type": "server_error"}}, 500)
+            level = req.get("reasoning_effort")
+            if level and args.efforts and level not in args.efforts.split(","):
+                return self._json({"error": {"code": 500, "message": f"reasoning_effort '{level}' is not supported by this chat template. Supported values: {', '.join(args.efforts.split(','))}", "type": "server_error"}}, 500)
             if req.get("chat_template_kwargs") or req.get("reasoning_effort"):
                 print("thinking:", req.get("chat_template_kwargs"), req.get("reasoning_effort"), "| model:", req.get("model"), "| temperature:", req.get("temperature"), flush=True)
             if req.get("tools"):
@@ -263,6 +266,7 @@ if __name__ == "__main__":
     p.add_argument("--fail-first", type=int, default=0, help="fail this many chat replies with a 500 first")
     p.add_argument("--props", default="default", choices=["default", "params", "none", "swap"],
                    help="where /props puts the context size (builds differ)")
+    p.add_argument("--efforts", default="", help="thinking levels the template takes, e.g. low,high,xhigh (default: any)")
     p.add_argument("--vision", default="yes", choices=["yes", "no", "unknown"],
                    help="whether /props says the model sees pictures (unknown: leaves it out, like older builds)")
     a = p.parse_args()

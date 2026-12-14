@@ -294,6 +294,60 @@ impl Effort {
     }
 }
 
+/// Thinking levels, least to most.
+const LEVELS_IN_ORDER: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+/// The thinking levels each model's template said it takes, learnt from its
+/// errors, so later replies don't fail first.
+static LEVELS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, Vec<String>>>> =
+    std::sync::LazyLock::new(Default::default);
+
+fn set_level(body: &mut Value, level: &str) {
+    body["chat_template_kwargs"] = json!({ "enable_thinking": true, "reasoning_effort": level });
+    body["reasoning_effort"] = json!(level);
+}
+
+/// The level to send this model, given the one wanted.
+fn known_level(model: &str, wanted: &str) -> String {
+    match LEVELS.lock().unwrap_or_else(|p| p.into_inner()).get(model) {
+        Some(levels) => closest_level(wanted, levels),
+        None => wanted.to_string(),
+    }
+}
+
+/// The levels a "reasoning effort isn't supported" error lists, if it is one.
+fn accepted_levels(error: &str) -> Option<Vec<String>> {
+    let lower = error.to_lowercase();
+    let at = lower.find("reasoning_effort").or_else(|| lower.find("reasoning effort"))?;
+    let rest = &lower[at..];
+    let at = rest.find("support")?;
+    // The levels named after "supported", not the one that was refused.
+    let after = &rest[at..];
+    let levels: Vec<String> = after
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| LEVELS_IN_ORDER.contains(w))
+        .fold(vec![], |mut v: Vec<String>, w| {
+            if !v.iter().any(|x| x == w) {
+                v.push(w.to_string());
+            }
+            v
+        });
+    (!levels.is_empty()).then_some(levels)
+}
+
+/// The accepted level nearest the wanted one; a tie goes to the deeper one.
+fn closest_level(wanted: &str, levels: &[String]) -> String {
+    let rank = |l: &str| LEVELS_IN_ORDER.iter().position(|x| *x == l).unwrap_or(3) as i32;
+    let w = rank(wanted);
+    levels
+        .iter()
+        .filter(|l| rank(l) > 0) // never turn thinking off by accident
+        .min_by_key(|l| ((rank(l) - w).abs(), -rank(l)))
+        .or_else(|| levels.first())
+        .cloned()
+        .unwrap_or_else(|| wanted.to_string())
+}
+
 pub struct StreamRequest<'a> {
     pub base_url: &'a str,
     /// llama-server's `--api-key`; empty when it has none.
@@ -333,11 +387,11 @@ pub async fn stream_chat(
         Effort::Auto => {}
         Effort::Off => body["chat_template_kwargs"] = json!({ "enable_thinking": false }),
         e => {
-            let level = match e { Effort::Low => "low", Effort::High => "high", _ => "medium" };
-            body["chat_template_kwargs"] = json!({ "enable_thinking": true, "reasoning_effort": level });
-            body["reasoning_effort"] = json!(level);
+            let wanted = match e { Effort::Low => "low", Effort::High => "high", _ => "medium" };
+            set_level(&mut body, &known_level(req.model, wanted));
         }
     }
+    let mut level_fixed = false;
 
     // The first message after a quiet spell often meets a model that is
     // loading, waking from sleep or restarting, or a connection the server
@@ -345,6 +399,7 @@ pub async fn stream_chat(
     let started = std::time::Instant::now();
     let mut attempt = 0u32;
     let mut told = false;
+    let resp = 'request: loop {
     let resp = loop {
         attempt += 1;
         let sent = with_key(http.post(format!("{}/v1/chat/completions", base(req.base_url))), req.api_key).json(&body).send().await;
@@ -386,9 +441,28 @@ pub async fn stream_chat(
     if !resp.status().is_success() {
         let status = resp.status();
         let text = resp.text().await.unwrap_or_default();
+        // The model's template takes other thinking levels than the one
+        // sent: remember the ones it names, and ask again once with the
+        // closest of them.
+        if !level_fixed {
+            if let (Some(sent), Some(mut levels)) = (body["reasoning_effort"].as_str().map(str::to_string), accepted_levels(&text)) {
+                levels.retain(|l| *l != sent); // in case the refused one is named too
+                let level = closest_level(&sent, &levels);
+                if level != sent {
+                    tracing::info!("model: reasoning effort {sent} isn't supported, using {level}");
+                    LEVELS.lock().unwrap_or_else(|p| p.into_inner()).insert(req.model.to_string(), levels);
+                    set_level(&mut body, &level);
+                    level_fixed = true;
+                    attempt = 0;
+                    continue 'request;
+                }
+            }
+        }
         tracing::warn!("model returned {status}: {text}");
         return Err(AppError::Upstream(upstream_message(status.as_u16(), &text)));
     }
+    break resp;
+    };
 
     let mut stream = resp.bytes_stream();
     let mut buf = BytesMut::new();
@@ -787,6 +861,20 @@ mod tests {
         assert_eq!(vision_in_props(&json!({"modalities": {"vision": true, "audio": false}})), Some(true));
         assert_eq!(vision_in_props(&json!({"n_ctx": 4096})), None);
         assert!(upstream_message(500, "image input is not supported - hint: you may need to provide the mmproj").contains("pictures"));
+    }
+
+    #[test]
+    fn picks_a_thinking_level_the_template_takes() {
+        let err = r#"{"error":{"code":500,"message":"reasoning_effort 'medium' is not supported by this chat template. Supported: low, high, xhigh","type":"server_error"}}"#;
+        let levels = accepted_levels(err).unwrap();
+        assert_eq!(levels, ["low", "high", "xhigh"]);
+        assert_eq!(closest_level("medium", &levels), "high");
+        assert_eq!(closest_level("low", &levels), "low");
+        assert_eq!(closest_level("high", &levels), "high");
+        let said = "reasoning effort medium is not supported by the chat template, supported are low, high and xhigh";
+        assert_eq!(accepted_levels(said).unwrap(), ["low", "high", "xhigh"]);
+        assert_eq!(accepted_levels("Conversation roles must alternate"), None);
+        assert_eq!(closest_level("medium", &["none".into(), "low".into()]), "low");
     }
 
     #[test]
