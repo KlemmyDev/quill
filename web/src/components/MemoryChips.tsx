@@ -1,6 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import {
+	type RefObject,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { api, type UsedMemory } from "#/lib/api";
 import { useEscape, usePresence } from "#/lib/motion";
@@ -261,6 +267,7 @@ function NoteChip({ item, tone }: { item: UsedMemory; tone: Tone }) {
 					topic={item.topic}
 					tone={tone}
 					up={pop.up}
+					anchor={pop.box}
 					state={pop.state}
 					onClose={() => pop.setOpen(false)}
 				/>
@@ -329,6 +336,7 @@ function AuraNote({
 					topic={item.topic}
 					tone={tone}
 					up={pop.up}
+					anchor={pop.box}
 					state={pop.state}
 					onClose={() => pop.setOpen(false)}
 				/>
@@ -344,6 +352,7 @@ function NotePopover({
 	topic,
 	tone,
 	up,
+	anchor,
 	state,
 	onClose,
 }: {
@@ -353,18 +362,34 @@ function NotePopover({
 	topic?: string;
 	tone: typeof VIOLET;
 	up: boolean;
+	anchor: RefObject<HTMLElement | null>;
 	state: "open" | "closed";
 	onClose: () => void;
 }) {
+	// It lives on the page, not inside the chat, so the chat's scrolling and
+	// the message box can't clip or cover it. Follow the chip as it moves.
+	const [at, setAt] = useState<DOMRect | null>(null);
+	useLayoutEffect(() => {
+		const measure = () =>
+			setAt(anchor.current?.getBoundingClientRect() ?? null);
+		measure();
+		window.addEventListener("scroll", measure, true);
+		window.addEventListener("resize", measure);
+		return () => {
+			window.removeEventListener("scroll", measure, true);
+			window.removeEventListener("resize", measure);
+		};
+	}, [anchor]);
+	const width = Math.min(
+		340,
+		(typeof window !== "undefined" ? window.innerWidth : 372) - 32,
+	);
 	const q = useQuery({
 		queryKey: ["memory"],
 		queryFn: api.memory,
 		staleTime: 5_000,
 	});
 	const note = q.data?.notes.find((n) => n.id === id);
-	const phone =
-		typeof window !== "undefined" &&
-		window.matchMedia("(max-width: 640px)").matches;
 	const card = (
 		<div
 			role="dialog"
@@ -373,11 +398,16 @@ function NotePopover({
 			className="q-pop q-mem-pop"
 			data-state={state}
 			style={{
-				position: "absolute",
-				...(up ? { bottom: "calc(100% + 8px)" } : { top: "calc(100% + 8px)" }),
-				left: 0,
-				zIndex: 30,
-				width: "min(340px, calc(100vw - 32px))",
+				position: "fixed",
+				...(up
+					? { bottom: at ? window.innerHeight - at.top + 8 : 0 }
+					: { top: at ? at.bottom + 8 : 0 }),
+				left: at
+					? Math.max(16, Math.min(at.left, window.innerWidth - width - 16))
+					: 16,
+				zIndex: 60,
+				width,
+				visibility: at ? undefined : "hidden",
 				background: "var(--q-c-ffffff)",
 				border: `1px solid ${C.line}`,
 				borderRadius: 18,
@@ -495,8 +525,8 @@ function NotePopover({
 			</Link>
 		</div>
 	);
-	// On phones it's a sheet at the bottom of the screen, outside the chat.
-	return phone ? createPortal(card, document.body) : card;
+	// On phones it's a sheet at the bottom of the screen (see styles.css).
+	return createPortal(card, document.body);
 }
 
 function ago(unix: number) {
