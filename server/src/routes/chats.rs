@@ -348,6 +348,35 @@ fn attachments_of(m: &Message) -> Vec<Attachment> {
     m.attachments.as_deref().and_then(|a| serde_json::from_str::<Vec<Attachment>>(a).ok()).unwrap_or_default()
 }
 
+/// Said in place of a reply that failed or was stopped before any words.
+const NO_REPLY: &str = "[No reply was given to this message.]";
+
+/// Many models' chat formats need the person and the model to take turns,
+/// starting with the person, and refuse the whole request otherwise. A reply
+/// that failed with no words isn't saved, which would leave two of the
+/// person's messages in a row, and every later message in that chat would
+/// fail the same way. Put a stand-in reply between them, merge any two
+/// replies in a row, and drop replies before the first message.
+fn take_turns(msgs: &mut Vec<ChatMessage>) {
+    let first_user = msgs.iter().position(|m| m.role == "user").unwrap_or(msgs.len());
+    msgs.drain(..first_user);
+    let mut out: Vec<ChatMessage> = Vec::with_capacity(msgs.len());
+    for m in msgs.drain(..) {
+        match out.last_mut() {
+            Some(prev) if prev.role == "user" && m.role == "user" => {
+                out.push(ChatMessage::new("assistant", NO_REPLY));
+                out.push(m);
+            }
+            Some(prev) if prev.role == "assistant" && m.role == "assistant" => {
+                prev.content.push_str("\n\n");
+                prev.content.push_str(&m.content);
+            }
+            _ => out.push(m),
+        }
+    }
+    *msgs = out;
+}
+
 async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: Option<usize>, force_artifact: bool, mesh: Mesh) -> Result<Prompt, AppError> {
     // A file can use up to half of what fits in one chat.
     let file_chars = per_slot.map(|t| t * CHARS_PER_TOKEN / 2).unwrap_or(60_000).max(4_000);
@@ -549,6 +578,7 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
             p.kept = false;
         }
     }
+    take_turns(&mut msgs);
     msgs.insert(0, ChatMessage::new("system", system));
     parts.extend(folded_parts);
     parts.extend(msg_parts.into_iter().flatten());
@@ -803,4 +833,44 @@ pub async fn summarize(State(s): State<AppState>, ReadyUser(who): ReadyUser, Pat
     })
     .await?;
     Ok(Json(store::own_chat(&s.db, &who.user.id, &new_chat.id).await?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn roles(msgs: &[ChatMessage]) -> Vec<&str> {
+        msgs.iter().map(|m| m.role.as_str()).collect()
+    }
+
+    #[test]
+    fn a_failed_reply_does_not_leave_two_messages_in_a_row() {
+        let mut msgs = vec![ChatMessage::new("user", "Roblox game ideas?"), ChatMessage::new("user", "hello??")];
+        take_turns(&mut msgs);
+        assert_eq!(roles(&msgs), ["user", "assistant", "user"]);
+        assert_eq!(msgs[1].content, NO_REPLY);
+        assert_eq!(msgs[2].content, "hello??");
+    }
+
+    #[test]
+    fn turns_start_with_the_person_and_replies_in_a_row_merge() {
+        let mut msgs = vec![
+            ChatMessage::new("assistant", "left over after trimming"),
+            ChatMessage::new("user", "a"),
+            ChatMessage::new("assistant", "one"),
+            ChatMessage::new("assistant", "two"),
+            ChatMessage::new("user", "b"),
+        ];
+        take_turns(&mut msgs);
+        assert_eq!(roles(&msgs), ["user", "assistant", "user"]);
+        assert_eq!(msgs[1].content, "one\n\ntwo");
+    }
+
+    #[test]
+    fn a_normal_chat_is_left_alone() {
+        let mut msgs = vec![ChatMessage::new("user", "a"), ChatMessage::new("assistant", "b"), ChatMessage::new("user", "c")];
+        take_turns(&mut msgs);
+        assert_eq!(roles(&msgs), ["user", "assistant", "user"]);
+        assert_eq!(msgs[2].content, "c");
+    }
 }
