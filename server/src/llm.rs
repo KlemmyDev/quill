@@ -430,8 +430,27 @@ fn upstream_message(status: u16, body: &str) -> String {
     } else if status == 503 {
         "The model is still loading. Try again in a moment.".into()
     } else {
-        "The model couldn't answer that.".into()
+        match server_reason(body) {
+            Some(why) => format!("The model couldn't answer that. Its server said: {why}"),
+            None => "The model couldn't answer that.".into(),
+        }
     }
+}
+
+/// The model server's own short reason, from `{"error": {"message": ...}}`
+/// or plain text, cut to one line.
+fn server_reason(body: &str) -> Option<String> {
+    let v: Option<serde_json::Value> = serde_json::from_str(body).ok();
+    let text = match &v {
+        Some(v) => v["error"]["message"].as_str().or(v["error"].as_str()).or(v["message"].as_str())?.to_string(),
+        None => body.to_string(),
+    };
+    let line = text.lines().map(str::trim).find(|l| !l.is_empty())?;
+    let mut out: String = line.chars().take(160).collect();
+    if line.chars().count() > 160 {
+        out.push('…');
+    }
+    Some(out)
 }
 
 #[derive(Debug, PartialEq)]
@@ -768,6 +787,17 @@ mod tests {
         assert_eq!(vision_in_props(&json!({"modalities": {"vision": true, "audio": false}})), Some(true));
         assert_eq!(vision_in_props(&json!({"n_ctx": 4096})), None);
         assert!(upstream_message(500, "image input is not supported - hint: you may need to provide the mmproj").contains("pictures"));
+    }
+
+    #[test]
+    fn other_errors_pass_on_the_servers_reason() {
+        let body = r#"{"error":{"code":500,"message":"Conversation roles must alternate user/assistant/user/assistant/...","type":"server_error"}}"#;
+        assert_eq!(
+            upstream_message(500, body),
+            "The model couldn't answer that. Its server said: Conversation roles must alternate user/assistant/user/assistant/..."
+        );
+        assert_eq!(upstream_message(500, ""), "The model couldn't answer that.");
+        assert!(upstream_message(400, &"x".repeat(500)).ends_with('…'));
     }
 
     #[test]
