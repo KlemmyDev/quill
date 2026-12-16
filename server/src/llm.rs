@@ -13,10 +13,50 @@ use tokio::sync::mpsc;
 
 use crate::error::AppError;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub struct ChatMessage {
     pub role: String,
     pub content: String,
+    /// Pictures sent with the message, as data URLs. They go to llama-server
+    /// as OpenAI-style `image_url` parts, which needs a vision model
+    /// (llama-server's `--mmproj`).
+    #[serde(skip)]
+    pub images: Vec<Image>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Image {
+    pub url: String,
+    /// About how many tokens the model spends on it.
+    pub tokens: usize,
+}
+
+impl ChatMessage {
+    pub fn new(role: impl Into<String>, content: impl Into<String>) -> Self {
+        ChatMessage { role: role.into(), content: content.into(), images: vec![] }
+    }
+
+    /// Tokens the pictures take, on top of the text.
+    pub fn image_tokens(&self) -> usize {
+        self.images.iter().map(|i| i.tokens).sum()
+    }
+}
+
+impl Serialize for ChatMessage {
+    fn serialize<S: serde::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = ser.serialize_map(Some(2))?;
+        m.serialize_entry("role", &self.role)?;
+        if self.images.is_empty() {
+            m.serialize_entry("content", &self.content)?;
+        } else {
+            // Pictures first, then the words: what vision models are trained on.
+            let mut parts: Vec<Value> = self.images.iter().map(|i| json!({ "type": "image_url", "image_url": { "url": i.url } })).collect();
+            parts.push(json!({ "type": "text", "text": self.content }));
+            m.serialize_entry("content", &parts)?;
+        }
+        m.end()
+    }
 }
 
 #[derive(Debug, Serialize, Default)]
@@ -37,10 +77,33 @@ fn base(url: &str) -> String {
     url.trim_end_matches('/').trim_end_matches("/v1").to_string()
 }
 
+/// Where to send a chat: the home llama.cpp server, or another
+/// OpenAI-compatible API (`plain`), whose address already ends at its API
+/// root (such as `https://opencode.ai/zen/v1`).
+#[derive(Debug, Clone, Default)]
+pub struct Endpoint {
+    pub base_url: String,
+    pub api_key: String,
+    pub model: String,
+    pub plain: bool,
+    /// Extra headers the API wants, such as OpenCode's `x-opencode-session`.
+    pub headers: Vec<(String, String)>,
+    /// The longest reply to ask for, when the model's limit is known.
+    pub max_tokens: Option<i64>,
+}
+
+fn chat_url(base_url: &str, plain: bool) -> String {
+    if plain { format!("{}/chat/completions", base_url.trim_end_matches('/')) } else { format!("{}/v1/chat/completions", base(base_url)) }
+}
+
 /// Adds `Authorization: Bearer <key>` when llama-server was started with
 /// `--api-key`. An empty key sends nothing.
 pub fn with_key(rb: reqwest::RequestBuilder, api_key: &str) -> reqwest::RequestBuilder {
     if api_key.is_empty() { rb } else { rb.bearer_auth(api_key) }
+}
+
+fn with_headers(rb: reqwest::RequestBuilder, headers: &[(String, String)]) -> reqwest::RequestBuilder {
+    headers.iter().fold(rb, |rb, (k, v)| rb.header(k.as_str(), v.as_str()))
 }
 
 /// What the setup and status screens show: is it up, what's loaded, how big.
@@ -157,6 +220,33 @@ pub async fn ctx_per_slot(http: &reqwest::Client, base_url: &str, api_key: &str,
     None
 }
 
+/// Whether the model can look at pictures, from llama-server's `/props`
+/// (`modalities.vision`, in builds from mid-2025 on). None when the server
+/// doesn't say: an older build, or a proxy that doesn't pass `/props` on.
+pub async fn sees_pictures(http: &reqwest::Client, base_url: &str, api_key: &str, model: &str) -> Option<bool> {
+    let b = base(base_url);
+    let m = urlencoding(model);
+    let mut paths = vec!["/props".to_string()];
+    if !model.is_empty() {
+        paths.push(format!("/props?model={m}"));
+        paths.push(format!("/upstream/{m}/props"));
+    }
+    for path in paths {
+        let Ok(r) = with_key(http.get(format!("{b}{path}")), api_key).timeout(Duration::from_secs(4)).send().await else { continue };
+        if !r.status().is_success() {
+            continue;
+        }
+        if let Some(v) = r.json::<Value>().await.ok().as_ref().and_then(vision_in_props) {
+            return Some(v);
+        }
+    }
+    None
+}
+
+fn vision_in_props(v: &Value) -> Option<bool> {
+    v["modalities"]["vision"].as_bool()
+}
+
 fn urlencoding(s: &str) -> String {
     s.bytes()
         .map(|c| match c {
@@ -192,11 +282,35 @@ fn keys_of(v: &Value) -> String {
 }
 
 /// One streamed event from the model, already decoded.
+/// What one reply used, as the API reported it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Spend {
+    pub prompt: i64,
+    pub completion: i64,
+    /// US dollars charged (OpenCode, OpenRouter report it).
+    pub cost: Option<f64>,
+    /// US dollars at the model's list price (OpenCode).
+    pub list_cost: Option<f64>,
+    /// OpenCode's billing source: free, balance, go, go-plus, byok.
+    pub billing: Option<String>,
+}
+
+fn spend_of(v: &Value) -> Option<Spend> {
+    let u = &v["usage"];
+    Some(Spend {
+        prompt: u["prompt_tokens"].as_i64()?,
+        completion: u["completion_tokens"].as_i64()?,
+        cost: u["cost"].as_f64(),
+        list_cost: u["opencode"]["list_cost"].as_f64(),
+        billing: u["opencode"]["billing_source"].as_str().map(str::to_string),
+    })
+}
+
 #[derive(Debug)]
 pub enum Delta {
     Text(String),
     Reasoning(String),
-    Usage { prompt: i64, completion: i64 },
+    Usage(Spend),
     /// The model isn't answering yet (asleep, loading, restarting): Quill is
     /// waiting and will try again.
     Waking,
@@ -227,6 +341,71 @@ impl Effort {
     }
 }
 
+/// Thinking levels, least to most.
+const LEVELS_IN_ORDER: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+/// The thinking levels each model's template said it takes, learnt from its
+/// errors, so later replies don't fail first.
+static LEVELS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, Vec<String>>>> =
+    std::sync::LazyLock::new(Default::default);
+
+fn set_level(body: &mut Value, level: &str) {
+    if body.get("chat_template_kwargs").is_some() {
+        body["chat_template_kwargs"] = json!({ "enable_thinking": true, "reasoning_effort": level });
+    }
+    body["reasoning_effort"] = json!(level);
+}
+
+/// The thinking levels a model takes, when its API lists them up front
+/// (OpenCode does), so the first reply doesn't have to fail to find out.
+pub fn remember_levels(model: &str, levels: &[String]) {
+    let known: Vec<String> = levels.iter().filter(|l| LEVELS_IN_ORDER.contains(&l.as_str())).cloned().collect();
+    if !known.is_empty() {
+        LEVELS.lock().unwrap_or_else(|p| p.into_inner()).insert(model.to_string(), known);
+    }
+}
+
+/// The level to send this model, given the one wanted.
+fn known_level(model: &str, wanted: &str) -> String {
+    match LEVELS.lock().unwrap_or_else(|p| p.into_inner()).get(model) {
+        Some(levels) => closest_level(wanted, levels),
+        None => wanted.to_string(),
+    }
+}
+
+/// The levels a "reasoning effort isn't supported" error lists, if it is one.
+fn accepted_levels(error: &str) -> Option<Vec<String>> {
+    let lower = error.to_lowercase();
+    let at = lower.find("reasoning_effort").or_else(|| lower.find("reasoning effort"))?;
+    let rest = &lower[at..];
+    let at = rest.find("support")?;
+    // The levels named after "supported", not the one that was refused.
+    let after = &rest[at..];
+    let levels: Vec<String> = after
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| LEVELS_IN_ORDER.contains(w))
+        .fold(vec![], |mut v: Vec<String>, w| {
+            if !v.iter().any(|x| x == w) {
+                v.push(w.to_string());
+            }
+            v
+        });
+    (!levels.is_empty()).then_some(levels)
+}
+
+/// The accepted level nearest the wanted one; a tie goes to the deeper one.
+fn closest_level(wanted: &str, levels: &[String]) -> String {
+    let rank = |l: &str| LEVELS_IN_ORDER.iter().position(|x| *x == l).unwrap_or(3) as i32;
+    let w = rank(wanted);
+    levels
+        .iter()
+        .filter(|l| rank(l) > 0) // never turn thinking off by accident
+        .min_by_key(|l| ((rank(l) - w).abs(), -rank(l)))
+        .or_else(|| levels.first())
+        .cloned()
+        .unwrap_or_else(|| wanted.to_string())
+}
+
 pub struct StreamRequest<'a> {
     pub base_url: &'a str,
     /// llama-server's `--api-key`; empty when it has none.
@@ -235,6 +414,12 @@ pub struct StreamRequest<'a> {
     pub messages: &'a [ChatMessage],
     pub temperature: Option<f32>,
     pub effort: Effort,
+    /// Another OpenAI-compatible API, not llama.cpp: leave out llama.cpp's
+    /// own fields, which strict APIs refuse.
+    pub plain: bool,
+    pub headers: &'a [(String, String)],
+    /// The longest reply to ask for; None leaves it to the API.
+    pub max_tokens: Option<i64>,
 }
 
 /// Stream a chat completion, sending each piece down `tx` as it arrives.
@@ -251,26 +436,39 @@ pub async fn stream_chat(
         "messages": req.messages,
         "stream": true,
         "stream_options": { "include_usage": true },
-        // Lets llama-server reuse the cached start of the conversation.
-        "cache_prompt": true,
     });
+    if !req.plain {
+        // Lets llama-server reuse the cached start of the conversation.
+        body["cache_prompt"] = json!(true);
+    }
     if !req.model.is_empty() {
         body["model"] = json!(req.model);
     }
     if let Some(t) = req.temperature {
         body["temperature"] = json!(t);
     }
+    if let Some(n) = req.max_tokens {
+        body["max_tokens"] = json!(n);
+    }
     // llama-server hands chat_template_kwargs to the model's template: Qwen
     // reads enable_thinking; templates that know reasoning_effort use that.
     match req.effort {
         Effort::Auto => {}
+        // Other APIs: thinking levels go in the standard field; "off" has no
+        // standard spelling, so it's left to the model.
+        Effort::Off if req.plain => {}
+        e if req.plain => {
+            let wanted = match e { Effort::Low => "low", Effort::High => "high", _ => "medium" };
+            body["reasoning_effort"] = json!(known_level(req.model, wanted));
+        }
         Effort::Off => body["chat_template_kwargs"] = json!({ "enable_thinking": false }),
         e => {
-            let level = match e { Effort::Low => "low", Effort::High => "high", _ => "medium" };
-            body["chat_template_kwargs"] = json!({ "enable_thinking": true, "reasoning_effort": level });
-            body["reasoning_effort"] = json!(level);
+            let wanted = match e { Effort::Low => "low", Effort::High => "high", _ => "medium" };
+            body["chat_template_kwargs"] = json!({});
+            set_level(&mut body, &known_level(req.model, wanted));
         }
     }
+    let mut level_fixed = false;
 
     // The first message after a quiet spell often meets a model that is
     // loading, waking from sleep or restarting, or a connection the server
@@ -278,9 +476,25 @@ pub async fn stream_chat(
     let started = std::time::Instant::now();
     let mut attempt = 0u32;
     let mut told = false;
+    let resp = 'request: loop {
     let resp = loop {
         attempt += 1;
-        let sent = with_key(http.post(format!("{}/v1/chat/completions", base(req.base_url))), req.api_key).json(&body).send().await;
+        let sent = with_headers(with_key(http.post(chat_url(req.base_url, req.plain)), req.api_key), req.headers).json(&body).send().await;
+        // Another API asking Quill to slow down for a moment: wait as asked
+        // and try again (twice at most). A long wait means a used-up
+        // allowance, which waiting won't fix.
+        if let Ok(r) = &sent {
+            if req.plain && r.status() == reqwest::StatusCode::TOO_MANY_REQUESTS && attempt <= 2 {
+                if let Some(wait) = rate_wait(r.headers().get("retry-after").and_then(|v| v.to_str().ok()), attempt) {
+                    tracing::info!(attempt, ?wait, "model: the API asked to slow down; trying again");
+                    if tx.is_closed() {
+                        return Ok(());
+                    }
+                    tokio::time::sleep(wait).await;
+                    continue;
+                }
+            }
+        }
         let retry_reason = match &sent {
             Ok(r) if r.status().is_success() => None,
             Ok(r) if matches!(r.status().as_u16(), 502..=504) => Some(format!("status {}", r.status())),
@@ -299,7 +513,7 @@ pub async fn stream_chat(
                         Ok(r) => {
                             let status = r.status().as_u16();
                             let text = r.text().await.unwrap_or_default();
-                            AppError::Upstream(upstream_message(status, &text))
+                            AppError::Upstream(upstream_message(status, &text, req.plain))
                         }
                         Err(_) => AppError::Upstream("Can't reach the model right now.".into()),
                     });
@@ -319,9 +533,38 @@ pub async fn stream_chat(
     if !resp.status().is_success() {
         let status = resp.status();
         let text = resp.text().await.unwrap_or_default();
+        // The model's template takes other thinking levels than the one
+        // sent: remember the ones it names, and ask again once with the
+        // closest of them.
+        if !level_fixed {
+            if let (Some(sent), Some(mut levels)) = (body["reasoning_effort"].as_str().map(str::to_string), accepted_levels(&text)) {
+                levels.retain(|l| *l != sent); // in case the refused one is named too
+                let level = closest_level(&sent, &levels);
+                if level != sent {
+                    tracing::info!("model: reasoning effort {sent} isn't supported, using {level}");
+                    LEVELS.lock().unwrap_or_else(|p| p.into_inner()).insert(req.model.to_string(), levels);
+                    set_level(&mut body, &level);
+                    level_fixed = true;
+                    attempt = 0;
+                    continue 'request;
+                }
+            }
+        }
+        // Another API that doesn't take a thinking level at all: ask again
+        // without one.
+        if req.plain && status.is_client_error() && body.get("reasoning_effort").is_some() && text.to_lowercase().contains("reasoning") {
+            if let Some(o) = body.as_object_mut() {
+                o.remove("reasoning_effort");
+            }
+            tracing::info!("model: this API doesn't take a reasoning effort; asking without one");
+            attempt = 0;
+            continue 'request;
+        }
         tracing::warn!("model returned {status}: {text}");
-        return Err(AppError::Upstream(upstream_message(status.as_u16(), &text)));
+        return Err(AppError::Upstream(upstream_message(status.as_u16(), &text, req.plain)));
     }
+    break resp;
+    };
 
     let mut stream = resp.bytes_stream();
     let mut buf = BytesMut::new();
@@ -353,16 +596,77 @@ pub async fn stream_chat(
     Ok(())
 }
 
-fn upstream_message(status: u16, body: &str) -> String {
+/// How long to wait before asking again after a 429, if it's worth it: what
+/// Retry-After says when that's 20 seconds or less, else 2 seconds the first
+/// time it doesn't say.
+fn rate_wait(retry_after: Option<&str>, attempt: u32) -> Option<Duration> {
+    match retry_after.map(|v| v.trim().parse::<f64>()) {
+        Some(Ok(secs)) if (0.0..=20.0).contains(&secs) => Some(Duration::from_secs_f64(secs.max(0.5))),
+        Some(_) => None,
+        None => (attempt == 1).then(|| Duration::from_secs(2)),
+    }
+}
+
+/// Words APIs use when an allowance or balance is used up, not just busy.
+fn used_up(body: &str) -> bool {
+    let b = body.to_lowercase();
+    ["quota", "usage limit", "limit reached", "limit exceeded", "allowance", "insufficient", "credit", "balance", "billing", "subscription", "exceeded your"]
+        .iter()
+        .any(|w| b.contains(w))
+}
+
+/// A message people can act on. `plain`: another API (OpenCode, OpenRouter...),
+/// not the home server, so the advice differs.
+fn upstream_message(status: u16, body: &str, plain: bool) -> String {
+    if plain {
+        let lower = body.to_lowercase();
+        let why = server_reason(body).map(|w| format!(" It said: {w}")).unwrap_or_default();
+        return if lower.contains("context") && (lower.contains("exceed") || lower.contains("too long") || lower.contains("maximum")) {
+            "This chat is too long for this model. Start a new chat, or pick a model with more room.".into()
+        } else if lower.contains("image") && (lower.contains("not supported") || lower.contains("does not support") || lower.contains("vision")) {
+            "This model can't look at pictures. Pick one that can in the message box.".into()
+        } else if status == 401 || (status == 403 && !used_up(body)) {
+            "The API didn't accept Quill's key. An admin can fix it in Settings → Other models.".into()
+        } else if status == 402 || ((status == 429 || status == 403) && used_up(body)) {
+            format!("This API's allowance or credit is used up for now.{why} Pick Home server in the message box to keep chatting.")
+        } else if status == 429 {
+            "The API is busy and asked Quill to slow down. Try again in a minute, or pick Home server in the message box.".into()
+        } else if status >= 500 {
+            format!("The API is having trouble right now.{why} Try again soon, or pick Home server in the message box.")
+        } else {
+            format!("The API couldn't answer that.{why}")
+        };
+    }
     if body.contains("exceed") && body.contains("context") {
         "This chat is too long for the model's memory. Start a new chat.".into()
+    } else if body.contains("image") && (body.contains("not supported") || body.contains("mmproj") || body.contains("multimodal")) {
+        "The model can't look at pictures. An admin can switch to one that can in Settings → Model and server.".into()
     } else if status == 401 {
         "The model server didn't accept Quill's API key. An admin can fix it in Model settings.".into()
     } else if status == 503 {
         "The model is still loading. Try again in a moment.".into()
     } else {
-        "The model couldn't answer that.".into()
+        match server_reason(body) {
+            Some(why) => format!("The model couldn't answer that. Its server said: {why}"),
+            None => "The model couldn't answer that.".into(),
+        }
     }
+}
+
+/// The model server's own short reason, from `{"error": {"message": ...}}`
+/// or plain text, cut to one line.
+fn server_reason(body: &str) -> Option<String> {
+    let v: Option<serde_json::Value> = serde_json::from_str(body).ok();
+    let text = match &v {
+        Some(v) => v["error"]["message"].as_str().or(v["error"].as_str()).or(v["message"].as_str())?.to_string(),
+        None => body.to_string(),
+    };
+    let line = text.lines().map(str::trim).find(|l| !l.is_empty())?;
+    let mut out: String = line.chars().take(160).collect();
+    if line.chars().count() > 160 {
+        out.push('…');
+    }
+    Some(out)
 }
 
 #[derive(Debug, PartialEq)]
@@ -469,6 +773,8 @@ pub struct ServerStats {
     /// llama.cpp's build, e.g. "b6123-abc1234".
     pub build: Option<String>,
     pub ctx_per_slot: Option<i64>,
+    /// Whether the loaded model can look at pictures (None: not known).
+    pub vision: Option<bool>,
     /// None when the server doesn't share them (`--no-slots`, or a proxy).
     pub slots: Option<Vec<SlotStat>>,
     /// None unless llama-server runs with `--metrics`.
@@ -507,6 +813,7 @@ pub async fn server_stats(http: &reqwest::Client, base_url: &str, api_key: &str)
         if r.status().is_success() {
             if let Ok(v) = r.json::<Value>().await {
                 out.ctx_per_slot = n_ctx_in_props(&v);
+                out.vision = vision_in_props(&v);
                 out.build = v["build_info"].as_str().filter(|s| !s.is_empty()).map(String::from);
             }
         }
@@ -621,8 +928,8 @@ fn parse_sse_line(line: &str) -> SseLine {
             out.push(Delta::Text(c.to_string()));
         }
     }
-    if let (Some(p), Some(c)) = (v["usage"]["prompt_tokens"].as_i64(), v["usage"]["completion_tokens"].as_i64()) {
-        out.push(Delta::Usage { prompt: p, completion: c });
+    if let Some(sp) = spend_of(&v) {
+        out.push(Delta::Usage(sp));
     }
     if out.is_empty() {
         SseLine::Skip
@@ -680,6 +987,71 @@ mod tests {
     }
 
     #[test]
+    fn pictures_go_as_image_parts() {
+        let plain = ChatMessage::new("user", "hi");
+        assert_eq!(serde_json::to_value(&plain).unwrap(), json!({"role": "user", "content": "hi"}));
+        let mut m = ChatMessage::new("user", "What's this?");
+        m.images.push(Image { url: "data:image/jpeg;base64,AAAA".into(), tokens: 256 });
+        assert_eq!(
+            serde_json::to_value(&m).unwrap(),
+            json!({"role": "user", "content": [
+                {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,AAAA"}},
+                {"type": "text", "text": "What's this?"}
+            ]})
+        );
+        assert_eq!(m.image_tokens(), 256);
+        assert_eq!(vision_in_props(&json!({"modalities": {"vision": true, "audio": false}})), Some(true));
+        assert_eq!(vision_in_props(&json!({"n_ctx": 4096})), None);
+        assert!(upstream_message(500, "image input is not supported - hint: you may need to provide the mmproj", false).contains("pictures"));
+    }
+
+    #[test]
+    fn picks_a_thinking_level_the_template_takes() {
+        let err = r#"{"error":{"code":500,"message":"reasoning_effort 'medium' is not supported by this chat template. Supported: low, high, xhigh","type":"server_error"}}"#;
+        let levels = accepted_levels(err).unwrap();
+        assert_eq!(levels, ["low", "high", "xhigh"]);
+        assert_eq!(closest_level("medium", &levels), "high");
+        assert_eq!(closest_level("low", &levels), "low");
+        assert_eq!(closest_level("high", &levels), "high");
+        let said = "reasoning effort medium is not supported by the chat template, supported are low, high and xhigh";
+        assert_eq!(accepted_levels(said).unwrap(), ["low", "high", "xhigh"]);
+        assert_eq!(accepted_levels("Conversation roles must alternate"), None);
+        assert_eq!(closest_level("medium", &["none".into(), "low".into()]), "low");
+    }
+
+    #[test]
+    fn other_errors_pass_on_the_servers_reason() {
+        let body = r#"{"error":{"code":500,"message":"Conversation roles must alternate user/assistant/user/assistant/...","type":"server_error"}}"#;
+        assert_eq!(
+            upstream_message(500, body, false),
+            "The model couldn't answer that. Its server said: Conversation roles must alternate user/assistant/user/assistant/..."
+        );
+        assert_eq!(upstream_message(500, "", false), "The model couldn't answer that.");
+        assert!(upstream_message(400, &"x".repeat(500), false).ends_with('…'));
+    }
+
+    #[test]
+    fn api_errors_say_what_to_do() {
+        let go = r#"{"error":{"message":"Rolling usage limit reached. Resets in 2h."}}"#;
+        let m = upstream_message(429, go, true);
+        assert!(m.contains("used up") && m.contains("Resets in 2h") && m.contains("Home server"));
+        assert!(upstream_message(429, "slow down", true).contains("busy"));
+        assert!(upstream_message(402, "", true).contains("used up"));
+        assert!(upstream_message(401, "", true).contains("Other models"));
+        assert!(upstream_message(400, "This model's maximum context length is 128000 tokens", true).contains("too long"));
+        assert!(upstream_message(503, "", true).contains("trouble"));
+        assert!(!upstream_message(503, "", true).contains("loading"), "not the home server's message");
+    }
+
+    #[test]
+    fn waits_only_when_worth_it() {
+        assert_eq!(rate_wait(Some("3"), 1), Some(Duration::from_secs(3)));
+        assert_eq!(rate_wait(Some("7200"), 1), None, "a used-up allowance");
+        assert_eq!(rate_wait(None, 1), Some(Duration::from_secs(2)));
+        assert_eq!(rate_wait(None, 2), None);
+    }
+
+    #[test]
     fn parses_content_reasoning_usage_and_done() {
         assert_eq!(
             parse_sse_line(r#"data: {"choices":[{"delta":{"content":"Hi"}}]}"#),
@@ -691,7 +1063,7 @@ mod tests {
         );
         assert_eq!(
             parse_sse_line(r#"data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":3}}"#),
-            SseLine::Deltas(vec![Delta::Usage { prompt: 12, completion: 3 }])
+            SseLine::Deltas(vec![Delta::Usage(Spend { prompt: 12, completion: 3, ..Default::default() })])
         );
         assert_eq!(parse_sse_line("data: [DONE]"), SseLine::Done);
         assert_eq!(parse_sse_line(": keep-alive"), SseLine::Skip);
@@ -718,7 +1090,7 @@ pub async fn complete(
     let (tx, mut rx) = mpsc::channel::<Delta>(256);
     let (http, base_url, api_key, model) = (http.clone(), base_url.to_string(), api_key.to_string(), model.to_string());
     let task = tokio::spawn(async move {
-        stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model, messages: &messages, temperature: Some(0.2), effort: Effort::Off }, &tx).await
+        stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model, messages: &messages, temperature: Some(0.2), effort: Effort::Off, plain: false, headers: &[], max_tokens: None }, &tx).await
     });
     let mut text = String::new();
     while let Some(d) = rx.recv().await {
@@ -751,6 +1123,7 @@ pub struct ToolTurn {
     pub reasoning: String,
     pub calls: Vec<ToolCall>,
     pub prompt_tokens: Option<i64>,
+    pub spend: Option<Spend>,
     /// The tool calls came back written in the text, not as real tool calls:
     /// llama-server is probably running without `--jinja`.
     pub via_text: bool,
@@ -762,22 +1135,21 @@ pub struct ToolTurn {
 /// llama-server needs `--jinja` for real tool calls. Without it, Qwen models
 /// often write `<tool_call>{...}</tool_call>` in the text instead, so that is
 /// understood too.
-pub async fn chat_tools(
-    http: &reqwest::Client,
-    base_url: &str,
-    api_key: &str,
-    model: &str,
-    messages: &[Value],
-    tools: &Value,
-) -> Result<ToolTurn, AppError> {
+pub async fn chat_tools(http: &reqwest::Client, ep: &Endpoint, messages: &[Value], tools: &Value) -> Result<ToolTurn, AppError> {
+    let (base_url, api_key, model) = (ep.base_url.as_str(), ep.api_key.as_str(), ep.model.as_str());
     let mut body = json!({
         "messages": messages,
         "tools": tools,
         "stream": false,
-        "cache_prompt": true,
         "temperature": 0.2,
         "parallel_tool_calls": false,
     });
+    if let Some(n) = ep.max_tokens {
+        body["max_tokens"] = json!(n);
+    }
+    if !ep.plain {
+        body["cache_prompt"] = json!(true);
+    }
     if !model.is_empty() {
         body["model"] = json!(model);
     }
@@ -785,7 +1157,7 @@ pub async fn chat_tools(
     let mut attempt = 0u32;
     let resp = loop {
         attempt += 1;
-        let sent = with_key(http.post(format!("{}/v1/chat/completions", base(base_url))), api_key)
+        let sent = with_headers(with_key(http.post(chat_url(base_url, ep.plain)), api_key), &ep.headers)
             .timeout(Duration::from_secs(600))
             .json(&body)
             .send()
@@ -808,7 +1180,7 @@ pub async fn chat_tools(
         if text.contains("tools") && (text.contains("jinja") || text.contains("not supported")) {
             return Err(AppError::Upstream("The model server can't use tools yet. Start llama-server with --jinja.".into()));
         }
-        return Err(AppError::Upstream(upstream_message(status.as_u16(), &text)));
+        return Err(AppError::Upstream(upstream_message(status.as_u16(), &text, ep.plain)));
     }
     let v: Value = serde_json::from_str(&text).map_err(|_| AppError::Upstream("The model sent something Quill couldn't read.".into()))?;
     Ok(parse_tool_turn(&v))
@@ -820,6 +1192,7 @@ fn parse_tool_turn(v: &Value) -> ToolTurn {
         content: m["content"].as_str().unwrap_or("").to_string(),
         reasoning: m["reasoning_content"].as_str().unwrap_or("").to_string(),
         prompt_tokens: v["usage"]["prompt_tokens"].as_i64(),
+        spend: spend_of(v),
         ..Default::default()
     };
     if let Some(calls) = m["tool_calls"].as_array() {

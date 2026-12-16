@@ -26,6 +26,7 @@ import { ApiError, api, compactionOf } from "#/lib/api";
 import { suggestFollowUps } from "#/lib/followups";
 import { names, useReads } from "#/lib/kids";
 import { usePresence } from "#/lib/motion";
+import { findRef, providersApi } from "#/lib/providers";
 import { useMe } from "#/lib/session";
 import { speak } from "#/lib/speak";
 import {
@@ -113,6 +114,30 @@ function ChatPage() {
 		.find((m) => m.role === "assistant");
 	// Kids who are just starting to read: replies are read out as they land.
 	const early = isEarlyReader(me);
+	// The line under the message box says where this chat's model runs.
+	const providers = useQuery({
+		queryKey: ["providers"],
+		queryFn: providersApi.list,
+		staleTime: 60_000,
+	});
+	const other = findRef(providers.data, data?.chat.model_ref ?? null);
+	const where = other
+		? other.provider.local
+			? `Runs on ${other.provider.name}, on your network.`
+			: `Sent to ${other.provider.name}, outside your home.`
+		: undefined;
+	/** Switches the chat's model ("" = home server) and remembers it. */
+	async function chooseModel(ref: string) {
+		qc.setQueryData<typeof data>(["chat", chatId], (d) =>
+			d ? { ...d, chat: { ...d.chat, model_ref: ref || null } } : d,
+		);
+		try {
+			localStorage.setItem("quill:model", ref);
+		} catch {}
+		// Then fetch the chat again: its size depends on the model.
+		await api.updateChat(chatId, { model: ref });
+		void qc.invalidateQueries({ queryKey: ["chat", chatId] });
+	}
 	const [typing, setTyping] = useState(false);
 	const heardBefore = useRef<Set<string> | null>(null);
 	useEffect(() => {
@@ -137,7 +162,8 @@ function ChatPage() {
 	// How full this chat is: from the reply just written, the model's own
 	// count for the last reply, or (if the model doesn't report counts)
 	// Quill's breakdown of what it will send next.
-	const ctxVersion = `${messages.length}-${lastAssistant?.tokens ?? 0}-${busy}`;
+	// The model counts too: each one holds a different amount.
+	const ctxVersion = `${messages.length}-${lastAssistant?.tokens ?? 0}-${busy}-${data?.chat.model_ref ?? ""}`;
 	const breakdown = useQuery({
 		queryKey: ["context", chatId, ctxVersion],
 		queryFn: () => api.chatContext(chatId),
@@ -361,6 +387,15 @@ function ChatPage() {
 									clearError(chatId);
 									void startReply(qc, chatId, null);
 								}}
+								onUseHome={
+									other
+										? async () => {
+												await chooseModel("");
+												clearError(chatId);
+												void startReply(qc, chatId, null);
+											}
+										: undefined
+								}
 							/>
 						)}
 					</div>
@@ -574,9 +609,13 @@ function ChatPage() {
 											void api.updateChat(chatId, { tools: ids });
 										},
 									}}
+									model={{
+										value: data?.chat.model_ref ?? "",
+										onChange: (ref) => void chooseModel(ref),
+									}}
 								/>
 							)}
-							{!early && <Disclaimer />}
+							{!early && <Disclaimer where={where} />}
 						</div>
 					</div>
 				</div>

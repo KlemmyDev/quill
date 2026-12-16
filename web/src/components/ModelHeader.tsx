@@ -9,6 +9,7 @@ const TABS = [
 	{ to: "/settings/model/performance", label: "Performance" },
 	{ to: "/settings/model/skills", label: "Skills" },
 	{ to: "/settings/model/routing", label: "Routing" },
+	{ to: "/settings/model/apis", label: "Other APIs" },
 	{ to: "/settings/model/testing", label: "Testing" },
 ] as const;
 

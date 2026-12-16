@@ -70,6 +70,8 @@ pub struct Outcome {
     pub text: String,
     pub reasoning: String,
     pub prompt_tokens: Option<i64>,
+    /// What every step used together, as the API reported it.
+    pub spend: Option<llm::Spend>,
     pub steps: Vec<Value>,
     pub stopped: bool,
 }
@@ -115,22 +117,33 @@ fn hint(live: &[Live]) -> String {
     )
 }
 
-pub async fn run(s: &AppState, user: &User, chat_id: &str, msgs: &[ChatMessage], live: &[Live], tx: &mpsc::Sender<Event>) -> Result<Outcome, AppError> {
-    let m = store::model_settings(&s.db, &s.cfg).await?;
-    let mut convo: Vec<Value> = msgs.iter().map(|m| json!({ "role": m.role, "content": m.content })).collect();
+pub async fn run(s: &AppState, user: &User, chat_id: &str, ep: &llm::Endpoint, msgs: &[ChatMessage], live: &[Live], tx: &mpsc::Sender<Event>) -> Result<Outcome, AppError> {
+    let mut convo: Vec<Value> = msgs.iter().map(|m| serde_json::to_value(m).unwrap_or_default()).collect();
     if let Some(sys) = convo.first_mut().filter(|m| m["role"] == "system") {
         sys["content"] = json!(format!("{}\n\n{}", sys["content"].as_str().unwrap_or(""), hint(live)));
     }
     let specs = tool_specs(live);
     let mut steps: Vec<Value> = vec![];
-    let mut out = Outcome { text: String::new(), reasoning: String::new(), prompt_tokens: None, steps: vec![], stopped: false };
+    let mut out = Outcome { text: String::new(), reasoning: String::new(), prompt_tokens: None, spend: None, steps: vec![], stopped: false };
 
     for round in 0..=MAX_ROUNDS {
         if round == MAX_ROUNDS {
             convo.push(json!({ "role": "system", "content": "That's enough tool use. Answer now with what you have." }));
         }
-        let turn = llm::chat_tools(&s.http, &m.base_url, &m.api_key, &m.model, &convo, &specs).await?;
+        let turn = llm::chat_tools(&s.http, ep, &convo, &specs).await?;
         out.prompt_tokens = turn.prompt_tokens.or(out.prompt_tokens);
+        if let Some(sp) = &turn.spend {
+            let t = out.spend.get_or_insert_with(Default::default);
+            t.prompt += sp.prompt;
+            t.completion += sp.completion;
+            let add = |a: Option<f64>, b: Option<f64>| match (a, b) {
+                (None, None) => None,
+                (a, b) => Some(a.unwrap_or(0.0) + b.unwrap_or(0.0)),
+            };
+            t.cost = add(t.cost, sp.cost);
+            t.list_cost = add(t.list_cost, sp.list_cost);
+            t.billing = sp.billing.clone().or(t.billing.take());
+        }
         if turn.calls.is_empty() || round == MAX_ROUNDS {
             out.text = turn.content;
             out.reasoning = turn.reasoning;

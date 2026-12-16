@@ -394,6 +394,9 @@ pub struct Chat {
     pub tools: String,
     /// Started from a MeshCore radio.
     pub via_mesh: bool,
+    /// Another API's model this chat uses ("<provider id>:<model id>");
+    /// None = the home server.
+    pub model_ref: Option<String>,
 }
 
 #[derive(Debug, Clone, FromRow, Serialize)]

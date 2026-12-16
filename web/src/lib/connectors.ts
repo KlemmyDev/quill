@@ -113,11 +113,15 @@ export const connApi = {
 			secret?: unknown;
 		},
 	) => request<{ ok: true }>("PATCH", `/connectors/${id}`, b),
-	test: (id: string) =>
-		request<{ ok: boolean; tools?: number; error?: string }>(
-			"POST",
-			`/connectors/${id}/test`,
-		),
+	/** Check it still answers and load its tools again. */
+	refresh: (id: string) =>
+		request<{
+			ok: boolean;
+			tools?: number;
+			added?: string[];
+			removed?: string[];
+			error?: string;
+		}>("POST", `/connectors/${id}/test`),
 	setAutoOn: (id: string, on: boolean) =>
 		request<{ ok: true; auto_on: boolean }>("PUT", `/connectors/${id}/auto`, {
 			on,
@@ -156,8 +160,34 @@ export const DIRECTORY: {
 	blurb: string;
 	where: "network" | "internet";
 	group: "Home lab" | "Code" | "Smart home" | "Family" | "Anything";
-	preset?: { url?: string; header?: string };
+	preset?: { url?: string; header?: string; command?: string; args?: string };
+	/** Only in the desktop app: it runs on the person's own computer. */
+	desktopOnly?: boolean;
 }[] = [
+	{
+		key: "blender",
+		kind: "mcp_stdio",
+		name: "Blender",
+		blurb:
+			"Build and change 3D scenes in Blender while it's open. Needs the Blender MCP add-on turned on in Blender.",
+		where: "network",
+		group: "Anything",
+		preset: { command: "uvx", args: "blender-mcp" },
+		desktopOnly: true,
+	},
+	{
+		key: "roblox",
+		kind: "mcp_stdio",
+		name: "Roblox Studio",
+		blurb:
+			"Look at and edit your game in Roblox Studio while it's open, through Studio's own MCP server.",
+		where: "network",
+		group: "Anything",
+		preset: {
+			command: "/Applications/RobloxStudio.app/Contents/MacOS/StudioMCP",
+		},
+		desktopOnly: true,
+	},
 	{
 		key: "proxmox",
 		kind: "proxmox",
@@ -230,7 +260,8 @@ export const DIRECTORY: {
 		key: "mcp_stdio",
 		kind: "mcp_stdio",
 		name: "A command on the server",
-		blurb: "Start an MCP server with a command, like npx or uvx. Admins only.",
+		blurb:
+			"Start an MCP server with a command, like npx or uvx. In the desktop app it runs on this computer. Admins only.",
 		where: "network",
 		group: "Anything",
 	},

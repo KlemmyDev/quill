@@ -18,6 +18,8 @@ export interface Project {
 	name: string;
 	description: string;
 	branch: string;
+	/** A linked folder on this computer (desktop app), or null. */
+	folder?: string | null;
 	created_at: number;
 	updated_at: number;
 	open?: number;
@@ -119,6 +121,7 @@ export const codeApi = {
 		description: string;
 		start: string;
 		git_url?: string;
+		folder?: string;
 	}) => request<{ id: string }>("POST", "/code/projects", b),
 	project: (id: string) =>
 		request<ProjectDetail>("GET", `/code/projects/${id}`),

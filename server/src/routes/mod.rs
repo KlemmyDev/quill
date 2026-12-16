@@ -16,6 +16,7 @@ mod limits;
 mod memory;
 mod mesh;
 mod model;
+mod providers;
 mod skills;
 mod tuning;
 mod server;
@@ -65,6 +66,13 @@ pub fn router(state: AppState) -> Router {
         .route("/memory/auto", put(memory::set_auto))
         .route("/memory/preview", post(memory::preview))
         .route("/memory/{id}", put(memory::update).delete(memory::remove))
+        // other model APIs, offered in chats
+        .route("/providers", get(providers::list).post(providers::create))
+        .route("/providers/models", post(providers::models))
+        .route("/providers/usage", get(providers::usage))
+        .route("/providers/{id}/live", get(providers::live))
+        .route("/providers/{id}/mine", get(providers::mine))
+        .route("/providers/{id}", put(providers::update).delete(providers::remove))
         // family accounts
         .route("/users", get(users::list).post(users::create))
         .route("/users/{id}", patch(users::update))

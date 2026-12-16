@@ -669,6 +669,11 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
    open it rises over everything after it, other messages' capsules included. */
 .q-mem-row { position: relative; z-index: 3; }
 .q-mem-row:has([aria-expanded="true"]) { z-index: 40; }
+/* The message box sits over the chat's capsules, so its menus (model,
+   effort, connectors, usage) open on top of them; while one is open it rises
+   over an open capsule list too. */
+.q-dock { position: relative; z-index: 5; }
+.q-dock:has([aria-expanded="true"]) { z-index: 45; }
 
 /* The list a "Remembered 3 things" capsule opens: over the reply, so nothing
    below it jumps. A bridge above it keeps hover alive across the gap. */
@@ -734,7 +739,6 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 .q-chat-split:has(> .q-art-dock) :is(.q-thread, .q-dock) { padding-left: 20px !important; padding-right: 20px !important; }
 /* A tight message box keeps "Make an artifact" as just its icon. */
 .q-dock { container-type: inline-size; }
-@container (max-width: 540px) { .q-art-label { display: none; } }
 .q-art-dock { animation: q-art-dock-in .32s var(--q-ease) both; }
 .q-art-dock[data-state="closed"] { animation: q-art-dock-out .24s var(--q-ease) both; }
 @keyframes q-art-dock-in { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
@@ -900,5 +904,7 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
      alone isn't enough: opening a chat focuses the box without a keyboard. */
   :root[data-keyboard] .q-tabbar { display: none !important; }
   /* A round icon-only artifact button, like its neighbours. */
-  .q-art-btn { width: 36px; padding: 0 !important; justify-content: center; }
 }
+/* The usage chip drops its "OpenCode"/"Local" label when the message box is narrow. */
+.q-composer-row { container: q-tools / inline-size; }
+@container q-tools (max-width: 520px) { .q-usage-src { display: none !important; } }

@@ -5,6 +5,7 @@ import remarkGfm from "remark-gfm";
 import {
 	attachmentsOf,
 	carriedFrom,
+	isPicture,
 	learnedMemories,
 	type Message,
 	usedMemories,
@@ -19,7 +20,7 @@ import { AskCard } from "./AskCard";
 import { ApprovalCard, ToolSteps } from "./Connectors";
 import { MemoryChips } from "./MemoryChips";
 import { MeshIcon, parseMeshSent } from "./MeshRadio";
-import { attachmentDetail, C, FileChip, Icon } from "./shell";
+import { attachmentDetail, C, FileChip, Icon, SentPicture } from "./shell";
 
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
 	return (
@@ -39,7 +40,9 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
 });
 
 export function UserBubble({ m, animate }: { m: Message; animate?: boolean }) {
-	const files = attachmentsOf(m);
+	const all = attachmentsOf(m);
+	const pictures = all.filter(isPicture);
+	const files = all.filter((f) => !isPicture(f));
 	return (
 		<div
 			data-mid={m.id}
@@ -53,6 +56,20 @@ export function UserBubble({ m, animate }: { m: Message; animate?: boolean }) {
 				gap: 8,
 			}}
 		>
+			{pictures.length > 0 && (
+				<div
+					style={{
+						display: "flex",
+						flexWrap: "wrap",
+						gap: 8,
+						justifyContent: "flex-end",
+					}}
+				>
+					{pictures.map((f) => (
+						<SentPicture key={f.id} file={f} />
+					))}
+				</div>
+			)}
 			{files.length > 0 && (
 				<div
 					style={{
@@ -407,10 +424,13 @@ function parseSteps(j: string): ToolStep[] {
 export function LiveMessage({
 	reply,
 	onRetry,
+	onUseHome,
 	chatId,
 }: {
 	reply: LiveReply;
 	onRetry: () => void;
+	/** The chat uses another API: switch it to the home server and try again. */
+	onUseHome?: () => void;
 	chatId: string;
 }) {
 	if (reply.phase === "error") {
@@ -464,9 +484,11 @@ export function LiveMessage({
 					</b>
 					<br />
 					<span style={{ fontSize: 15, color: C.ink3 }}>
-						{offline
-							? "It tried a few times. The model computer might be asleep or still loading. Your message is saved, so just try again in a moment."
-							: "Your message is saved, so nothing is lost."}
+						{offline && onUseHome
+							? "It couldn't reach the API. Your message is saved: try again, or use the home server for now."
+							: offline
+								? "It tried a few times. The model computer might be asleep or still loading. Your message is saved, so just try again in a moment."
+								: "Your message is saved, so nothing is lost."}
 					</span>
 					<span
 						style={{
@@ -492,7 +514,25 @@ export function LiveMessage({
 						>
 							Try again
 						</button>
-						{offline && (
+						{onUseHome && (
+							<button
+								type="button"
+								onClick={onUseHome}
+								style={{
+									border: "1px solid var(--q-c-d8d8d3)",
+									background: "var(--q-c-ffffff)",
+									color: C.ink,
+									borderRadius: 10,
+									padding: "0 16px",
+									minHeight: 40,
+									fontWeight: 600,
+									cursor: "pointer",
+								}}
+							>
+								Use Home server
+							</button>
+						)}
+						{offline && !onUseHome && (
 							<Link
 								to="/settings/status"
 								style={{

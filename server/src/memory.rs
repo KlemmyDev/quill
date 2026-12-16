@@ -458,8 +458,8 @@ pub async fn learn(s: AppState, user: User, user_text: String, reply_text: Strin
     let Ok(model) = store::model_settings(&s.db, &s.cfg).await else { return };
     let clip = |t: &str, n: usize| t.chars().take(n).collect::<String>();
     let messages = vec![
-        ChatMessage { role: "system".into(), content: learn_prompt(&user, &notes) },
-        ChatMessage {
+        ChatMessage { images: vec![], role: "system".into(), content: learn_prompt(&user, &notes) },
+        ChatMessage { images: vec![],
             role: "user".into(),
             content: format!("{} said:\n{}\n\nQuill replied:\n{}", user.display_name, clip(&user_text, 2000), clip(&reply_text, 1500)),
         },
@@ -469,7 +469,7 @@ pub async fn learn(s: AppState, user: User, user_text: String, reply_text: Strin
     let http = s.http.clone();
     let (base_url, api_key, model_id) = (model.base_url.clone(), model.api_key.clone(), model.helper().to_string());
     let task = tokio::spawn(async move {
-        llm::stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model_id, messages: &messages, temperature: Some(0.1), effort: llm::Effort::Off }, &tx).await
+        llm::stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model_id, messages: &messages, temperature: Some(0.1), effort: llm::Effort::Off, plain: false, headers: &[], max_tokens: None }, &tx).await
     });
     let mut text = String::new();
     while let Some(d) = rx.recv().await {

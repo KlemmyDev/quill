@@ -165,6 +165,12 @@ async fn today_row(db: &SqlitePool, user_id: &str, day: &str) -> (i64, i64, i64)
         .unwrap_or((0, 0, 0))
 }
 
+/// The family's local date `days_ago` days back, as YYYY-MM-DD.
+pub async fn local_day(db: &SqlitePool, days_ago: i64) -> String {
+    let today = now_in(&time_zone(db).await).date();
+    today.checked_sub(jiff::Span::new().days(days_ago)).unwrap_or(today).to_string()
+}
+
 fn now_in(tz: &TimeZone) -> Zoned {
     Timestamp::from_second(now()).unwrap_or_else(|_| Timestamp::now()).to_zoned(tz.clone())
 }

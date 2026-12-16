@@ -50,9 +50,38 @@ pub struct ChatWithMessages {
 pub async fn get(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>) -> AppResult<Json<ChatWithMessages>> {
     let chat = store::own_chat(&s.db, &who.user.id, &id).await?;
     let messages = store::messages(&s.db, &chat.id).await?;
-    let model = store::model_settings(&s.db, &s.cfg).await?;
-    let context_size = s.per_slot(&model).await;
-    Ok(Json(ChatWithMessages { chat, messages, context_size }))
+    let (_, context_size) = chat_model(&s, &chat.id).await?;
+    Ok(Json(ChatWithMessages { chat, messages, context_size: context_size.map(|v| v as i64) }))
+}
+
+/// The model a chat's replies come from: another API it picked (if still
+/// offered), else the home server. Gives how it's served, for the model's
+/// instructions, and how many tokens one chat can hold there.
+async fn chat_model(s: &AppState, chat_id: &str) -> Result<(Option<crate::providers::Target>, Option<usize>), AppError> {
+    let model_ref: Option<String> = sqlx::query_scalar("SELECT model_ref FROM chats WHERE id = ?").bind(chat_id).fetch_optional(&s.db).await?.flatten();
+    let other = match model_ref {
+        Some(r) => crate::providers::resolve(&s.db, &s.http, &r, chat_id).await,
+        None => None,
+    };
+    let per_slot = match &other {
+        Some(t) => Some(t.ctx as usize),
+        None => {
+            let model = store::model_settings(&s.db, &s.cfg).await?;
+            s.per_slot(&model).await.map(|v| v as usize)
+        }
+    };
+    Ok((other, per_slot))
+}
+
+/// How the chat's model is served, for its instructions.
+async fn serving_of(s: &AppState, other: &Option<crate::providers::Target>, per_slot: Option<usize>) -> prompts::Serving {
+    match other {
+        Some(t) => t.serving(),
+        None => {
+            let model = store::model_settings(&s.db, &s.cfg).await.ok().map(|m| m.model);
+            prompts::Serving::Home { model, ctx: per_slot.map(|v| v as i64) }
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -72,9 +101,10 @@ pub struct ContextView {
 pub async fn context(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>) -> AppResult<Json<ContextView>> {
     let chat = store::own_chat(&s.db, &who.user.id, &id).await?;
     let history = store::messages(&s.db, &chat.id).await?;
-    let model = store::model_settings(&s.db, &s.cfg).await?;
-    let per_slot = s.per_slot(&model).await.map(|v| v as usize);
-    let Prompt { mut parts, .. } = build_prompt(&s, &who.user, &history, per_slot, false, Mesh::Off).await?;
+    let (other, per_slot) = chat_model(&s, &chat.id).await?;
+    let serving = serving_of(&s, &other, per_slot).await;
+    let reply_room = other.as_ref().map_or(REPLY_ROOM, |t| t.reply_room());
+    let Prompt { mut parts, .. } = build_prompt(&s, &who.user, &history, per_slot, reply_room, false, Mesh::Off, &serving).await?;
 
     // The estimate is rough (characters / 3). When the model has counted the
     // last reply itself, scale every part so the total matches its count.
@@ -87,7 +117,7 @@ pub async fn context(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(
     let turns: Vec<i64> = parts.iter().filter(|p| p.kind == "message" || p.kind == "file").map(|p| p.tokens).collect();
     let users = parts.iter().filter(|p| p.role.as_deref() == Some("user")).count() as i64;
     let per_turn = (users > 0).then(|| turns.iter().sum::<i64>() / users);
-    Ok(Json(ContextView { size: per_slot.map(|v| v as i64), measured, reply_room: REPLY_ROOM as i64, parts, per_turn }))
+    Ok(Json(ContextView { size: per_slot.map(|v| v as i64), measured, reply_room: reply_room as i64, parts, per_turn }))
 }
 
 /// How far Quill's rough token estimate is from the model's own count, from
@@ -118,6 +148,9 @@ pub struct UpdateChat {
     pinned: Option<bool>,
     /// Connector ids to switch on in this chat.
     tools: Option<Vec<String>>,
+    /// "<provider id>:<model id>" from Settings → Other models, or "" for the
+    /// home server.
+    model: Option<String>,
 }
 
 pub async fn update(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>, Json(b): Json<UpdateChat>) -> AppResult<Json<Chat>> {
@@ -128,6 +161,18 @@ pub async fn update(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(i
         let usable: Vec<String> = crate::connectors::usable(&s.db, &who.user).await?.into_iter().map(|c| c.id).collect();
         let keep: Vec<String> = ids.into_iter().filter(|i| usable.contains(i)).collect();
         sqlx::query("UPDATE chats SET tools = ? WHERE id = ?").bind(serde_json::to_string(&keep).unwrap()).bind(&chat.id).execute(&s.db).await?;
+    }
+    if let Some(r) = b.model.as_deref().map(str::trim) {
+        if !r.is_empty() {
+            match crate::providers::resolve(&s.db, &s.http, r, &chat.id).await {
+                None => return Err(AppError::bad("no_model", "That model isn't offered any more. Pick another.")),
+                Some(t) if !t.kid_ok && who.user.role == store::Role::Kid => {
+                    return Err(AppError::bad("kid_model", "That model isn't one you can use. Ask a parent, or pick another."));
+                }
+                Some(_) => {}
+            }
+        }
+        sqlx::query("UPDATE chats SET model_ref = ? WHERE id = ?").bind((!r.is_empty()).then_some(r)).bind(&chat.id).execute(&s.db).await?;
     }
     Ok(Json(store::own_chat(&s.db, &who.user.id, &id).await?))
 }
@@ -341,8 +386,60 @@ fn preview_of(text: &str) -> String {
 
 /// Room kept free for the reply itself.
 const REPLY_ROOM: usize = 1024;
+/// Pictures sent to the model in full, newest first. Older ones are named
+/// in words only, so a long homework chat doesn't fill up with photos.
+const MAX_PICTURES: usize = 6;
 
-async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: Option<usize>, force_artifact: bool, mesh: Mesh) -> Result<Prompt, AppError> {
+fn attachments_of(m: &Message) -> Vec<Attachment> {
+    m.attachments.as_deref().and_then(|a| serde_json::from_str::<Vec<Attachment>>(a).ok()).unwrap_or_default()
+}
+
+/// Said in place of a reply that failed or was stopped before any words.
+const NO_REPLY: &str = "[No reply was given to this message.]";
+
+/// Many models' chat formats need the person and the model to take turns,
+/// starting with the person, and refuse the whole request otherwise. A reply
+/// that failed with no words isn't saved, which would leave two of the
+/// person's messages in a row, and every later message in that chat would
+/// fail the same way. Put a stand-in reply between them, merge any two
+/// replies in a row, and drop replies before the first message.
+fn take_turns(msgs: &mut Vec<ChatMessage>) {
+    let first_user = msgs.iter().position(|m| m.role == "user").unwrap_or(msgs.len());
+    msgs.drain(..first_user);
+    let mut out: Vec<ChatMessage> = Vec::with_capacity(msgs.len());
+    for m in msgs.drain(..) {
+        match out.last_mut() {
+            Some(prev) if prev.role == "user" && m.role == "user" => {
+                out.push(ChatMessage::new("assistant", NO_REPLY));
+                out.push(m);
+            }
+            Some(prev) if prev.role == "assistant" && m.role == "assistant" => {
+                prev.content.push_str("\n\n");
+                prev.content.push_str(&m.content);
+            }
+            _ => out.push(m),
+        }
+    }
+    *msgs = out;
+}
+
+/// Adds a note for the model to the newest message from the person, after
+/// what they wrote, in <quill-notes> (the instructions say these are Quill's,
+/// not theirs). Keeps per-message extras out of the cached start of the prompt.
+fn add_turn_note(msgs: &mut [ChatMessage], note: &str) {
+    let note = note.trim();
+    if note.is_empty() {
+        return;
+    }
+    let Some(m) = msgs.iter_mut().rev().find(|m| m.role == "user") else { return };
+    match m.content.rfind("\n</quill-notes>") {
+        Some(end) if m.content.ends_with("</quill-notes>") => m.content.insert_str(end, &format!("\n\n{note}")),
+        _ => m.content.push_str(&format!("\n\n<quill-notes>\n{note}\n</quill-notes>")),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: Option<usize>, reply_room: usize, force_artifact: bool, mesh: Mesh, serving: &prompts::Serving) -> Result<Prompt, AppError> {
     // A file can use up to half of what fits in one chat.
     let file_chars = per_slot.map(|t| t * CHARS_PER_TOKEN / 2).unwrap_or(60_000).max(4_000);
     let mut msgs: Vec<ChatMessage> = vec![];
@@ -352,6 +449,17 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
     let compacted = compact::latest(history);
     let skip_through = compacted.as_ref().map(|c| c.through as isize).unwrap_or(-1);
     let mut folded_parts: Vec<Part> = vec![];
+    // The newest pictures (not under a summary) go to the model as pictures.
+    let shown_pictures: Vec<String> = history
+        .iter()
+        .enumerate()
+        .rev()
+        .filter(|(idx, m)| (*idx as isize) > skip_through && m.role == "user")
+        .flat_map(|(_, m)| attachments_of(m).into_iter().rev())
+        .filter(|a| a.mime.starts_with("image/"))
+        .take(MAX_PICTURES)
+        .map(|a| a.id)
+        .collect();
     for (idx, m) in history.iter().enumerate() {
         if m.role == "system" || (m.role == "assistant" && m.content.is_empty()) {
             continue;
@@ -372,20 +480,43 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
         }
         let mut content = m.content.clone();
         let mut parts = vec![];
-        let ids: Vec<String> = m
-            .attachments
-            .as_deref()
-            .and_then(|a| serde_json::from_str::<Vec<Attachment>>(a).ok())
-            .map(|v| v.into_iter().map(|a| a.id).collect())
-            .unwrap_or_default();
+        let mut images = vec![];
+        let ids: Vec<String> = attachments_of(m).into_iter().map(|a| a.id).collect();
         if !ids.is_empty() {
             let found = files::by_ids(&s.db, &ids).await?;
-            let blocks: Vec<String> = found.iter().map(|f| files::for_prompt(f, file_chars)).collect();
-            for (f, b) in found.iter().zip(&blocks) {
+            let (pictures, docs): (Vec<&files::StoredFile>, Vec<&files::StoredFile>) = found.iter().partition(|f| f.is_picture());
+            let mut blocks: Vec<String> = docs.iter().map(|f| files::for_prompt(f, file_chars)).collect();
+            for (f, b) in docs.iter().zip(&blocks) {
                 parts.push(Part { kind: "file", id: Some(m.id.clone()), label: f.name.clone(), role: None, tokens: 0, kept: true, folded: false, preview: None, chars: b.len() });
             }
-            let ask = if content.is_empty() { "Here is a file. Tell me what it is and what's important in it.".to_string() } else { content.clone() };
-            content = format!("{}\n\n{ask}", blocks.join("\n\n"));
+            for f in &pictures {
+                // A chat can switch to a model that can't see (or a picture
+                // can come from before): say so instead of failing the reply.
+                if !serving.sees_pictures() {
+                    blocks.push(format!(
+                        "[A picture, \"{}\", was sent here, but the model in this chat can't look at pictures. Say so, and suggest picking one that can in the message box.]",
+                        f.name.replace('"', "'")
+                    ));
+                    continue;
+                }
+                let bytes = if shown_pictures.contains(&f.id) { tokio::fs::read(files::path(&s.cfg.data_dir, &user.username, &f.id)).await.ok() } else { None };
+                let Some(bytes) = bytes else {
+                    blocks.push(format!("[A picture, \"{}\", was sent here. It's no longer shown.]", f.name.replace('"', "'")));
+                    continue;
+                };
+                let tokens = files::picture_tokens(f.width, f.height);
+                images.push(llm::Image { url: files::data_url(&f.mime, &bytes), tokens });
+                // A picture's part says "Picture"; a file's has no preview.
+                parts.push(Part { kind: "file", id: Some(m.id.clone()), label: f.name.clone(), role: None, tokens: 0, kept: true, folded: false, preview: Some("Picture".into()), chars: tokens * CHARS_PER_TOKEN });
+            }
+            let ask = if !content.is_empty() {
+                content.clone()
+            } else if docs.is_empty() {
+                if pictures.len() == 1 { "Here is a picture. What's in it?".to_string() } else { "Here are some pictures. What's in them?".to_string() }
+            } else {
+                "Here is a file. Tell me what it is and what's important in it.".to_string()
+            };
+            content = if blocks.is_empty() { ask } else { format!("{}\n\n{ask}", blocks.join("\n\n")) };
         }
         parts.push(Part {
             kind: "message",
@@ -398,7 +529,7 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
             preview: Some(preview_of(&m.content)),
             chars: m.content.len().max(1),
         });
-        msgs.push(ChatMessage { role: m.role.clone(), content });
+        msgs.push(ChatMessage { role: m.role.clone(), content, images });
         msg_parts.push(parts);
     }
     // A summary carried over from an earlier chat; a running summary folds it in.
@@ -409,12 +540,12 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
     };
     let about = store::get_setting(&s.db, &format!("about:{}", user.id)).await.ok().flatten();
     let today = today_string();
-    let base_len = prompts::system_prompt_for(user, &today, None, mesh).len();
-    let mut system = prompts::system_prompt_for(user, &today, about.as_deref(), mesh);
+    let base_len = prompts::system_prompt_for(user, &today, None, mesh, serving).len();
+    let mut system = prompts::system_prompt_for(user, &today, about.as_deref(), mesh, serving);
     // A parent's learning goals, topics to avoid and notes for Quill.
     let care_extra = crate::care::prompt_extra(&s.db, user).await;
     let base_len = base_len + care_extra.len();
-    system.insert_str(prompts::system_prompt_for(user, &today, None, mesh).len(), &care_extra);
+    system.insert_str(prompts::system_prompt_for(user, &today, None, mesh, serving).len(), &care_extra);
     let mut parts = vec![Part { kind: "instructions", id: None, label: "Quill's instructions".into(), role: None, tokens: 0, kept: true, folded: false, preview: None, chars: base_len }];
     if system.len() > base_len {
         parts.push(Part {
@@ -458,9 +589,13 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
     let notes = memory::list(&memory::dir(&s.cfg.data_dir, &user.username)).await;
     let picked = memory::select(&notes, &latest, &context);
     let used: Vec<Value> = picked.iter().map(|n| json!({ "id": n.id, "title": n.title, "topic": n.topic })).collect();
+    // Notes picked for this message ride on the message itself, not on the
+    // instructions: the start of the prompt then stays the same from turn to
+    // turn, so the API (or llama-server) can reuse its cached copy.
+    let mut turn = String::new();
     if let Some(block) = memory::prompt_block(&user.display_name, &picked) {
-        system.push_str("\n\n");
-        system.push_str(&block);
+        turn.push_str("\n\n");
+        turn.push_str(&block);
         // Share the block between the notes by size.
         let total: usize = picked.iter().map(|n| n.text.len() + n.title.len()).sum::<usize>().max(1);
         for n in &picked {
@@ -489,8 +624,8 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
         let chosen = crate::skills::choose(&all, &latest, &context, user.role == store::Role::Kid);
         if !chosen.is_empty() {
             let block = crate::skills::prompt_block(&chosen);
-            system.push_str("\n\n");
-            system.push_str(&block);
+            turn.push_str("\n\n");
+            turn.push_str(&block);
             let total: usize = chosen.iter().map(|k| k.body.len()).sum::<usize>().max(1);
             for k in &chosen {
                 parts.push(Part { kind: "skill", id: Some(k.id.clone()), label: k.title.clone(), role: None, tokens: 0, kept: true, folded: false, preview: Some(k.summary.clone()), chars: (block.len() * k.body.len() / total).max(1) });
@@ -498,16 +633,16 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
             skill_titles = chosen.into_iter().map(|k| k.title).collect();
         }
     }
-    let full_tokens = ((system.len() + msgs.iter().map(|m| m.content.len()).sum::<usize>()).div_ceil(CHARS_PER_TOKEN)) as i64;
+    let full_tokens = ((system.len() + turn.len() + msgs.iter().map(|m| m.content.len()).sum::<usize>()).div_ceil(CHARS_PER_TOKEN) + msgs.iter().map(ChatMessage::image_tokens).sum::<usize>()) as i64;
     if let Some(slot) = per_slot {
         // Keep the newest messages that fit alongside the instructions and
         // notes, leaving room for the reply.
-        let budget = slot.saturating_sub(REPLY_ROOM).saturating_mul(CHARS_PER_TOKEN).saturating_sub(system.len());
+        let budget = slot.saturating_sub(reply_room).saturating_mul(CHARS_PER_TOKEN).saturating_sub(system.len() + turn.len());
         let mut used = 0;
         let keep_from = msgs
             .iter()
             .rposition(|m| {
-                used += m.content.len();
+                used += m.content.len() + m.image_tokens() * CHARS_PER_TOKEN;
                 used > budget
             })
             .map(|i| i + 1)
@@ -518,7 +653,9 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
             p.kept = false;
         }
     }
-    msgs.insert(0, ChatMessage { role: "system".into(), content: system });
+    take_turns(&mut msgs);
+    add_turn_note(&mut msgs, turn.trim());
+    msgs.insert(0, ChatMessage::new("system", system));
     parts.extend(folded_parts);
     parts.extend(msg_parts.into_iter().flatten());
     for p in &mut parts {
@@ -532,19 +669,35 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
 async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Event>, opts: Opts) -> Result<Option<Message>, AppError> {
     let effort = opts.effort;
     let model = store::model_settings(&s.db, &s.cfg).await?;
-    let per_slot = s.per_slot(&model).await.map(|v| v as usize);
+    // A chat can use another API (Settings → Other models) in place of the home server.
+    let (other, per_slot) = chat_model(s, chat_id).await?;
+    // A parent can limit which models kids use (a chat may predate that).
+    if let (Some(t), store::Role::Kid) = (&other, &user.role) {
+        if !t.kid_ok {
+            return Err(AppError::bad("kid_model", "This model isn't one you can use. Pick Home server or another model in the message box."));
+        }
+    }
+    // Kids can have a daily cap on another API (Quill's own count).
+    if let (Some(t), store::Role::Kid) = (&other, &user.role) {
+        if let Some(cap) = t.kid_daily_tokens {
+            if crate::providers::used_today(&s.db, &t.provider_id, &user.id).await >= cap {
+                return Err(AppError::bad(
+                    "api_cap",
+                    format!("You've used today's {} allowance. Pick Home server in the message box to keep chatting.", t.name),
+                ));
+            }
+        }
+    }
+    let serving = serving_of(s, &other, per_slot).await;
 
     let history = store::messages(&s.db, chat_id).await?;
-    let Prompt { mut msgs, used, full_tokens, parts, skills } = build_prompt(s, user, &history, per_slot, opts.artifact, opts.mesh).await?;
-    if let (Some(n), Some(sys)) = (effort.nudge(), msgs.first_mut()) {
-        sys.content.push_str("\n\n");
-        sys.content.push_str(n);
+    let reply_room = other.as_ref().map_or(REPLY_ROOM, |t| t.reply_room());
+    let Prompt { mut msgs, used, full_tokens, parts, skills } = build_prompt(s, user, &history, per_slot, reply_room, opts.artifact, opts.mesh, &serving).await?;
+    if let Some(n) = effort.nudge() {
+        add_turn_note(&mut msgs, n);
     }
     if opts.artifact {
-        if let Some(sys) = msgs.first_mut() {
-            sys.content.push_str("\n\n");
-            sys.content.push_str(prompts::MAKE_ARTIFACT);
-        }
+        add_turn_note(&mut msgs, prompts::MAKE_ARTIFACT);
     }
     // What the person typed (not the files with it): memory learns from this.
     let latest = history.iter().rev().find(|m| m.role == "user").map(|m| m.content.clone()).unwrap_or_default();
@@ -563,17 +716,22 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
         .ok()
         .flatten()
         .unwrap_or_else(|| "A chat".into());
-    let _slot = s
-        .slots
-        .acquire_as(crate::slots::Holder::person(&user.display_name, &user.color, chat_title), |place| {
-            let _ = tx.try_send(ev("queued", &json!({ "place": place })));
-        })
-        .await;
+    // Another API doesn't use the home server, so it doesn't wait for a turn there.
+    let _slot = match other {
+        Some(_) => None,
+        None => Some(
+            s.slots
+                .acquire_as(crate::slots::Holder::person(&user.display_name, &user.color, chat_title), |place| {
+                    let _ = tx.try_send(ev("queued", &json!({ "place": place })));
+                })
+                .await,
+        ),
+    };
     if tx.is_closed() {
         return Ok(None); // gave up while waiting
     }
     // How much this reply starts with, so the ring can fill as it writes.
-    let prompt_tokens = msgs.iter().map(|m| m.content.len()).sum::<usize>().div_ceil(CHARS_PER_TOKEN);
+    let prompt_tokens = msgs.iter().map(|m| m.content.len()).sum::<usize>().div_ceil(CHARS_PER_TOKEN) + msgs.iter().map(ChatMessage::image_tokens).sum::<usize>();
     // "scale" turns Quill's rough counts into the model's (see measured_factor),
     // so the live count lands where the model's own count will.
     let scale = measured_factor(&history, &parts);
@@ -584,10 +742,20 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     let newest = history.iter().rev().find(|m| m.role == "user").map(|m| m.id.as_str());
     let (file_chars, files) = parts
         .iter()
-        .filter(|p| p.kind == "file" && p.id.as_deref() == newest)
+        .filter(|p| p.kind == "file" && p.preview.is_none() && p.id.as_deref() == newest)
         .fold((0, 0), |(c, n), p| (c + p.chars, n + 1));
-    let ask = crate::routing::Ask { text: &latest, file_chars, files, retry: opts.retry, kid: user.role == store::Role::Kid, artifact: opts.artifact };
-    let (routed_model, routed_effort, route) = crate::routing::pick(&routing, &model.model, &model.thinking, effort, &ask);
+    let pictures = history.iter().rev().find(|m| m.role == "user").map(|m| attachments_of(m).iter().filter(|a| a.mime.starts_with("image/")).count()).unwrap_or(0);
+    let ask = crate::routing::Ask { text: &latest, file_chars, files, pictures, retry: opts.retry, kid: user.role == store::Role::Kid, artifact: opts.artifact };
+    let (routed_model, routed_effort, route) = match &other {
+        // The person picked this model; routing only chooses between home models.
+        Some(t) => (t.endpoint.model.clone(), effort, None),
+        None => crate::routing::pick(&routing, &model.model, &model.thinking, effort, &ask),
+    };
+    let endpoint = match &other {
+        // Ask for the model's longest reply that still fits after the prompt.
+        Some(t) => llm::Endpoint { max_tokens: t.max_tokens((prompt_tokens as f64 * scale.unwrap_or(1.0)).ceil() as i64), ..t.endpoint.clone() },
+        None => llm::Endpoint { base_url: model.base_url.clone(), api_key: model.api_key.clone(), model: routed_model.clone(), plain: false, headers: vec![], max_tokens: None },
+    };
     if let Some(r) = route {
         crate::routing::log(&s.db, r).await;
         let _ = tx.send(ev("route", &json!({ "mode": r.mode, "reason": r.reason }))).await;
@@ -597,10 +765,11 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     let live = if opts.mesh != Mesh::Off { vec![] } else { super::chat_tools::live(s, user, chat_id).await? };
     let (mut text, mut reasoning) = (String::new(), String::new());
     let mut usage: Option<(i64, i64)> = None;
+    let mut spend: Option<llm::Spend> = None;
     let mut stopped = false;
     let mut steps_json: Option<String> = None;
     let result: Result<(), AppError> = if !live.is_empty() {
-        match super::chat_tools::run(s, user, chat_id, &msgs, &live, tx).await {
+        match super::chat_tools::run(s, user, chat_id, &endpoint, &msgs, &live, tx).await {
             Ok(o) => {
                 if !o.steps.is_empty() {
                     steps_json = Some(Value::Array(o.steps).to_string());
@@ -614,6 +783,7 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
                     stopped = true;
                 }
                 usage = o.prompt_tokens.map(|p| (p, o.text.len().div_ceil(CHARS_PER_TOKEN) as i64));
+                spend = o.spend;
                 text = o.text;
                 Ok(())
             }
@@ -622,11 +792,11 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     } else {
     let (dtx, mut drx) = mpsc::channel::<Delta>(256);
     let http = s.http.clone();
-    let (base_url, api_key, model_id) = (model.base_url.clone(), model.api_key.clone(), routed_model);
+    let ep = endpoint.clone();
     let temperature = model.temperature();
     let effort = routed_effort;
     let upstream = tokio::spawn(async move {
-        llm::stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model_id, messages: &msgs, temperature, effort }, &dtx).await
+        llm::stream_chat(&http, StreamRequest { base_url: &ep.base_url, api_key: &ep.api_key, model: &ep.model, messages: &msgs, temperature, effort, plain: ep.plain, headers: &ep.headers, max_tokens: ep.max_tokens }, &dtx).await
     });
 
     while let Some(d) = drx.recv().await {
@@ -643,8 +813,9 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
                 tx.send(ev("reasoning", &json!({ "text": r }))).await
             }
             Delta::Waking => tx.send(ev("waking", &json!({}))).await,
-            Delta::Usage { prompt, completion } => {
-                usage = Some((prompt, completion));
+            Delta::Usage(sp) => {
+                usage = Some((sp.prompt, sp.completion));
+                spend = Some(sp);
                 Ok(())
             }
         };
@@ -656,6 +827,18 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     drop(drx); // ends the upstream request if we stopped early
     upstream.await.map_err(anyhow::Error::from)?
     };
+
+    // Count what another API used (an estimate when it didn't say).
+    if let Some(t) = &other {
+        if !text.is_empty() || spend.is_some() {
+            let sp = spend.clone().unwrap_or_else(|| llm::Spend {
+                prompt: prompt_tokens as i64,
+                completion: text.len().div_ceil(CHARS_PER_TOKEN) as i64,
+                ..Default::default()
+            });
+            crate::providers::record(&s.db, t, &user.id, chat_id, &sp).await;
+        }
+    }
 
     if let Err(e) = result {
         if text.is_empty() {
@@ -695,7 +878,6 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
 }
 
 #[allow(clippy::too_many_arguments)]
-#[allow(clippy::too_many_arguments)]
 async fn save_reply(s: &AppState, user_id: &str, chat_id: &str, text: &str, reasoning: &str, status: &str, usage: Option<(i64, i64)>, memories: Option<&str>, steps: Option<&str>) -> Result<Message, AppError> {
     let mut saved = store::add_message(&s.db, NewMessage {
         chat_id,
@@ -733,7 +915,8 @@ pub async fn summarize(State(s): State<AppState>, ReadyUser(who): ReadyUser, Pat
     }
     for m in history.iter().filter(|m| m.role != "system" && !m.content.is_empty()) {
         let who_said = if m.role == "user" { who.user.display_name.as_str() } else { "Quill" };
-        transcript.push_str(&format!("{who_said}: {}\n\n", m.content.chars().take(4000).collect::<String>()));
+        let pics = files::picture_note(m.attachments.as_deref());
+        transcript.push_str(&format!("{who_said}: {}{pics}\n\n", m.content.chars().take(4000).collect::<String>()));
     }
     if transcript.trim().is_empty() {
         return Err(AppError::bad("empty", "There's nothing to sum up yet."));
@@ -747,7 +930,7 @@ pub async fn summarize(State(s): State<AppState>, ReadyUser(who): ReadyUser, Pat
         transcript = format!("[The start of the chat is left out.]\n{}", &transcript[cut..]);
     }
     let messages = vec![
-        ChatMessage {
+        ChatMessage { images: vec![],
             role: "system".into(),
             content: "You write short summaries of chats so the conversation can carry on in a fresh chat. \
                       Keep every decision, fact, name, number, list and open question that was agreed or asked. \
@@ -755,7 +938,7 @@ pub async fn summarize(State(s): State<AppState>, ReadyUser(who): ReadyUser, Pat
                       Write it about the person by name."
                 .into(),
         },
-        ChatMessage { role: "user".into(), content: format!("Sum up this chat:\n\n{transcript}") },
+        ChatMessage { images: vec![], role: "user".into(), content: format!("Sum up this chat:\n\n{transcript}") },
     ];
     let _slot = s.slots.acquire_as(crate::slots::Holder::quill("Summing up a chat"), |_| {}).await;
     let summary = llm::complete(&s.http, &model.base_url, &model.api_key, model.helper(), messages, 6000).await?;
@@ -770,4 +953,54 @@ pub async fn summarize(State(s): State<AppState>, ReadyUser(who): ReadyUser, Pat
     })
     .await?;
     Ok(Json(store::own_chat(&s.db, &who.user.id, &new_chat.id).await?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn roles(msgs: &[ChatMessage]) -> Vec<&str> {
+        msgs.iter().map(|m| m.role.as_str()).collect()
+    }
+
+    #[test]
+    fn notes_ride_on_the_newest_message_only() {
+        let mut msgs = vec![ChatMessage::new("user", "first"), ChatMessage::new("assistant", "ok"), ChatMessage::new("user", "second")];
+        add_turn_note(&mut msgs, "What you know about Emma: likes cats");
+        add_turn_note(&mut msgs, "Think it through.");
+        add_turn_note(&mut msgs, "  ");
+        assert_eq!(msgs[0].content, "first", "older messages stay as they were, so the cache still matches");
+        assert_eq!(msgs[2].content, "second\n\n<quill-notes>\nWhat you know about Emma: likes cats\n\nThink it through.\n</quill-notes>");
+    }
+
+    #[test]
+    fn a_failed_reply_does_not_leave_two_messages_in_a_row() {
+        let mut msgs = vec![ChatMessage::new("user", "Roblox game ideas?"), ChatMessage::new("user", "hello??")];
+        take_turns(&mut msgs);
+        assert_eq!(roles(&msgs), ["user", "assistant", "user"]);
+        assert_eq!(msgs[1].content, NO_REPLY);
+        assert_eq!(msgs[2].content, "hello??");
+    }
+
+    #[test]
+    fn turns_start_with_the_person_and_replies_in_a_row_merge() {
+        let mut msgs = vec![
+            ChatMessage::new("assistant", "left over after trimming"),
+            ChatMessage::new("user", "a"),
+            ChatMessage::new("assistant", "one"),
+            ChatMessage::new("assistant", "two"),
+            ChatMessage::new("user", "b"),
+        ];
+        take_turns(&mut msgs);
+        assert_eq!(roles(&msgs), ["user", "assistant", "user"]);
+        assert_eq!(msgs[1].content, "one\n\ntwo");
+    }
+
+    #[test]
+    fn a_normal_chat_is_left_alone() {
+        let mut msgs = vec![ChatMessage::new("user", "a"), ChatMessage::new("assistant", "b"), ChatMessage::new("user", "c")];
+        take_turns(&mut msgs);
+        assert_eq!(roles(&msgs), ["user", "assistant", "user"]);
+        assert_eq!(msgs[2].content, "c");
+    }
 }

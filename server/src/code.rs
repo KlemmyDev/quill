@@ -75,6 +75,9 @@ pub struct Project {
     pub deny_cmds: String,
     pub hidden: String,
     pub connectors: String,
+    /// A folder on this computer (desktop Quill), or None for a project in
+    /// Quill's own data folder.
+    pub folder: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -118,6 +121,13 @@ pub fn root(data_dir: &Path, username: &str, project_id: &str) -> PathBuf {
 }
 pub fn repo_dir(data_dir: &Path, username: &str, project_id: &str) -> PathBuf {
     root(data_dir, username, project_id).join("repo")
+}
+/// Where a project's files are: its linked folder, or Quill's own copy.
+pub fn repo_for(data_dir: &Path, username: &str, p: &Project) -> PathBuf {
+    match &p.folder {
+        Some(f) => PathBuf::from(f),
+        None => repo_dir(data_dir, username, &p.id),
+    }
 }
 pub fn task_dir(data_dir: &Path, username: &str, project_id: &str, task_id: &str) -> PathBuf {
     root(data_dir, username, project_id).join("tasks").join(task_id)
@@ -176,10 +186,23 @@ pub async fn recover(db: &SqlitePool) {
 // ---------- git ----------
 
 pub async fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(["-c", "user.name=Quill", "-c", "user.email=quill@home.local", "-c", "commit.gpgsign=false"])
+    git_as(dir, args, true).await
+}
+
+/// Git in a project: in a linked folder, commits carry the person's own git
+/// name when they have one set; elsewhere they're Quill's.
+pub async fn git_for(p: &Project, dir: &Path, args: &[&str]) -> Result<String, String> {
+    let quill = p.folder.is_none() || git_as(dir, &["config", "user.email"], false).await.map(|e| e.trim().is_empty()).unwrap_or(true);
+    git_as(dir, args, quill).await
+}
+
+async fn git_as(dir: &Path, args: &[&str], quill: bool) -> Result<String, String> {
+    let mut cmd = Command::new("git");
+    cmd.arg("-C").arg(dir);
+    if quill {
+        cmd.args(["-c", "user.name=Quill", "-c", "user.email=quill@home.local", "-c", "commit.gpgsign=false"]);
+    }
+    let out = cmd
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .kill_on_drop(true)
@@ -192,6 +215,37 @@ pub async fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     } else {
         Err(format!("{}{}", String::from_utf8_lossy(&out.stderr), text).trim().to_string())
     }
+}
+
+/// Link a folder on this computer as a project (desktop Quill). A folder that
+/// isn't a git repository yet gets one, with everything in it as the first
+/// commit. Returns the repository's top folder and its current branch.
+pub async fn link_folder(folder: &str) -> Result<(PathBuf, String), String> {
+    let dir = PathBuf::from(folder.trim());
+    if !dir.is_absolute() {
+        return Err("Pick a folder on this computer.".into());
+    }
+    let dir = tokio::fs::canonicalize(&dir).await.map_err(|_| "That folder doesn't exist.".to_string())?;
+    if !dir.is_dir() {
+        return Err("That's a file, not a folder.".into());
+    }
+    let top = match git_as(&dir, &["rev-parse", "--show-toplevel"], false).await {
+        Ok(t) => PathBuf::from(t.trim()),
+        Err(_) => {
+            git_as(&dir, &["init", "--quiet", "-b", "main"], false).await?;
+            dir.clone()
+        }
+    };
+    if git_as(&top, &["rev-parse", "--verify", "--quiet", "HEAD"], false).await.is_err() {
+        // A repository with no commits yet: worktrees need one to start from.
+        git(&top, &["add", "-A"]).await?;
+        git(&top, &["commit", "--quiet", "--allow-empty", "-m", "Start tracking with Quill"]).await?;
+    }
+    let branch = git_as(&top, &["rev-parse", "--abbrev-ref", "HEAD"], false).await?.trim().to_string();
+    if branch.is_empty() || branch == "HEAD" {
+        return Err("The folder's repository isn't on a branch. Check out a branch first.".into());
+    }
+    Ok((top, branch))
 }
 
 /// A new project: an empty repository, a starter, or a copy of a git link.
@@ -567,7 +621,7 @@ async fn run(s: &AppState, task_id: &str, user: &store::User, resume: Resume) ->
     let _permit = s.code.gate.clone().acquire_owned().await.map_err(anyhow::Error::from)?;
     let t = task(&s.db, &user.id, task_id).await?;
     let p = project(&s.db, &user.id, &t.project_id).await?;
-    let repo = repo_dir(&s.cfg.data_dir, &user.username, &p.id);
+    let repo = repo_for(&s.cfg.data_dir, &user.username, &p);
     let wt = task_dir(&s.cfg.data_dir, &user.username, &p.id, &t.id);
     let base = ensure_worktree(&repo, &wt, &p.branch, &t.id).await.map_err(|e| AppError::bad("git", e))?;
     if t.base_commit.is_none() {
@@ -676,7 +730,7 @@ async fn run(s: &AppState, task_id: &str, user: &store::User, resume: Resume) ->
         trim(&mut convo, s.per_slot(&m).await);
         let turn = {
             let _slot = s.slots.acquire_as(crate::slots::Holder::quill("Code task"), |_| {}).await;
-            match llm::chat_tools(&s.http, &m.base_url, &m.api_key, &m.model, &convo, &tools_v).await {
+            match llm::chat_tools(&s.http, &llm::Endpoint { base_url: m.base_url.clone(), api_key: m.api_key.clone(), model: m.model.clone(), plain: false, headers: vec![], max_tokens: None }, &convo, &tools_v).await {
                 Ok(t) => t,
                 Err(e) => {
                     if e.to_string().contains("--jinja") {
@@ -958,6 +1012,33 @@ pub fn title_from(prompt: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn links_folders_on_this_computer() {
+        let dir = tempfile::tempdir().unwrap();
+        // A plain folder gets a repository with its files as the first commit.
+        let plain = dir.path().join("plain");
+        std::fs::create_dir_all(&plain).unwrap();
+        std::fs::write(plain.join("hello.py"), "print('hi')\n").unwrap();
+        let (top, branch) = link_folder(plain.to_str().unwrap()).await.unwrap();
+        assert_eq!(top, std::fs::canonicalize(&plain).unwrap());
+        assert_eq!(branch, "main");
+        assert!(git(&top, &["ls-files"]).await.unwrap().contains("hello.py"));
+        // A folder inside a repository links the whole repository, on its branch.
+        let repo = dir.path().join("repo");
+        std::fs::create_dir_all(repo.join("sub")).unwrap();
+        git(&repo, &["init", "--quiet", "-b", "work"]).await.unwrap();
+        std::fs::write(repo.join("sub/a.txt"), "x").unwrap();
+        git(&repo, &["add", "-A"]).await.unwrap();
+        git(&repo, &["commit", "--quiet", "-m", "init"]).await.unwrap();
+        let (top, branch) = link_folder(repo.join("sub").to_str().unwrap()).await.unwrap();
+        assert_eq!(top, std::fs::canonicalize(&repo).unwrap());
+        assert_eq!(branch, "work");
+        // Not a folder on this computer.
+        assert!(link_folder("relative/path").await.is_err());
+        assert!(link_folder(dir.path().join("missing").to_str().unwrap()).await.is_err());
+        assert!(link_folder(plain.join("hello.py").to_str().unwrap()).await.is_err());
+    }
 
     #[test]
     fn commands_are_judged() {

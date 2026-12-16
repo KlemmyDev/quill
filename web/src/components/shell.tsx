@@ -4,13 +4,22 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { ApiError, type Attachment, api, fileKind, fileSize } from "#/lib/api";
-import { setMakeArtifact } from "#/lib/artifacts";
+import { createPortal } from "react-dom";
+import {
+	ApiError,
+	type Attachment,
+	api,
+	fileKind,
+	fileSize,
+	isPicture,
+} from "#/lib/api";
 import { useEscape, usePresence, useTween } from "#/lib/motion";
 import { useMe } from "#/lib/session";
 import { ConnectorPicker } from "./Connectors";
 import { DictateButton } from "./Dictate";
 import { EffortPicker } from "./EffortPicker";
+import { ModelPicker } from "./ModelPicker";
+import { UsageChip } from "./UsageChip";
 
 export const C = {
 	/** Cards, fields and the page: white in light, dark grey in dark. */
@@ -782,10 +791,205 @@ type Pending = {
 	size: number;
 	file?: Attachment;
 	error?: string;
+	/** A picture's local preview (an object URL), shown while it uploads. */
+	preview?: string;
 };
 
 const ACCEPT =
-	".pdf,.docx,.txt,.md,.csv,.tsv,.json,.yaml,.yml,.toml,.xml,.html,.log,.rtf,.py,.rs,.ts,.tsx,.js,.jsx,.css,.sql,.sh,application/pdf,text/*";
+	".pdf,.docx,.txt,.md,.csv,.tsv,.json,.yaml,.yml,.toml,.xml,.html,.log,.rtf,.py,.rs,.ts,.tsx,.js,.jsx,.css,.sql,.sh,application/pdf,text/*,image/*";
+
+/** A picture waiting to be sent: a small square with a remove button. */
+export function PictureThumb({
+	src,
+	name,
+	busy,
+	onRemove,
+}: {
+	src: string;
+	name: string;
+	busy?: boolean;
+	onRemove?: () => void;
+}) {
+	return (
+		<span
+			className="q-scale-in"
+			style={{
+				position: "relative",
+				width: 64,
+				height: 64,
+				borderRadius: 12,
+				overflow: "hidden",
+				border: `1px solid ${C.line}`,
+				flex: "none",
+				background: "var(--q-c-f2f2f3)",
+			}}
+		>
+			<img
+				src={src}
+				alt={busy ? `${name}, uploading` : name}
+				style={{
+					width: "100%",
+					height: "100%",
+					objectFit: "cover",
+					display: "block",
+					opacity: busy ? 0.55 : 1,
+					transition: "opacity var(--q-mid) ease",
+				}}
+			/>
+			{busy && (
+				<span
+					style={{
+						position: "absolute",
+						inset: 0,
+						display: "grid",
+						placeItems: "center",
+					}}
+				>
+					<span className="q-spin" aria-hidden="true" />
+				</span>
+			)}
+			{onRemove && (
+				<button
+					type="button"
+					aria-label={`Remove ${name}`}
+					onClick={onRemove}
+					style={{
+						position: "absolute",
+						top: 4,
+						right: 4,
+						width: 24,
+						height: 24,
+						border: 0,
+						borderRadius: 12,
+						background: "rgba(0,0,0,.55)",
+						display: "grid",
+						placeItems: "center",
+						padding: 0,
+						cursor: "pointer",
+					}}
+				>
+					{Icon.close({ size: 12, color: "#fff", width: 2.4 })}
+				</button>
+			)}
+		</span>
+	);
+}
+
+/** A picture on a sent message. Tapping it opens it full screen. */
+export function SentPicture({ file }: { file: Attachment }) {
+	const [open, setOpen] = useState(false);
+	const src = `/api/files/${file.id}`;
+	const w = file.width ?? 4;
+	const h = file.height ?? 3;
+	// Fit inside 260 x 260 and keep the shape, so nothing jumps as it loads.
+	const scale = Math.min(260 / w, 260 / h, 1);
+	return (
+		<>
+			<button
+				type="button"
+				onClick={() => setOpen(true)}
+				aria-label={`Open ${file.name}`}
+				className="q-btn"
+				style={{
+					padding: 0,
+					border: `1px solid ${C.line}`,
+					borderRadius: 16,
+					overflow: "hidden",
+					background: "var(--q-c-f2f2f3)",
+					cursor: "zoom-in",
+					width: Math.round(w * scale),
+					maxWidth: "100%",
+					aspectRatio: `${w} / ${h}`,
+				}}
+			>
+				<img
+					src={src}
+					alt={file.name}
+					loading="lazy"
+					style={{
+						width: "100%",
+						height: "100%",
+						objectFit: "cover",
+						display: "block",
+					}}
+				/>
+			</button>
+			{open && (
+				<PictureViewer
+					src={src}
+					name={file.name}
+					onClose={() => setOpen(false)}
+				/>
+			)}
+		</>
+	);
+}
+
+/** A picture filling the screen. Tap anywhere or press Escape to close. */
+function PictureViewer({
+	src,
+	name,
+	onClose,
+}: {
+	src: string;
+	name: string;
+	onClose: () => void;
+}) {
+	useEscape(true, onClose);
+	if (typeof document === "undefined") return null;
+	return createPortal(
+		// biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes it too
+		// biome-ignore lint/a11y/noStaticElementInteractions: the backdrop is a big close target; the button is the accessible one
+		<div
+			onClick={onClose}
+			className="q-scale-in"
+			style={{
+				position: "fixed",
+				inset: 0,
+				zIndex: 1000,
+				background: "rgba(0,0,0,.88)",
+				display: "grid",
+				placeItems: "center",
+				padding:
+					"max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))",
+				boxSizing: "border-box",
+				cursor: "zoom-out",
+			}}
+		>
+			<img
+				src={src}
+				alt={name}
+				style={{
+					maxWidth: "100%",
+					maxHeight: "100%",
+					objectFit: "contain",
+					borderRadius: 8,
+				}}
+			/>
+			<button
+				type="button"
+				aria-label="Close picture"
+				onClick={onClose}
+				style={{
+					position: "absolute",
+					top: "max(16px, env(safe-area-inset-top))",
+					right: 16,
+					width: 40,
+					height: 40,
+					borderRadius: 20,
+					border: 0,
+					background: "rgba(255,255,255,.16)",
+					display: "grid",
+					placeItems: "center",
+					cursor: "pointer",
+				}}
+			>
+				{Icon.close({ size: 16, color: "#fff", width: 2.2 })}
+			</button>
+		</div>,
+		document.body,
+	);
+}
 
 /** A file waiting to be sent, or one shown on a sent message. */
 export function FileChip({
@@ -915,9 +1119,12 @@ export function Composer({
 	contextOpen,
 	autoFocus,
 	tools,
+	model,
 }: {
 	/** Connectors switched on for this chat, and how to change them. */
 	tools?: { on: string[]; onChange: (ids: string[]) => void };
+	/** The chat's model ("" = home server), and how to change it. */
+	model?: { value: string; onChange: (ref: string) => void };
 	onSend: (text: string, files: Attachment[]) => void;
 	onStop?: () => void;
 	busy?: boolean;
@@ -942,9 +1149,12 @@ export function Composer({
 	function addFiles(list: FileList | File[]) {
 		for (const f of Array.from(list).slice(0, 10)) {
 			const key = `${f.name}-${f.size}-${Math.random()}`;
-			setPending((p) => [...p, { key, name: f.name, size: f.size }]);
+			const preview = f.type.startsWith("image/")
+				? URL.createObjectURL(f)
+				: undefined;
+			setPending((p) => [...p, { key, name: f.name, size: f.size, preview }]);
 			api
-				.upload(f)
+				.upload(f, undefined, model?.value)
 				.then((file) =>
 					setPending((p) => p.map((x) => (x.key === key ? { ...x, file } : x))),
 				)
@@ -995,15 +1205,13 @@ export function Composer({
 		}
 	}, [initialText]);
 
-	const [makeArt, setMakeArt] = useState(false);
 	function send() {
 		const t = text.trim();
 		const ready = pending.flatMap((p) => (p.file ? [p.file] : []));
 		if ((!t && ready.length === 0) || busy || uploading) return;
-		setMakeArtifact(makeArt);
-		setMakeArt(false);
 		onSend(t, ready);
 		setText("");
+		for (const p of pending) if (p.preview) URL.revokeObjectURL(p.preview);
 		setPending([]);
 	}
 
@@ -1048,18 +1256,35 @@ export function Composer({
 						marginBottom: 8,
 					}}
 				>
-					{pending.map((p) => (
-						<FileChip
-							key={p.key}
-							name={p.name}
-							busy={!p.file && !p.error}
-							error={p.error}
-							detail={p.file ? attachmentDetail(p.file) : "Reading…"}
-							onRemove={() =>
-								setPending((x) => x.filter((y) => y.key !== p.key))
-							}
-						/>
-					))}
+					{pending.map((p) => {
+						const remove = () => {
+							if (p.preview) URL.revokeObjectURL(p.preview);
+							setPending((x) => x.filter((y) => y.key !== p.key));
+						};
+						// HEIC previews don't show outside Safari; use the uploaded copy.
+						const shown =
+							p.file && isPicture(p.file)
+								? `/api/files/${p.file.id}`
+								: p.preview;
+						return shown && !p.error ? (
+							<PictureThumb
+								key={p.key}
+								src={shown}
+								name={p.name}
+								busy={!p.file}
+								onRemove={remove}
+							/>
+						) : (
+							<FileChip
+								key={p.key}
+								name={p.name}
+								busy={!p.file && !p.error}
+								error={p.error}
+								detail={p.file ? attachmentDetail(p.file) : "Reading…"}
+								onRemove={remove}
+							/>
+						);
+					})}
 				</div>
 			)}
 			<textarea
@@ -1120,9 +1345,9 @@ export function Composer({
 				/>
 				<button
 					type="button"
-					aria-label="Attach a file"
+					aria-label="Attach a file or picture"
 					className="q-tap"
-					title="Attach a PDF, Word document or text file"
+					title="Attach a picture, PDF, Word document or text file"
 					onClick={() => picker.current?.click()}
 					style={{
 						cursor: "pointer",
@@ -1139,40 +1364,8 @@ export function Composer({
 				>
 					{Icon.plus({ size: 16, width: 2 })}
 				</button>
-				<button
-					type="button"
-					className="q-btn q-art-btn"
-					aria-label="Make an artifact"
-					aria-pressed={makeArt}
-					title="Ask Quill to make a page you can use: a quiz, game, chart or plan"
-					onClick={() => {
-						setMakeArt((v) => !v);
-						ref.current?.focus();
-					}}
-					style={{
-						display: "flex",
-						alignItems: "center",
-						gap: 6,
-						border: `1px solid ${makeArt ? "var(--q-c-e07a2e)" : C.line}`,
-						background: makeArt ? "var(--q-c-fdf1e7)" : "var(--q-c-ffffff)",
-						borderRadius: 999,
-						padding: "0 12px",
-						minHeight: 36,
-						fontSize: 14,
-						whiteSpace: "nowrap",
-						flex: "none",
-						color: makeArt ? "var(--q-c-a8501a)" : C.ink,
-						cursor: "pointer",
-						transition: "background .2s, border-color .2s, color .2s",
-					}}
-				>
-					{Icon.grid({
-						size: 15,
-						width: 2,
-						color: makeArt ? "var(--q-c-c2611f)" : undefined,
-					})}
-					<span className="q-hide-phone q-art-label">Make an artifact</span>
-				</button>
+				{model && <ModelPicker value={model.value} onChange={model.onChange} />}
+				{model && <UsageChip value={model.value} busy={busy} />}
 				<EffortPicker />
 				{tools && <ConnectorPicker on={tools.on} onChange={tools.onChange} />}
 				<span style={{ flex: 1 }} />
@@ -1382,7 +1575,7 @@ function ContextRing({
 	);
 }
 
-export function Disclaimer() {
+export function Disclaimer({ where }: { where?: string }) {
 	return (
 		<div
 			className="q-disclaimer"
@@ -1393,8 +1586,10 @@ export function Disclaimer() {
 				marginTop: 8,
 			}}
 		>
-			<span className="q-hide-phone">Runs on your home server. </span>Quill can
-			make mistakes, so check important facts.
+			<span className="q-hide-phone">
+				{where ?? "Runs on your home server."}{" "}
+			</span>
+			Quill can make mistakes, so check important facts.
 		</div>
 	);
 }

@@ -14,6 +14,8 @@ browser and on iPads from the Home Screen. Nothing leaves your network.
 - **Built for local models.** Replies stream as they're written, and only as
   many people chat at once as the model has slots. Long chats are trimmed to
   fit the context window. When the slots are full, people wait in a queue.
+  With a vision model, Quill can look at pictures too, like a photo of
+  homework. See [Pictures](#pictures).
 
 The design is on the [Quill design canvas](https://claude.ai/artifact/9awLqLmjzVFGCHMNTpoiow),
 and the screens are built to match it.
@@ -24,6 +26,7 @@ and the screens are built to match it.
 |---|---|
 | `server/` | The Quill server, written in Rust (axum, SQLite through sqlx, tokio). It handles accounts, chats, memory, streaming replies and talking to llama.cpp. It also serves the web app. |
 | `web/` | The web app, built with TanStack Start in single-page mode, React 19 and TanStack Query. |
+| `desktop/` | The desktop app for macOS (and Windows), built with Electron. See [The desktop app](#the-desktop-app). |
 | `ops/` | An example nginx site and an example settings file. |
 | `scripts/fake-llama.py` | A stand-in for llama.cpp, so you can build and test without loading a model. |
 
@@ -151,6 +154,35 @@ Stop Quill, copy the `QUILL_DATA` folder to the new machine, then start Quill
 there. Accounts, chats and memory all come with it. Model files are separate,
 so copy them or download them again.
 
+## The desktop app
+
+`desktop/` is Quill as an app for your computer. On first launch it asks which
+Quill to use, and you can change it any time with **Quill → Change
+Connection…** (⌘⇧K).
+
+- **Your home Quill.** The app looks for it on your home network (the usual
+  names, then every address on your network on port 8787), or you type its
+  address. It's the family Quill in a window: the same chats, family and models.
+- **Quill on this Mac.** The app runs a complete Quill of its own, on
+  `127.0.0.1` only, with its data in `~/Library/Application Support/Quill`.
+  Its chats are separate from the family Quill. In this mode:
+  - **Code mode can use folders on the Mac.** Pick **A folder on this Mac**
+    in New project. Quill works on a copy and only changes your folder when
+    you press Apply:
+    - It won't apply over uncommitted changes, or while you're on another branch.
+    - The commit carries your own git name.
+    - Removing the project never deletes the folder.
+  - **Blender and Roblox Studio** are in **Settings → Connections → Add**.
+    They run on the Mac while the apps are open. The Blender MCP add-on must
+    be on in Blender. Any other command connector (npx, uvx) runs on the Mac
+    too, using your login shell's PATH.
+
+To build it, run `scripts/build-desktop.sh` on a Mac. It makes
+`desktop/release/Quill-<version>-arm64.dmg`. The app isn't signed by Apple, so
+a copy downloaded from elsewhere needs right-click → Open the first time. For
+Windows, run `scripts/build-desktop.sh win` on a Windows PC with Rust, Node,
+pnpm and Git for Windows; Code mode there needs Git for Windows' bash.
+
 ## How memory works
 
 Each person's notes are plain Markdown files in
@@ -224,6 +256,31 @@ accounts → Reading** (by default, under 8 means "just starting").
 - Microphones need Quill on HTTPS (your nginx), as Safari only allows them on
   secure pages.
 
+## Pictures
+
+Anyone can attach a picture to a message: a photo of homework, a screenshot,
+a label to read. On an iPad the attach button offers the camera too.
+
+- **It needs a vision model.** Load one with its projector file, for example
+  `llama-server -m gemma-3-12b.gguf --mmproj mmproj-gemma-3-12b.gguf --jinja ...`
+  (Gemma 3, Qwen2.5-VL and Mistral Small 3.1 all work). Settings → Model and
+  server shows "sees pictures" when llama.cpp says the model can. If it says it
+  can't, Quill refuses a picture as soon as it's attached, with a note on what
+  to change, rather than after it's sent.
+- **Pictures are made smaller.** The browser shrinks camera photos (iPhone HEIC
+  included) before uploading, and Quill scales every picture to at most 1280
+  pixels on its longest side and saves it as JPEG (PNG if it has see-through
+  parts). That's enough to read a worksheet and costs the model about 1,500
+  tokens per picture.
+- **The newest 6 pictures in a chat go to the model.** Older ones are named in
+  words only, so a long homework chat doesn't fill up with photos. Chat
+  summaries note "[sent a picture]".
+- **Pictures take the careful route** on Auto, since the quick model is often a
+  small text-only helper.
+- **Kids:** homework photos follow the same hints-first rule, and Quill says
+  which question it's looking at. Parents see the pictures when they read a
+  kid's chat.
+
 ## Routing and model testing
 
 Settings → Model and server, admins only:
@@ -260,6 +317,10 @@ Admins get three tabs under Settings → Model and server:
 
 - **Overview:** whether the model answers, its speed, who's using each chat slot right now (and Quill's own background jobs), and replies per hour today. If the model stops answering after a settings change, a banner offers to go back to the settings it last answered with. Only how Quill reaches the model changes; newer style choices stay.
 - **Models:** every model llama.cpp offers, with size and whether it fits the model computer's graphics memory. Pick the main model, and optionally a small helper model for background jobs (chat summaries, memory notes, the kids' safety check). A plain llama-server offers one model; run it in router mode (`--models-dir`) or behind llama-swap to switch between several.
+- **Other APIs:** offer models from any OpenAI-compatible API alongside the home server: Ollama or LM Studio on another computer, OpenCode, or OpenRouter. Add the key, pick the models, and everyone can choose them per chat in the message box. Cloud ones are marked "Leaves your network". Background jobs always stay on the home server.
+  - **OpenCode** is built in: pay as you go or the Go plan, each model's size, prices and thinking levels, and the session header Go needs. With a usage key (Usage > Read) Quill shows the workspace's spending over the last 30 days; on Go it shows how much of the 5-hour, weekly and monthly allowance is used. OpenCode has no balance API, so Quill can't show the balance itself.
+  - **OpenRouter** shows what the key has spent and how much of its limit is left.
+  - **Usage:** Quill counts tokens and cost for every reply on another API, per person and per day. Each API can have a daily token cap for kids; after it, their chats there pause until tomorrow and the home server still works.
 - **Performance:** chats at once, memory per chat, default thinking, reply style, and a "will it fit" estimate. Quill can't restart llama.cpp on another computer, so the page shows the matching `llama-server` command to copy, and warns while llama.cpp still runs with different numbers.
 
 The fit estimate uses the model's file size plus a rough chat-memory figure from its parameter count. Treat it as a guide, within about a fifth.
@@ -327,12 +388,13 @@ Phase 1 is done:
 - family chat, accounts and roles, setup, settings and memory notes
 - attaching PDFs, Word documents (.docx) and text files to a message. Quill
   reads the text when the file is uploaded and keeps the file in the person's
-  own folder (`users/<name>/uploads`). Pictures need a vision model and come later.
+  own folder (`users/<name>/uploads`).
 - "New chat with a summary" when a chat gets long
 - kids' hours: allowed times and a daily limit for school days and weekends,
   a "Quill is resting" screen, and asking a parent for 15 more minutes
 - a "Model offline" marker, and Home Screen icons for iPads
 
-Since then: artifacts with family sharing, Code mode, and connectors
-(Proxmox, GitHub and MCP servers). Since then also: the kids' iPad screens and voice. Still to come: the parent review flow and the rest of the admin model settings. The build
-plan has the full list of phases.
+Since then: artifacts with family sharing, Code mode, connectors (Proxmox,
+GitHub and MCP servers), the kids' iPad screens and voice, looking after the
+kids, the admin model settings, MeshChats and pictures (with a vision model).
+The build plan has the full list of phases.
