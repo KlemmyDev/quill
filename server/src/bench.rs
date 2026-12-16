@@ -193,7 +193,7 @@ async fn ask(s: &AppState, model: &str, msgs: Vec<ChatMessage>, effort: Effort, 
     let (base, key, model, temp) = (m.base_url.clone(), m.api_key.clone(), model.to_string(), m.temperature());
     let started = Instant::now();
     let task = tokio::spawn(async move {
-        llm::stream_chat(&http, StreamRequest { base_url: &base, api_key: &key, model: &model, messages: &msgs, temperature: temp, effort }, &tx).await
+        llm::stream_chat(&http, StreamRequest { base_url: &base, api_key: &key, model: &model, messages: &msgs, temperature: temp, effort, plain: false }, &tx).await
     });
     let mut text = String::new();
     let mut first: Option<f64> = None;

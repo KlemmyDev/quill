@@ -26,6 +26,8 @@ export interface Chat {
 	updated_at: number;
 	/** JSON list of connector ids switched on in this chat. */
 	tools?: string;
+	/** Another API's model this chat uses; null = the home server. */
+	model_ref?: string | null;
 }
 
 export interface Message {
@@ -440,7 +442,7 @@ export const api = {
 		),
 	updateChat: (
 		id: string,
-		b: { title?: string; pinned?: boolean; tools?: string[] },
+		b: { title?: string; pinned?: boolean; tools?: string[]; model?: string },
 	) => request<Chat>("PATCH", `/chats/${id}`, b),
 	deleteChat: (id: string) => request<{ ok: true }>("DELETE", `/chats/${id}`),
 	summarizeChat: (id: string) =>

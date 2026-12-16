@@ -118,6 +118,9 @@ pub struct UpdateChat {
     pinned: Option<bool>,
     /// Connector ids to switch on in this chat.
     tools: Option<Vec<String>>,
+    /// "<provider id>:<model id>" from Settings → Other models, or "" for the
+    /// home server.
+    model: Option<String>,
 }
 
 pub async fn update(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>, Json(b): Json<UpdateChat>) -> AppResult<Json<Chat>> {
@@ -128,6 +131,12 @@ pub async fn update(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(i
         let usable: Vec<String> = crate::connectors::usable(&s.db, &who.user).await?.into_iter().map(|c| c.id).collect();
         let keep: Vec<String> = ids.into_iter().filter(|i| usable.contains(i)).collect();
         sqlx::query("UPDATE chats SET tools = ? WHERE id = ?").bind(serde_json::to_string(&keep).unwrap()).bind(&chat.id).execute(&s.db).await?;
+    }
+    if let Some(r) = b.model.as_deref().map(str::trim) {
+        if !r.is_empty() && crate::providers::resolve(&s.db, r).await.is_none() {
+            return Err(AppError::bad("no_model", "That model isn't offered any more. Pick another."));
+        }
+        sqlx::query("UPDATE chats SET model_ref = ? WHERE id = ?").bind((!r.is_empty()).then_some(r)).bind(&chat.id).execute(&s.db).await?;
     }
     Ok(Json(store::own_chat(&s.db, &who.user.id, &id).await?))
 }
@@ -593,7 +602,16 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
 async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Event>, opts: Opts) -> Result<Option<Message>, AppError> {
     let effort = opts.effort;
     let model = store::model_settings(&s.db, &s.cfg).await?;
-    let per_slot = s.per_slot(&model).await.map(|v| v as usize);
+    // A chat can use another API (Settings → Other models) in place of the home server.
+    let model_ref: Option<String> = sqlx::query_scalar("SELECT model_ref FROM chats WHERE id = ?").bind(chat_id).fetch_optional(&s.db).await?.flatten();
+    let other = match model_ref {
+        Some(r) => crate::providers::resolve(&s.db, &r).await,
+        None => None,
+    };
+    let per_slot = match &other {
+        Some(t) => Some(t.ctx as usize),
+        None => s.per_slot(&model).await.map(|v| v as usize),
+    };
 
     let history = store::messages(&s.db, chat_id).await?;
     let Prompt { mut msgs, used, full_tokens, parts, skills } = build_prompt(s, user, &history, per_slot, opts.artifact, opts.mesh).await?;
@@ -624,12 +642,17 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
         .ok()
         .flatten()
         .unwrap_or_else(|| "A chat".into());
-    let _slot = s
-        .slots
-        .acquire_as(crate::slots::Holder::person(&user.display_name, &user.color, chat_title), |place| {
-            let _ = tx.try_send(ev("queued", &json!({ "place": place })));
-        })
-        .await;
+    // Another API doesn't use the home server, so it doesn't wait for a turn there.
+    let _slot = match other {
+        Some(_) => None,
+        None => Some(
+            s.slots
+                .acquire_as(crate::slots::Holder::person(&user.display_name, &user.color, chat_title), |place| {
+                    let _ = tx.try_send(ev("queued", &json!({ "place": place })));
+                })
+                .await,
+        ),
+    };
     if tx.is_closed() {
         return Ok(None); // gave up while waiting
     }
@@ -649,7 +672,15 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
         .fold((0, 0), |(c, n), p| (c + p.chars, n + 1));
     let pictures = history.iter().rev().find(|m| m.role == "user").map(|m| attachments_of(m).iter().filter(|a| a.mime.starts_with("image/")).count()).unwrap_or(0);
     let ask = crate::routing::Ask { text: &latest, file_chars, files, pictures, retry: opts.retry, kid: user.role == store::Role::Kid, artifact: opts.artifact };
-    let (routed_model, routed_effort, route) = crate::routing::pick(&routing, &model.model, &model.thinking, effort, &ask);
+    let (routed_model, routed_effort, route) = match &other {
+        // The person picked this model; routing only chooses between home models.
+        Some(t) => (t.endpoint.model.clone(), effort, None),
+        None => crate::routing::pick(&routing, &model.model, &model.thinking, effort, &ask),
+    };
+    let endpoint = match &other {
+        Some(t) => t.endpoint.clone(),
+        None => llm::Endpoint { base_url: model.base_url.clone(), api_key: model.api_key.clone(), model: routed_model.clone(), plain: false },
+    };
     if let Some(r) = route {
         crate::routing::log(&s.db, r).await;
         let _ = tx.send(ev("route", &json!({ "mode": r.mode, "reason": r.reason }))).await;
@@ -662,7 +693,7 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     let mut stopped = false;
     let mut steps_json: Option<String> = None;
     let result: Result<(), AppError> = if !live.is_empty() {
-        match super::chat_tools::run(s, user, chat_id, &msgs, &live, tx).await {
+        match super::chat_tools::run(s, user, chat_id, &endpoint, &msgs, &live, tx).await {
             Ok(o) => {
                 if !o.steps.is_empty() {
                     steps_json = Some(Value::Array(o.steps).to_string());
@@ -684,11 +715,11 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     } else {
     let (dtx, mut drx) = mpsc::channel::<Delta>(256);
     let http = s.http.clone();
-    let (base_url, api_key, model_id) = (model.base_url.clone(), model.api_key.clone(), routed_model);
+    let ep = endpoint.clone();
     let temperature = model.temperature();
     let effort = routed_effort;
     let upstream = tokio::spawn(async move {
-        llm::stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model_id, messages: &msgs, temperature, effort }, &dtx).await
+        llm::stream_chat(&http, StreamRequest { base_url: &ep.base_url, api_key: &ep.api_key, model: &ep.model, messages: &msgs, temperature, effort, plain: ep.plain }, &dtx).await
     });
 
     while let Some(d) = drx.recv().await {

@@ -26,6 +26,7 @@ import { ApiError, api, compactionOf } from "#/lib/api";
 import { suggestFollowUps } from "#/lib/followups";
 import { names, useReads } from "#/lib/kids";
 import { usePresence } from "#/lib/motion";
+import { findRef, providersApi } from "#/lib/providers";
 import { useMe } from "#/lib/session";
 import { speak } from "#/lib/speak";
 import {
@@ -110,6 +111,18 @@ function ChatPage() {
 		.find((m) => m.role === "assistant");
 	// Kids who are just starting to read: replies are read out as they land.
 	const early = isEarlyReader(me);
+	// The line under the message box says where this chat's model runs.
+	const providers = useQuery({
+		queryKey: ["providers"],
+		queryFn: providersApi.list,
+		staleTime: 60_000,
+	});
+	const other = findRef(providers.data, data?.chat.model_ref ?? null);
+	const where = other
+		? other.provider.local
+			? `Runs on ${other.provider.name}, on your network.`
+			: `Sent to ${other.provider.name}, outside your home.`
+		: undefined;
 	const [typing, setTyping] = useState(false);
 	const heardBefore = useRef<Set<string> | null>(null);
 	useEffect(() => {
@@ -559,9 +572,26 @@ function ChatPage() {
 											void api.updateChat(chatId, { tools: ids });
 										},
 									}}
+									model={{
+										value: data?.chat.model_ref ?? "",
+										onChange: (ref) => {
+											qc.setQueryData<typeof data>(["chat", chatId], (d) =>
+												d
+													? {
+															...d,
+															chat: { ...d.chat, model_ref: ref || null },
+														}
+													: d,
+											);
+											void api.updateChat(chatId, { model: ref });
+											try {
+												localStorage.setItem("quill:model", ref);
+											} catch {}
+										},
+									}}
 								/>
 							)}
-							{!early && <Disclaimer />}
+							{!early && <Disclaimer where={where} />}
 						</div>
 					</div>
 				</div>

@@ -20,6 +20,7 @@ mod error;
 mod files;
 mod limits;
 mod llm;
+mod providers;
 mod memory;
 mod mesh;
 mod prompts;

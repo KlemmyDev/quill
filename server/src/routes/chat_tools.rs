@@ -115,8 +115,7 @@ fn hint(live: &[Live]) -> String {
     )
 }
 
-pub async fn run(s: &AppState, user: &User, chat_id: &str, msgs: &[ChatMessage], live: &[Live], tx: &mpsc::Sender<Event>) -> Result<Outcome, AppError> {
-    let m = store::model_settings(&s.db, &s.cfg).await?;
+pub async fn run(s: &AppState, user: &User, chat_id: &str, ep: &llm::Endpoint, msgs: &[ChatMessage], live: &[Live], tx: &mpsc::Sender<Event>) -> Result<Outcome, AppError> {
     let mut convo: Vec<Value> = msgs.iter().map(|m| serde_json::to_value(m).unwrap_or_default()).collect();
     if let Some(sys) = convo.first_mut().filter(|m| m["role"] == "system") {
         sys["content"] = json!(format!("{}\n\n{}", sys["content"].as_str().unwrap_or(""), hint(live)));
@@ -129,7 +128,7 @@ pub async fn run(s: &AppState, user: &User, chat_id: &str, msgs: &[ChatMessage],
         if round == MAX_ROUNDS {
             convo.push(json!({ "role": "system", "content": "That's enough tool use. Answer now with what you have." }));
         }
-        let turn = llm::chat_tools(&s.http, &m.base_url, &m.api_key, &m.model, &convo, &specs).await?;
+        let turn = llm::chat_tools(&s.http, ep, &convo, &specs).await?;
         out.prompt_tokens = turn.prompt_tokens.or(out.prompt_tokens);
         if turn.calls.is_empty() || round == MAX_ROUNDS {
             out.text = turn.content;

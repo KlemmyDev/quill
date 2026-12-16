@@ -38,6 +38,7 @@ import { Route as AppSettingsConnectionsIndexRouteImport } from './routes/_app/s
 import { Route as AppSettingsConnectionsIdRouteImport } from './routes/_app/settings/connections/$id'
 import { Route as AppSettingsKidsIndexRouteImport } from './routes/_app/settings/kids/index'
 import { Route as AppSettingsKidsKidIdRouteImport } from './routes/_app/settings/kids/$kidId'
+import { Route as AppSettingsModelApisRouteImport } from './routes/_app/settings/model_.apis'
 import { Route as AppSettingsModelModelsRouteImport } from './routes/_app/settings/model_.models'
 import { Route as AppSettingsModelPerformanceRouteImport } from './routes/_app/settings/model_.performance'
 import { Route as AppSettingsModelRoutingRouteImport } from './routes/_app/settings/model_.routing'
@@ -191,6 +192,11 @@ const AppSettingsKidsKidIdRoute = AppSettingsKidsKidIdRouteImport.update({
   path: '/kids/$kidId',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsModelApisRoute = AppSettingsModelApisRouteImport.update({
+  id: '/model_/apis',
+  path: '/model/apis',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSettingsModelModelsRoute = AppSettingsModelModelsRouteImport.update({
   id: '/model_/models',
   path: '/model/models',
@@ -250,6 +256,7 @@ export interface FileRoutesByFullPath {
   '/code/task/$taskId': typeof AppCodeTaskTaskIdRoute
   '/settings/connections/$id': typeof AppSettingsConnectionsIdRoute
   '/settings/kids/$kidId': typeof AppSettingsKidsKidIdRoute
+  '/settings/model/apis': typeof AppSettingsModelApisRoute
   '/settings/model/models': typeof AppSettingsModelModelsRoute
   '/settings/model/performance': typeof AppSettingsModelPerformanceRoute
   '/settings/model/routing': typeof AppSettingsModelRoutingRoute
@@ -285,6 +292,7 @@ export interface FileRoutesByTo {
   '/code/task/$taskId': typeof AppCodeTaskTaskIdRoute
   '/settings/connections/$id': typeof AppSettingsConnectionsIdRoute
   '/settings/kids/$kidId': typeof AppSettingsKidsKidIdRoute
+  '/settings/model/apis': typeof AppSettingsModelApisRoute
   '/settings/model/models': typeof AppSettingsModelModelsRoute
   '/settings/model/performance': typeof AppSettingsModelPerformanceRoute
   '/settings/model/routing': typeof AppSettingsModelRoutingRoute
@@ -323,6 +331,7 @@ export interface FileRoutesById {
   '/_app/code/task/$taskId': typeof AppCodeTaskTaskIdRoute
   '/_app/settings/connections/$id': typeof AppSettingsConnectionsIdRoute
   '/_app/settings/kids/$kidId': typeof AppSettingsKidsKidIdRoute
+  '/_app/settings/model_/apis': typeof AppSettingsModelApisRoute
   '/_app/settings/model_/models': typeof AppSettingsModelModelsRoute
   '/_app/settings/model_/performance': typeof AppSettingsModelPerformanceRoute
   '/_app/settings/model_/routing': typeof AppSettingsModelRoutingRoute
@@ -361,6 +370,7 @@ export interface FileRouteTypes {
     | '/code/task/$taskId'
     | '/settings/connections/$id'
     | '/settings/kids/$kidId'
+    | '/settings/model/apis'
     | '/settings/model/models'
     | '/settings/model/performance'
     | '/settings/model/routing'
@@ -396,6 +406,7 @@ export interface FileRouteTypes {
     | '/code/task/$taskId'
     | '/settings/connections/$id'
     | '/settings/kids/$kidId'
+    | '/settings/model/apis'
     | '/settings/model/models'
     | '/settings/model/performance'
     | '/settings/model/routing'
@@ -433,6 +444,7 @@ export interface FileRouteTypes {
     | '/_app/code/task/$taskId'
     | '/_app/settings/connections/$id'
     | '/_app/settings/kids/$kidId'
+    | '/_app/settings/model_/apis'
     | '/_app/settings/model_/models'
     | '/_app/settings/model_/performance'
     | '/_app/settings/model_/routing'
@@ -658,6 +670,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsKidsKidIdRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/model_/apis': {
+      id: '/_app/settings/model_/apis'
+      path: '/model/apis'
+      fullPath: '/settings/model/apis'
+      preLoaderRoute: typeof AppSettingsModelApisRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/model_/models': {
       id: '/_app/settings/model_/models'
       path: '/model/models'
@@ -726,6 +745,7 @@ interface AppSettingsRouteChildren {
   AppSettingsUpdatesRoute: typeof AppSettingsUpdatesRoute
   AppSettingsConnectionsIdRoute: typeof AppSettingsConnectionsIdRoute
   AppSettingsKidsKidIdRoute: typeof AppSettingsKidsKidIdRoute
+  AppSettingsModelApisRoute: typeof AppSettingsModelApisRoute
   AppSettingsModelModelsRoute: typeof AppSettingsModelModelsRoute
   AppSettingsModelPerformanceRoute: typeof AppSettingsModelPerformanceRoute
   AppSettingsModelRoutingRoute: typeof AppSettingsModelRoutingRoute
@@ -746,6 +766,7 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsUpdatesRoute: AppSettingsUpdatesRoute,
   AppSettingsConnectionsIdRoute: AppSettingsConnectionsIdRoute,
   AppSettingsKidsKidIdRoute: AppSettingsKidsKidIdRoute,
+  AppSettingsModelApisRoute: AppSettingsModelApisRoute,
   AppSettingsModelModelsRoute: AppSettingsModelModelsRoute,
   AppSettingsModelPerformanceRoute: AppSettingsModelPerformanceRoute,
   AppSettingsModelRoutingRoute: AppSettingsModelRoutingRoute,

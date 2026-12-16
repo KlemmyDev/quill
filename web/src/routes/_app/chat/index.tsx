@@ -109,6 +109,18 @@ function NewChat() {
 	const [error, setError] = useState<string | null>(null);
 	const [draft, setDraft] = useState("");
 	const [tools, setTools] = useState<string[]>([]);
+	// A new chat starts on the model picked last time.
+	const [model, setModelState] = useState(() =>
+		typeof localStorage === "undefined"
+			? ""
+			: (localStorage.getItem("quill:model") ?? ""),
+	);
+	const setModel = (ref: string) => {
+		setModelState(ref);
+		try {
+			localStorage.setItem("quill:model", ref);
+		} catch {}
+	};
 	const kid = me.role === "kid";
 	// Connectors this person set to "On in new chats" start switched on, once
 	// the list arrives; after that the message box's picker is in charge.
@@ -127,8 +139,12 @@ function NewChat() {
 		setError(null);
 		try {
 			let chat = await api.createChat();
-			// Connectors picked before the first message come with it.
-			if (tools.length) chat = await api.updateChat(chat.id, { tools });
+			// Connectors and a model picked before the first message come with it.
+			if (tools.length || model)
+				chat = await api.updateChat(chat.id, {
+					...(tools.length ? { tools } : {}),
+					...(model ? { model } : {}),
+				});
 			qc.setQueryData(["chat", chat.id], {
 				chat,
 				messages: [],
@@ -197,6 +213,7 @@ function NewChat() {
 					<div style={{ width: "100%", maxWidth: 720 }}>
 						<Composer
 							tools={{ on: tools, onChange: setTools }}
+							model={{ value: model, onChange: setModel }}
 							key={draft}
 							initialText={draft}
 							big

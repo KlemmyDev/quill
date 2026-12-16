@@ -392,6 +392,9 @@ pub struct Chat {
     pub updated_at: i64,
     /// JSON list of connector ids switched on in this chat.
     pub tools: String,
+    /// Another API's model this chat uses ("<provider id>:<model id>");
+    /// None = the home server.
+    pub model_ref: Option<String>,
 }
 
 #[derive(Debug, Clone, FromRow, Serialize)]

@@ -168,6 +168,11 @@ def handler(args):
                     m["content"] = " ".join(x.get("text", "") for x in m["content"] if x.get("type") == "text")
             if pictures and args.vision == "no":
                 return self._json({"error": {"code": 500, "message": "image input is not supported - hint: if this is unexpected, you may need to provide the mmproj", "type": "server_error"}}, 500)
+            if args.strict:
+                extra = [k for k in ("cache_prompt", "chat_template_kwargs", "n_probs", "slot_id") if k in req]
+                if extra:
+                    return self._json({"error": {"message": f"Unrecognized request argument supplied: {extra[0]}", "type": "invalid_request_error"}}, 400)
+            print("request: model=", req.get("model"), "| reasoning_effort=", req.get("reasoning_effort"), "| tools=", bool(req.get("tools")), flush=True)
             level = req.get("reasoning_effort")
             if level and args.efforts and level not in args.efforts.split(","):
                 return self._json({"error": {"code": 500, "message": f"reasoning_effort '{level}' is not supported by this chat template. Supported values: {', '.join(args.efforts.split(','))}", "type": "server_error"}}, 500)
@@ -266,6 +271,7 @@ if __name__ == "__main__":
     p.add_argument("--fail-first", type=int, default=0, help="fail this many chat replies with a 500 first")
     p.add_argument("--props", default="default", choices=["default", "params", "none", "swap"],
                    help="where /props puts the context size (builds differ)")
+    p.add_argument("--strict", action="store_true", help="refuse llama.cpp-only fields with a 400, like OpenAI's own API")
     p.add_argument("--efforts", default="", help="thinking levels the template takes, e.g. low,high,xhigh (default: any)")
     p.add_argument("--vision", default="yes", choices=["yes", "no", "unknown"],
                    help="whether /props says the model sees pictures (unknown: leaves it out, like older builds)")
