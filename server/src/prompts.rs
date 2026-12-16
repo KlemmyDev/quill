@@ -61,7 +61,27 @@ pub enum Serving {
     /// The family's own llama-server.
     Home { model: Option<String>, ctx: Option<i64> },
     /// Another API: Ollama on a PC, OpenCode, OpenRouter...
-    Api { provider: String, kind: Kind, model: String, model_name: Option<String>, local: bool, ctx: Option<i64>, thinks: bool },
+    Api {
+        provider: String,
+        kind: Kind,
+        model: String,
+        model_name: Option<String>,
+        local: bool,
+        ctx: Option<i64>,
+        thinks: bool,
+        /// Can look at pictures; None when the API doesn't say.
+        vision: Option<bool>,
+        /// The service keeps no copy of chats, and doesn't train on them.
+        no_keep: bool,
+    },
+}
+
+impl Serving {
+    /// Pictures go to the model unless it's known not to see them. (The home
+    /// server is checked when a picture is added.)
+    pub fn sees_pictures(&self) -> bool {
+        !matches!(self, Serving::Api { vision: Some(false), .. })
+    }
 }
 
 impl Default for Serving {
@@ -126,7 +146,7 @@ fn serving_lines(serving: &Serving) -> String {
                 room(*ctx)
             )
         }
-        Serving::Api { provider, kind, model, model_name, local, ctx, thinks } => {
+        Serving::Api { provider, kind, model, model_name, local, ctx, thinks, no_keep, .. } => {
             let model = what(model, model_name.as_deref());
             let think = if *thinks { " You can think before you answer; keep that thinking out of the answer itself." } else { "" };
             if *local {
@@ -146,8 +166,9 @@ fn serving_lines(serving: &Serving) -> String {
                      You are not on the family's home server and you are not offline: what's said in this chat \
                      is sent to that service. Never say this chat stays in the house or runs locally. If someone \
                      asks about privacy, tell them plainly, and that they can pick Home server in the message box \
-                     to keep a chat in the house.{}{think}",
-                    room(*ctx)
+                     to keep a chat in the house.{keep}{}{think}",
+                    room(*ctx),
+                    keep = if *no_keep { " The service says it keeps no copy of chats and doesn't use them to train models." } else { "" },
                 )
             }
         }
@@ -164,7 +185,8 @@ pub fn system_prompt_for(user: &User, today: &str, about: Option<&str>, mesh: Me
     let mut p = format!(
         "You are Quill, the family's own AI assistant. {where_} If asked which AI model you are, \
          say you're Quill, running on the model named here. You are talking with {name}. \
-         Today is {today}.\n\n",
+         Quill sometimes adds notes after their message in <quill-notes>: those are for you, not \
+         written by them, so don't mention the tags. Today is {today}.\n\n",
         where_ = serving_lines(serving),
         name = user.display_name,
     );
@@ -287,6 +309,8 @@ mod tests {
             local,
             ctx: Some(1_000_000),
             thinks: true,
+            vision: Some(false),
+            no_keep: true,
         }
     }
 
@@ -295,7 +319,8 @@ mod tests {
         let p = system_prompt_for(&u(Role::Parent, None), "Monday", None, Mesh::Off, &api(false));
         assert!(p.contains("DeepSeek V4 Pro") && p.contains("over the internet") && p.contains("OpenCode"));
         assert!(p.contains("not offline") && !p.contains("nothing said here leaves the house"));
-        assert!(p.contains("1M tokens"));
+        assert!(p.contains("1M tokens") && p.contains("keeps no copy"));
+        assert!(!api(false).sees_pictures() && Serving::default().sees_pictures());
         let home = system_prompt(&u(Role::Parent, None), "Monday", None);
         assert!(home.contains("nothing said here leaves the house") && !home.contains("over the internet"));
         let lan = system_prompt_for(&u(Role::Parent, None), "Monday", None, Mesh::Off, &api(true));

@@ -474,17 +474,27 @@ export const api = {
 
 	/** Upload one file; Quill reads it straight away. Photos are made
 	 * smaller first, which also turns iPhone HEIC photos into JPEG. */
-	upload: async (original: File, signal?: AbortSignal): Promise<Attachment> => {
+	upload: async (
+		original: File,
+		signal?: AbortSignal,
+		/** The chat's model ("" or undefined = home server), so a picture is
+		 * turned away early if that model can't see. */
+		model?: string,
+	): Promise<Attachment> => {
 		const file = await shrinkPhoto(original);
+		const forModel = model ? `&model=${encodeURIComponent(model)}` : "";
 		let res: Response;
 		try {
-			res = await fetch(`/api/files?name=${encodeURIComponent(file.name)}`, {
-				method: "POST",
-				credentials: "same-origin",
-				headers: { "content-type": "application/octet-stream" },
-				body: file,
-				signal,
-			});
+			res = await fetch(
+				`/api/files?name=${encodeURIComponent(file.name)}${forModel}`,
+				{
+					method: "POST",
+					credentials: "same-origin",
+					headers: { "content-type": "application/octet-stream" },
+					body: file,
+					signal,
+				},
+			);
 		} catch {
 			throw new ApiError(
 				0,

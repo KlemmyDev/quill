@@ -11,6 +11,16 @@ export interface ModelInfo {
 	input_price?: number;
 	output_price?: number;
 	efforts?: string[];
+	/** Can look at pictures; missing when the API doesn't say. */
+	vision?: boolean;
+	/** The longest reply it can write, in tokens. */
+	output?: number;
+	/** US dollars per million tokens read from the API's cache. */
+	cache_price?: number;
+	/** OpenCode Go: keeps no copy of chats. */
+	zdr?: boolean;
+	/** OpenCode Go: whether chats may be used for training. */
+	training?: boolean;
 }
 
 /** Another model API offered in chats (Settings → Other APIs). */
@@ -29,6 +39,10 @@ export interface Provider {
 	local: boolean;
 	/** OpenCode Go plan. */
 	go: boolean;
+	/** Models the API has added since an admin last saved it. */
+	new_models: string[];
+	/** The offered models kids may pick; null = all of them. */
+	kid_models: string[] | null;
 }
 
 export interface Offered extends ModelInfo {
@@ -50,6 +64,8 @@ export interface ProviderBody {
 	models: string[];
 	ctx: number | null;
 	kid_daily_tokens: number | null;
+	/** The offered models kids may pick; null = all of them. */
+	kid_models?: string[] | null;
 }
 
 export interface UsageRow {

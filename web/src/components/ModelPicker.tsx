@@ -245,7 +245,8 @@ export function ModelPicker({
 					row(
 						modelRef(p, m),
 						modelName(m, p.model_info[m]),
-						p.local ? "On your network" : "Leaves your network",
+						(p.local ? "On your network" : "Leaves your network") +
+							(p.model_info[m]?.vision === false ? " · No pictures" : ""),
 						source(p),
 						!p.local,
 					),

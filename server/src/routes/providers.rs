@@ -17,8 +17,10 @@ use crate::{
 };
 
 /// Everyone sees the list, to pick a model in a chat. Keys never leave.
-pub async fn list(State(s): State<AppState>, ReadyUser(_who): ReadyUser) -> AppResult<Json<Vec<View>>> {
-    Ok(Json(providers::list(&s.db).await?.iter().map(|p| p.view()).collect()))
+/// Kids only see the models they may pick.
+pub async fn list(State(s): State<AppState>, ReadyUser(who): ReadyUser) -> AppResult<Json<Vec<View>>> {
+    let kid = who.user.role == crate::store::Role::Kid;
+    Ok(Json(providers::list(&s.db).await?.iter().map(|p| p.view_for(kid)).filter(|v| !kid || !v.models.is_empty()).collect()))
 }
 
 #[derive(Deserialize)]
@@ -36,6 +38,9 @@ pub struct Body {
     models: Vec<String>,
     ctx: Option<i64>,
     kid_daily_tokens: Option<i64>,
+    /// The offered models kids may pick; missing or null = all of them.
+    #[serde(default)]
+    kid_models: Option<Vec<String>>,
 }
 
 fn openai() -> String {
@@ -49,6 +54,8 @@ struct Clean {
     models: Vec<String>,
     ctx: Option<i64>,
     kid_daily_tokens: Option<i64>,
+    /// JSON, or None for all models.
+    kid_models: Option<String>,
 }
 
 fn clean(b: &Body) -> AppResult<Clean> {
@@ -73,14 +80,20 @@ fn clean(b: &Body) -> AppResult<Clean> {
             return Err(AppError::bad("bad_cap", "The kids' daily cap should be between 0 and 100,000,000 tokens."));
         }
     }
-    Ok(Clean { kind, name, base_url, models, ctx: b.ctx, kid_daily_tokens: b.kid_daily_tokens })
+    // Only offered models can be kids' models; all of them means no limit.
+    let kid_models = b.kid_models.as_ref().map(|k| k.iter().filter(|m| models.contains(m)).cloned().collect::<Vec<_>>()).filter(|k| k.len() < models.len());
+    let kid_models = kid_models.map(|k| serde_json::to_string(&k).unwrap_or_else(|_| "[]".into()));
+    Ok(Clean { kind, name, base_url, models, ctx: b.ctx, kid_daily_tokens: b.kid_daily_tokens, kid_models })
 }
 
 /// What the API says about the offered models (size, prices, thinking
 /// levels). Keeps what was known before when the API can't be reached.
-async fn model_info(s: &AppState, c: &Clean, key: &str, old: &str) -> String {
-    let list = providers::fetch_models(&s.http, c.kind, &c.base_url, key).await.unwrap_or_default();
-    providers::merge_info(old, &c.models, list)
+/// The saved details, and every model id the API lists now (None when it
+/// couldn't be asked): saving counts as having seen them all.
+async fn model_info(s: &AppState, c: &Clean, key: &str, old: &str) -> (String, Option<String>) {
+    let list = providers::fetch_models(&s.http, c.kind, &c.base_url, key).await.ok();
+    let seen = list.as_ref().map(|l| serde_json::to_string(&l.iter().map(|o| o.id.as_str()).collect::<Vec<_>>()).unwrap_or_else(|_| "[]".into()));
+    (providers::merge_info(old, &c.models, list.unwrap_or_default()), seen)
 }
 
 fn seal(key: &str) -> String {
@@ -93,10 +106,10 @@ pub async fn create(State(s): State<AppState>, ReadyUser(who): ReadyUser, Json(b
     let c = clean(&b)?;
     let id = new_id();
     let key = b.api_key.as_deref().unwrap_or("").trim().to_string();
-    let info = model_info(&s, &c, &key, "{}").await;
+    let (info, seen) = model_info(&s, &c, &key, "{}").await;
     sqlx::query(
-        "INSERT INTO providers (id, name, base_url, api_key, models, ctx, created_at, kind, usage_key, kid_daily_tokens, model_info) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO providers (id, name, base_url, api_key, models, ctx, created_at, kind, usage_key, kid_daily_tokens, model_info, seen_models, kid_models) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
     .bind(&c.name)
@@ -109,6 +122,8 @@ pub async fn create(State(s): State<AppState>, ReadyUser(who): ReadyUser, Json(b
     .bind(seal(b.usage_key.as_deref().unwrap_or("")))
     .bind(c.kid_daily_tokens)
     .bind(info)
+    .bind(seen.unwrap_or_else(|| "[]".into()))
+    .bind(&c.kid_models)
     .execute(&s.db)
     .await?;
     let p = providers::get(&s.db, &id).await?.ok_or(AppError::NotFound)?;
@@ -127,8 +142,13 @@ pub async fn update(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(i
         Some(k) => seal(k),
         None => old.usage_key.clone(),
     };
-    let info = model_info(&s, &c, &plain_key, &old.model_info).await;
-    sqlx::query("UPDATE providers SET name = ?, base_url = ?, api_key = ?, models = ?, ctx = ?, kind = ?, usage_key = ?, kid_daily_tokens = ?, model_info = ? WHERE id = ?")
+    let (info, seen) = model_info(&s, &c, &plain_key, &old.model_info).await;
+    // Saving counts as having looked at what's new.
+    let (seen, new_models) = match seen {
+        Some(seen) => (seen, "[]".to_string()),
+        None => (old.seen_models.clone(), old.new_models.clone()),
+    };
+    sqlx::query("UPDATE providers SET name = ?, base_url = ?, api_key = ?, models = ?, ctx = ?, kind = ?, usage_key = ?, kid_daily_tokens = ?, model_info = ?, seen_models = ?, new_models = ?, kid_models = ? WHERE id = ?")
         .bind(&c.name)
         .bind(&c.base_url)
         .bind(&key)
@@ -138,6 +158,9 @@ pub async fn update(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(i
         .bind(&usage_key)
         .bind(c.kid_daily_tokens)
         .bind(info)
+        .bind(&seen)
+        .bind(&new_models)
+        .bind(&c.kid_models)
         .bind(&id)
         .execute(&s.db)
         .await?;

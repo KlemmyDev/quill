@@ -123,6 +123,18 @@ function ChatPage() {
 			? `Runs on ${other.provider.name}, on your network.`
 			: `Sent to ${other.provider.name}, outside your home.`
 		: undefined;
+	/** Switches the chat's model ("" = home server) and remembers it. */
+	async function chooseModel(ref: string) {
+		qc.setQueryData<typeof data>(["chat", chatId], (d) =>
+			d ? { ...d, chat: { ...d.chat, model_ref: ref || null } } : d,
+		);
+		try {
+			localStorage.setItem("quill:model", ref);
+		} catch {}
+		// Then fetch the chat again: its size depends on the model.
+		await api.updateChat(chatId, { model: ref });
+		void qc.invalidateQueries({ queryKey: ["chat", chatId] });
+	}
 	const [typing, setTyping] = useState(false);
 	const heardBefore = useRef<Set<string> | null>(null);
 	useEffect(() => {
@@ -360,6 +372,15 @@ function ChatPage() {
 									clearError(chatId);
 									void startReply(qc, chatId, null);
 								}}
+								onUseHome={
+									other
+										? async () => {
+												await chooseModel("");
+												clearError(chatId);
+												void startReply(qc, chatId, null);
+											}
+										: undefined
+								}
 							/>
 						)}
 					</div>
@@ -575,25 +596,7 @@ function ChatPage() {
 									}}
 									model={{
 										value: data?.chat.model_ref ?? "",
-										onChange: (ref) => {
-											qc.setQueryData<typeof data>(["chat", chatId], (d) =>
-												d
-													? {
-															...d,
-															chat: { ...d.chat, model_ref: ref || null },
-														}
-													: d,
-											);
-											// Then fetch the chat again: its size depends on the model.
-											void api
-												.updateChat(chatId, { model: ref })
-												.then(() =>
-													qc.invalidateQueries({ queryKey: ["chat", chatId] }),
-												);
-											try {
-												localStorage.setItem("quill:model", ref);
-											} catch {}
-										},
+										onChange: (ref) => void chooseModel(ref),
 									}}
 								/>
 							)}

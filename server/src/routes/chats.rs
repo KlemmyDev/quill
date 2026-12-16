@@ -103,7 +103,8 @@ pub async fn context(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(
     let history = store::messages(&s.db, &chat.id).await?;
     let (other, per_slot) = chat_model(&s, &chat.id).await?;
     let serving = serving_of(&s, &other, per_slot).await;
-    let Prompt { mut parts, .. } = build_prompt(&s, &who.user, &history, per_slot, false, Mesh::Off, &serving).await?;
+    let reply_room = other.as_ref().map_or(REPLY_ROOM, |t| t.reply_room());
+    let Prompt { mut parts, .. } = build_prompt(&s, &who.user, &history, per_slot, reply_room, false, Mesh::Off, &serving).await?;
 
     // The estimate is rough (characters / 3). When the model has counted the
     // last reply itself, scale every part so the total matches its count.
@@ -116,7 +117,7 @@ pub async fn context(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(
     let turns: Vec<i64> = parts.iter().filter(|p| p.kind == "message" || p.kind == "file").map(|p| p.tokens).collect();
     let users = parts.iter().filter(|p| p.role.as_deref() == Some("user")).count() as i64;
     let per_turn = (users > 0).then(|| turns.iter().sum::<i64>() / users);
-    Ok(Json(ContextView { size: per_slot.map(|v| v as i64), measured, reply_room: REPLY_ROOM as i64, parts, per_turn }))
+    Ok(Json(ContextView { size: per_slot.map(|v| v as i64), measured, reply_room: reply_room as i64, parts, per_turn }))
 }
 
 /// How far Quill's rough token estimate is from the model's own count, from
@@ -162,8 +163,14 @@ pub async fn update(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(i
         sqlx::query("UPDATE chats SET tools = ? WHERE id = ?").bind(serde_json::to_string(&keep).unwrap()).bind(&chat.id).execute(&s.db).await?;
     }
     if let Some(r) = b.model.as_deref().map(str::trim) {
-        if !r.is_empty() && crate::providers::resolve(&s.db, &s.http, r, &chat.id).await.is_none() {
-            return Err(AppError::bad("no_model", "That model isn't offered any more. Pick another."));
+        if !r.is_empty() {
+            match crate::providers::resolve(&s.db, &s.http, r, &chat.id).await {
+                None => return Err(AppError::bad("no_model", "That model isn't offered any more. Pick another.")),
+                Some(t) if !t.kid_ok && who.user.role == store::Role::Kid => {
+                    return Err(AppError::bad("kid_model", "That model isn't one you can use. Ask a parent, or pick another."));
+                }
+                Some(_) => {}
+            }
         }
         sqlx::query("UPDATE chats SET model_ref = ? WHERE id = ?").bind((!r.is_empty()).then_some(r)).bind(&chat.id).execute(&s.db).await?;
     }
@@ -415,7 +422,23 @@ fn take_turns(msgs: &mut Vec<ChatMessage>) {
     *msgs = out;
 }
 
-async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: Option<usize>, force_artifact: bool, mesh: Mesh, serving: &prompts::Serving) -> Result<Prompt, AppError> {
+/// Adds a note for the model to the newest message from the person, after
+/// what they wrote, in <quill-notes> (the instructions say these are Quill's,
+/// not theirs). Keeps per-message extras out of the cached start of the prompt.
+fn add_turn_note(msgs: &mut [ChatMessage], note: &str) {
+    let note = note.trim();
+    if note.is_empty() {
+        return;
+    }
+    let Some(m) = msgs.iter_mut().rev().find(|m| m.role == "user") else { return };
+    match m.content.rfind("\n</quill-notes>") {
+        Some(end) if m.content.ends_with("</quill-notes>") => m.content.insert_str(end, &format!("\n\n{note}")),
+        _ => m.content.push_str(&format!("\n\n<quill-notes>\n{note}\n</quill-notes>")),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: Option<usize>, reply_room: usize, force_artifact: bool, mesh: Mesh, serving: &prompts::Serving) -> Result<Prompt, AppError> {
     // A file can use up to half of what fits in one chat.
     let file_chars = per_slot.map(|t| t * CHARS_PER_TOKEN / 2).unwrap_or(60_000).max(4_000);
     let mut msgs: Vec<ChatMessage> = vec![];
@@ -466,6 +489,15 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
                 parts.push(Part { kind: "file", id: Some(m.id.clone()), label: f.name.clone(), role: None, tokens: 0, kept: true, folded: false, preview: None, chars: b.len() });
             }
             for f in &pictures {
+                // A chat can switch to a model that can't see (or a picture
+                // can come from before): say so instead of failing the reply.
+                if !serving.sees_pictures() {
+                    blocks.push(format!(
+                        "[A picture, \"{}\", was sent here, but the model in this chat can't look at pictures. Say so, and suggest picking one that can in the message box.]",
+                        f.name.replace('"', "'")
+                    ));
+                    continue;
+                }
                 let bytes = if shown_pictures.contains(&f.id) { tokio::fs::read(files::path(&s.cfg.data_dir, &user.username, &f.id)).await.ok() } else { None };
                 let Some(bytes) = bytes else {
                     blocks.push(format!("[A picture, \"{}\", was sent here. It's no longer shown.]", f.name.replace('"', "'")));
@@ -556,9 +588,13 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
     let notes = memory::list(&memory::dir(&s.cfg.data_dir, &user.username)).await;
     let picked = memory::select(&notes, &latest, &context);
     let used: Vec<Value> = picked.iter().map(|n| json!({ "id": n.id, "title": n.title, "topic": n.topic })).collect();
+    // Notes picked for this message ride on the message itself, not on the
+    // instructions: the start of the prompt then stays the same from turn to
+    // turn, so the API (or llama-server) can reuse its cached copy.
+    let mut turn = String::new();
     if let Some(block) = memory::prompt_block(&user.display_name, &picked) {
-        system.push_str("\n\n");
-        system.push_str(&block);
+        turn.push_str("\n\n");
+        turn.push_str(&block);
         // Share the block between the notes by size.
         let total: usize = picked.iter().map(|n| n.text.len() + n.title.len()).sum::<usize>().max(1);
         for n in &picked {
@@ -587,8 +623,8 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
         let chosen = crate::skills::choose(&all, &latest, &context, user.role == store::Role::Kid);
         if !chosen.is_empty() {
             let block = crate::skills::prompt_block(&chosen);
-            system.push_str("\n\n");
-            system.push_str(&block);
+            turn.push_str("\n\n");
+            turn.push_str(&block);
             let total: usize = chosen.iter().map(|k| k.body.len()).sum::<usize>().max(1);
             for k in &chosen {
                 parts.push(Part { kind: "skill", id: Some(k.id.clone()), label: k.title.clone(), role: None, tokens: 0, kept: true, folded: false, preview: Some(k.summary.clone()), chars: (block.len() * k.body.len() / total).max(1) });
@@ -596,11 +632,11 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
             skill_titles = chosen.into_iter().map(|k| k.title).collect();
         }
     }
-    let full_tokens = ((system.len() + msgs.iter().map(|m| m.content.len()).sum::<usize>()).div_ceil(CHARS_PER_TOKEN) + msgs.iter().map(ChatMessage::image_tokens).sum::<usize>()) as i64;
+    let full_tokens = ((system.len() + turn.len() + msgs.iter().map(|m| m.content.len()).sum::<usize>()).div_ceil(CHARS_PER_TOKEN) + msgs.iter().map(ChatMessage::image_tokens).sum::<usize>()) as i64;
     if let Some(slot) = per_slot {
         // Keep the newest messages that fit alongside the instructions and
         // notes, leaving room for the reply.
-        let budget = slot.saturating_sub(REPLY_ROOM).saturating_mul(CHARS_PER_TOKEN).saturating_sub(system.len());
+        let budget = slot.saturating_sub(reply_room).saturating_mul(CHARS_PER_TOKEN).saturating_sub(system.len() + turn.len());
         let mut used = 0;
         let keep_from = msgs
             .iter()
@@ -617,6 +653,7 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
         }
     }
     take_turns(&mut msgs);
+    add_turn_note(&mut msgs, turn.trim());
     msgs.insert(0, ChatMessage::new("system", system));
     parts.extend(folded_parts);
     parts.extend(msg_parts.into_iter().flatten());
@@ -633,6 +670,12 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     let model = store::model_settings(&s.db, &s.cfg).await?;
     // A chat can use another API (Settings → Other models) in place of the home server.
     let (other, per_slot) = chat_model(s, chat_id).await?;
+    // A parent can limit which models kids use (a chat may predate that).
+    if let (Some(t), store::Role::Kid) = (&other, &user.role) {
+        if !t.kid_ok {
+            return Err(AppError::bad("kid_model", "This model isn't one you can use. Pick Home server or another model in the message box."));
+        }
+    }
     // Kids can have a daily cap on another API (Quill's own count).
     if let (Some(t), store::Role::Kid) = (&other, &user.role) {
         if let Some(cap) = t.kid_daily_tokens {
@@ -647,16 +690,13 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     let serving = serving_of(s, &other, per_slot).await;
 
     let history = store::messages(&s.db, chat_id).await?;
-    let Prompt { mut msgs, used, full_tokens, parts, skills } = build_prompt(s, user, &history, per_slot, opts.artifact, opts.mesh, &serving).await?;
-    if let (Some(n), Some(sys)) = (effort.nudge(), msgs.first_mut()) {
-        sys.content.push_str("\n\n");
-        sys.content.push_str(n);
+    let reply_room = other.as_ref().map_or(REPLY_ROOM, |t| t.reply_room());
+    let Prompt { mut msgs, used, full_tokens, parts, skills } = build_prompt(s, user, &history, per_slot, reply_room, opts.artifact, opts.mesh, &serving).await?;
+    if let Some(n) = effort.nudge() {
+        add_turn_note(&mut msgs, n);
     }
     if opts.artifact {
-        if let Some(sys) = msgs.first_mut() {
-            sys.content.push_str("\n\n");
-            sys.content.push_str(prompts::MAKE_ARTIFACT);
-        }
+        add_turn_note(&mut msgs, prompts::MAKE_ARTIFACT);
     }
     // What the person typed (not the files with it): memory learns from this.
     let latest = history.iter().rev().find(|m| m.role == "user").map(|m| m.content.clone()).unwrap_or_default();
@@ -711,8 +751,9 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
         None => crate::routing::pick(&routing, &model.model, &model.thinking, effort, &ask),
     };
     let endpoint = match &other {
-        Some(t) => t.endpoint.clone(),
-        None => llm::Endpoint { base_url: model.base_url.clone(), api_key: model.api_key.clone(), model: routed_model.clone(), plain: false, headers: vec![] },
+        // Ask for the model's longest reply that still fits after the prompt.
+        Some(t) => llm::Endpoint { max_tokens: t.max_tokens((prompt_tokens as f64 * scale.unwrap_or(1.0)).ceil() as i64), ..t.endpoint.clone() },
+        None => llm::Endpoint { base_url: model.base_url.clone(), api_key: model.api_key.clone(), model: routed_model.clone(), plain: false, headers: vec![], max_tokens: None },
     };
     if let Some(r) = route {
         crate::routing::log(&s.db, r).await;
@@ -754,7 +795,7 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     let temperature = model.temperature();
     let effort = routed_effort;
     let upstream = tokio::spawn(async move {
-        llm::stream_chat(&http, StreamRequest { base_url: &ep.base_url, api_key: &ep.api_key, model: &ep.model, messages: &msgs, temperature, effort, plain: ep.plain, headers: &ep.headers }, &dtx).await
+        llm::stream_chat(&http, StreamRequest { base_url: &ep.base_url, api_key: &ep.api_key, model: &ep.model, messages: &msgs, temperature, effort, plain: ep.plain, headers: &ep.headers, max_tokens: ep.max_tokens }, &dtx).await
     });
 
     while let Some(d) = drx.recv().await {
@@ -835,7 +876,6 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     Ok(Some(saved))
 }
 
-#[allow(clippy::too_many_arguments)]
 #[allow(clippy::too_many_arguments)]
 async fn save_reply(s: &AppState, user_id: &str, chat_id: &str, text: &str, reasoning: &str, status: &str, usage: Option<(i64, i64)>, memories: Option<&str>, steps: Option<&str>) -> Result<Message, AppError> {
     let mut saved = store::add_message(&s.db, NewMessage {
@@ -920,6 +960,16 @@ mod tests {
 
     fn roles(msgs: &[ChatMessage]) -> Vec<&str> {
         msgs.iter().map(|m| m.role.as_str()).collect()
+    }
+
+    #[test]
+    fn notes_ride_on_the_newest_message_only() {
+        let mut msgs = vec![ChatMessage::new("user", "first"), ChatMessage::new("assistant", "ok"), ChatMessage::new("user", "second")];
+        add_turn_note(&mut msgs, "What you know about Emma: likes cats");
+        add_turn_note(&mut msgs, "Think it through.");
+        add_turn_note(&mut msgs, "  ");
+        assert_eq!(msgs[0].content, "first", "older messages stay as they were, so the cache still matches");
+        assert_eq!(msgs[2].content, "second\n\n<quill-notes>\nWhat you know about Emma: likes cats\n\nThink it through.\n</quill-notes>");
     }
 
     #[test]

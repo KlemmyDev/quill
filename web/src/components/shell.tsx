@@ -1154,7 +1154,7 @@ export function Composer({
 				: undefined;
 			setPending((p) => [...p, { key, name: f.name, size: f.size, preview }]);
 			api
-				.upload(f)
+				.upload(f, undefined, model?.value)
 				.then((file) =>
 					setPending((p) => p.map((x) => (x.key === key ? { ...x, file } : x))),
 				)
