@@ -6,6 +6,7 @@ import { PhoneTabs, Rail } from "#/components/shell";
 import { api } from "#/lib/api";
 import { useSettleOnNavigate } from "#/lib/motion";
 import { usePushPresence } from "#/lib/push";
+import { isQuick } from "#/lib/quick";
 import { requireReady, useMe } from "#/lib/session";
 import { useKeyboardHeight } from "#/lib/viewport";
 import { isEarlyReader } from "#/lib/voice";
@@ -36,6 +37,7 @@ function AppShell() {
 			: pathname.startsWith("/code")
 				? "code"
 				: "chats";
+	const quick = isQuick();
 	if (kid && time && !time.open)
 		return <Resting name={me.display_name} time={time} />;
 	return (
@@ -51,15 +53,15 @@ function AppShell() {
 				position: "relative",
 			}}
 		>
-			<Rail active={place} user={me} showCode={me.role !== "kid"} />
+			{!quick && <Rail active={place} user={me} showCode={me.role !== "kid"} />}
 			<div
 				className="q-main"
 				style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex" }}
 			>
 				<Outlet />
 			</div>
-			<PhoneTabs active={place} showCode={me.role !== "kid"} />
-			<InstallTip />
+			{!quick && <PhoneTabs active={place} showCode={me.role !== "kid"} />}
+			{!quick && <InstallTip />}
 			{/* Phones: a solid strip behind the status bar. Without something solid
 			    at the top edge, iOS 26 paints a blurred white haze there. */}
 			<div className="q-status-strip" aria-hidden="true" />

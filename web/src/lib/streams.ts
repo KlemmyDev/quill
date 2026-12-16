@@ -9,6 +9,7 @@ import {
 } from "./api";
 import { openArtifact, segments } from "./artifacts";
 import type { ApprovalAsk, ToolStep } from "./connectors";
+import { shellNotify } from "./desktop";
 import { getEffort } from "./effort";
 
 /**
@@ -221,6 +222,11 @@ export async function startReply(
 							}
 							case "approval":
 								patch(chatId, { approval: e });
+								shellNotify(
+									"Quill needs your OK",
+									e.summary ?? "A step is waiting for you.",
+									`/chat/${chatId}`,
+								);
 								break;
 							case "approved": {
 								const cur = live.get(chatId);
@@ -236,6 +242,12 @@ export async function startReply(
 							}
 							case "done":
 								appendMessage(e.message);
+								shellNotify(
+									qc.getQueryData<{ chat?: { title?: string } }>(key)?.chat
+										?.title || "Quill replied",
+									plain(e.message.content ?? ""),
+									`/chat/${chatId}`,
+								);
 								// A new artifact (or version) opens beside the chat straight away.
 								{
 									const made = segments(e.message.content).filter(
@@ -357,4 +369,15 @@ export function clearError(chatId: string) {
 		live.delete(chatId);
 		emit();
 	}
+}
+
+/** A reply as one short line for a notification. */
+function plain(md: string): string {
+	return md
+		.replace(/```[\s\S]*?```/g, " ")
+		.replace(/<artifact[\s\S]*?<\/artifact>/g, " ")
+		.replace(/[#*_`>[\]()|-]/g, " ")
+		.replace(/\s+/g, " ")
+		.trim()
+		.slice(0, 160);
 }

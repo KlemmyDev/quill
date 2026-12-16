@@ -397,6 +397,10 @@ pub struct Chat {
     /// Another API's model this chat uses ("<provider id>:<model id>");
     /// None = the home server.
     pub model_ref: Option<String>,
+    /// JSON list of folders on this computer the chat works in (desktop app).
+    pub folders: String,
+    /// JSON list of folder tools always allowed in this chat.
+    pub folder_allow: String,
 }
 
 #[derive(Debug, Clone, FromRow, Serialize)]

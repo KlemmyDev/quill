@@ -24,6 +24,7 @@ import { Route as AppChatChatIdRouteImport } from './routes/_app/chat/$chatId'
 import { Route as AppCodeIndexRouteImport } from './routes/_app/code/index'
 import { Route as AppCodeHistoryRouteImport } from './routes/_app/code/history'
 import { Route as AppSettingsAccountRouteImport } from './routes/_app/settings/account'
+import { Route as AppSettingsDesktopRouteImport } from './routes/_app/settings/desktop'
 import { Route as AppSettingsFamilyRouteImport } from './routes/_app/settings/family'
 import { Route as AppSettingsMemoryRouteImport } from './routes/_app/settings/memory'
 import { Route as AppSettingsMeshRouteImport } from './routes/_app/settings/mesh'
@@ -119,6 +120,11 @@ const AppCodeHistoryRoute = AppCodeHistoryRouteImport.update({
 const AppSettingsAccountRoute = AppSettingsAccountRouteImport.update({
   id: '/account',
   path: '/account',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsDesktopRoute = AppSettingsDesktopRouteImport.update({
+  id: '/desktop',
+  path: '/desktop',
   getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppSettingsFamilyRoute = AppSettingsFamilyRouteImport.update({
@@ -248,6 +254,7 @@ export interface FileRoutesByFullPath {
   '/chat/$chatId': typeof AppChatChatIdRoute
   '/code/history': typeof AppCodeHistoryRoute
   '/settings/account': typeof AppSettingsAccountRoute
+  '/settings/desktop': typeof AppSettingsDesktopRoute
   '/settings/family': typeof AppSettingsFamilyRoute
   '/settings/memory': typeof AppSettingsMemoryRoute
   '/settings/mesh': typeof AppSettingsMeshRoute
@@ -285,6 +292,7 @@ export interface FileRoutesByTo {
   '/chat/$chatId': typeof AppChatChatIdRoute
   '/code/history': typeof AppCodeHistoryRoute
   '/settings/account': typeof AppSettingsAccountRoute
+  '/settings/desktop': typeof AppSettingsDesktopRoute
   '/settings/family': typeof AppSettingsFamilyRoute
   '/settings/memory': typeof AppSettingsMemoryRoute
   '/settings/mesh': typeof AppSettingsMeshRoute
@@ -325,6 +333,7 @@ export interface FileRoutesById {
   '/_app/chat/$chatId': typeof AppChatChatIdRoute
   '/_app/code/history': typeof AppCodeHistoryRoute
   '/_app/settings/account': typeof AppSettingsAccountRoute
+  '/_app/settings/desktop': typeof AppSettingsDesktopRoute
   '/_app/settings/family': typeof AppSettingsFamilyRoute
   '/_app/settings/memory': typeof AppSettingsMemoryRoute
   '/_app/settings/mesh': typeof AppSettingsMeshRoute
@@ -365,6 +374,7 @@ export interface FileRouteTypes {
     | '/chat/$chatId'
     | '/code/history'
     | '/settings/account'
+    | '/settings/desktop'
     | '/settings/family'
     | '/settings/memory'
     | '/settings/mesh'
@@ -402,6 +412,7 @@ export interface FileRouteTypes {
     | '/chat/$chatId'
     | '/code/history'
     | '/settings/account'
+    | '/settings/desktop'
     | '/settings/family'
     | '/settings/memory'
     | '/settings/mesh'
@@ -441,6 +452,7 @@ export interface FileRouteTypes {
     | '/_app/chat/$chatId'
     | '/_app/code/history'
     | '/_app/settings/account'
+    | '/_app/settings/desktop'
     | '/_app/settings/family'
     | '/_app/settings/memory'
     | '/_app/settings/mesh'
@@ -582,6 +594,13 @@ declare module '@tanstack/react-router' {
       path: '/account'
       fullPath: '/settings/account'
       preLoaderRoute: typeof AppSettingsAccountRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/desktop': {
+      id: '/_app/settings/desktop'
+      path: '/desktop'
+      fullPath: '/settings/desktop'
+      preLoaderRoute: typeof AppSettingsDesktopRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/settings/family': {
@@ -756,6 +775,7 @@ const AppChatRouteWithChildren =
 
 interface AppSettingsRouteChildren {
   AppSettingsAccountRoute: typeof AppSettingsAccountRoute
+  AppSettingsDesktopRoute: typeof AppSettingsDesktopRoute
   AppSettingsFamilyRoute: typeof AppSettingsFamilyRoute
   AppSettingsMemoryRoute: typeof AppSettingsMemoryRoute
   AppSettingsMeshRoute: typeof AppSettingsMeshRoute
@@ -778,6 +798,7 @@ interface AppSettingsRouteChildren {
 
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsAccountRoute: AppSettingsAccountRoute,
+  AppSettingsDesktopRoute: AppSettingsDesktopRoute,
   AppSettingsFamilyRoute: AppSettingsFamilyRoute,
   AppSettingsMemoryRoute: AppSettingsMemoryRoute,
   AppSettingsMeshRoute: AppSettingsMeshRoute,

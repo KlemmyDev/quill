@@ -13,11 +13,13 @@ import {
 	fileSize,
 	isPicture,
 } from "#/lib/api";
+import { desktop } from "#/lib/desktop";
 import { useEscape, usePresence, useTween } from "#/lib/motion";
 import { useMe } from "#/lib/session";
 import { ConnectorPicker } from "./Connectors";
 import { DictateButton } from "./Dictate";
 import { EffortPicker } from "./EffortPicker";
+import { FolderButton, FolderChips, SlashMenu, useSlash } from "./Folders";
 import { ModelPicker } from "./ModelPicker";
 import { UsageChip } from "./UsageChip";
 
@@ -611,7 +613,13 @@ export function PanelHeading({ children }: { children: ReactNode }) {
 
 // ---------- chat header ----------
 
-export function ChatHeader({ left }: { left?: ReactNode }) {
+export function ChatHeader({
+	left,
+	right,
+}: {
+	left?: ReactNode;
+	right?: ReactNode;
+}) {
 	// Checked every 30 seconds; the marker shows when the model can't be reached.
 	const { data: status } = useQuery({
 		queryKey: ["status"],
@@ -713,6 +721,7 @@ export function ChatHeader({ left }: { left?: ReactNode }) {
 						)}
 					</span>
 				)}
+				{right}
 				<Link
 					to="/chat"
 					search={{ new: true }}
@@ -1120,7 +1129,10 @@ export function Composer({
 	autoFocus,
 	tools,
 	model,
+	folders,
 }: {
+	/** Folders on this computer the chat works in (desktop app). */
+	folders?: { on: string[]; onChange: (f: string[]) => void };
 	/** Connectors switched on for this chat, and how to change them. */
 	tools?: { on: string[]; onChange: (ids: string[]) => void };
 	/** The chat's model ("" = home server), and how to change it. */
@@ -1205,8 +1217,17 @@ export function Composer({
 		}
 	}, [initialText]);
 
+	const slash = useSlash(folders?.on ?? [], text);
+	const [slashSel, setSlashSel] = useState(0);
+	const slashOpen = slash.matches.length > 0;
+	function pickSlash(name: string) {
+		setText(`/${name} `);
+		setSlashSel(0);
+		ref.current?.focus();
+	}
+
 	function send() {
-		const t = text.trim();
+		const t = slash.expand(text.trim());
 		const ready = pending.flatMap((p) => (p.file ? [p.file] : []));
 		if ((!t && ready.length === 0) || busy || uploading) return;
 		onSend(t, ready);
@@ -1230,11 +1251,28 @@ export function Composer({
 			}}
 			onDragLeave={() => setDragging(false)}
 			onDrop={(e) => {
-				if (e.dataTransfer.files.length) {
-					e.preventDefault();
-					setDragging(false);
-					addFiles(e.dataTransfer.files);
+				if (!e.dataTransfer.files.length) return;
+				e.preventDefault();
+				setDragging(false);
+				// In the desktop app, folders dropped here become the chat's folders.
+				const d = desktop();
+				const files: File[] = [];
+				const dirs: string[] = [];
+				for (const item of Array.from(e.dataTransfer.items)) {
+					const f = item.getAsFile();
+					if (!f) continue;
+					const path = d && folders ? d.pathFor(f) : null;
+					if (path && item.webkitGetAsEntry()?.isDirectory) dirs.push(path);
+					else files.push(f);
 				}
+				if (files.length) addFiles(files);
+				if (dirs.length && folders)
+					folders.onChange(
+						[
+							...folders.on,
+							...dirs.filter((p) => !folders.on.includes(p)),
+						].slice(0, 5),
+					);
 			}}
 			className="q-composer"
 			style={{
@@ -1287,6 +1325,13 @@ export function Composer({
 					})}
 				</div>
 			)}
+			{slashOpen && (
+				<SlashMenu
+					items={slash.matches}
+					selected={Math.min(slashSel, slash.matches.length - 1)}
+					onPick={(c) => pickSlash(c.name)}
+				/>
+			)}
 			<textarea
 				ref={ref}
 				rows={1}
@@ -1302,6 +1347,19 @@ export function Composer({
 				placeholder={placeholder}
 				onChange={(e) => setText(e.target.value)}
 				onKeyDown={(e) => {
+					if (slashOpen) {
+						const n = slash.matches.length;
+						if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+							e.preventDefault();
+							setSlashSel((i) => (i + (e.key === "ArrowDown" ? 1 : n - 1)) % n);
+							return;
+						}
+						if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+							e.preventDefault();
+							pickSlash(slash.matches[Math.min(slashSel, n - 1)].name);
+							return;
+						}
+					}
 					if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
 						e.preventDefault();
 						send();
@@ -1323,6 +1381,9 @@ export function Composer({
 					boxSizing: "border-box",
 				}}
 			/>
+			{folders && folders.on.length > 0 && (
+				<FolderChips on={folders.on} onChange={folders.onChange} />
+			)}
 			<div
 				className="q-composer-row"
 				style={{
@@ -1364,6 +1425,9 @@ export function Composer({
 				>
 					{Icon.plus({ size: 16, width: 2 })}
 				</button>
+				{folders && (
+					<FolderButton on={folders.on} onChange={folders.onChange} />
+				)}
 				{model && <ModelPicker value={model.value} onChange={model.onChange} />}
 				{model && <UsageChip value={model.value} busy={busy} />}
 				<EffortPicker />

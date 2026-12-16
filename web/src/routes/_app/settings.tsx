@@ -93,6 +93,13 @@ function SettingsLayout() {
 			icon: "plug",
 			group: "You",
 		},
+		{
+			to: "/settings/desktop" as To,
+			label: "Desktop app",
+			hint: "Quill for Mac and Windows",
+			icon: "server",
+			group: "You",
+		},
 		...(me.role !== "kid"
 			? [
 					{

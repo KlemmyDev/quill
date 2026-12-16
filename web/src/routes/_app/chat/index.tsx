@@ -109,6 +109,7 @@ function NewChat() {
 	const [error, setError] = useState<string | null>(null);
 	const [draft, setDraft] = useState("");
 	const [tools, setTools] = useState<string[]>([]);
+	const [folders, setFolders] = useState<string[]>([]);
 	// A new chat starts on the model picked last time.
 	const [model, setModelState] = useState(() =>
 		typeof localStorage === "undefined"
@@ -140,10 +141,11 @@ function NewChat() {
 		try {
 			let chat = await api.createChat();
 			// Connectors and a model picked before the first message come with it.
-			if (tools.length || model)
+			if (tools.length || model || folders.length)
 				chat = await api.updateChat(chat.id, {
 					...(tools.length ? { tools } : {}),
 					...(model ? { model } : {}),
+					...(folders.length ? { folders } : {}),
 				});
 			qc.setQueryData(["chat", chat.id], {
 				chat,
@@ -214,6 +216,7 @@ function NewChat() {
 						<Composer
 							tools={{ on: tools, onChange: setTools }}
 							model={{ value: model, onChange: setModel }}
+							folders={kid ? undefined : { on: folders, onChange: setFolders }}
 							key={draft}
 							initialText={draft}
 							big

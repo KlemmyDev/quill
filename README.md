@@ -172,10 +172,41 @@ Connection…** (⌘⇧K).
     - It won't apply over uncommitted changes, or while you're on another branch.
     - The commit carries your own git name.
     - Removing the project never deletes the folder.
+  - **Chats can work in folders**, like a coding assistant in a terminal.
+    Press the folder button in the message box and pick up to 5 folders.
+    Quill lists, reads and searches them straight away, and shows a card to
+    approve before it edits a file, writes one or runs a command (2-minute
+    limit). Paths can't leave the folders, including through symlinks, and
+    `.git` is never changed. Kids don't get the folder button.
+    - Approval cards show a diff for edits and the exact command for runs,
+      and can always allow edits, new files or commands for that chat.
+    - The **Changes** button opens a side panel: each folder's git changes
+      as diffs, with per-file Undo and "Commit all"; and the commands
+      Quill ran, with their output.
+    - Type `/` for commands: `/test`, `/review`, `/explain`, `/fix`,
+      `/commit`, `/notes`, plus the folder's own from `.quill/commands/*.md`
+      (or `.claude/commands/*.md`).
+    - Project notes in `QUILL.md` (or `CLAUDE.md`/`AGENTS.md`) are read on
+      every reply.
+    - Click a folder chip to open it in VS Code, Cursor, Terminal or Finder,
+      or drop a folder onto the message box to add it.
   - **Blender and Roblox Studio** are in **Settings → Connections → Add**.
     They run on the Mac while the apps are open. The Blender MCP add-on must
     be on in Blender. Any other command connector (npx, uvx) runs on the Mac
     too, using your login shell's PATH.
+
+In both modes:
+
+- **Quick Ask:** ⌥Space (or ⌘⇧Space if that's taken) opens a small Quill
+  window over any app, on a new chat.
+- **Notifications:** when a reply finishes or Quill needs your OK while the
+  app is behind other windows, with a count on the Dock icon. Waiting chats
+  show "Needs you" in the chats list.
+- The window reopens where you left it.
+
+**Getting the app:** an admin uploads the build in **Settings → Desktop app**
+on the home Quill; everyone downloads it from there. The app checks that page
+daily (and from **Quill → Check for Updates…**) and offers newer versions.
 
 To build it, run `scripts/build-desktop.sh` on a Mac. It makes
 `desktop/release/Quill-<version>-arm64.dmg`. The app isn't signed by Apple, so

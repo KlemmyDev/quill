@@ -25,27 +25,31 @@ export function ConnIcon({
 	const home = /home assistant/i.test(name ?? "");
 	const hub = /home hub/i.test(name ?? "");
 	const path =
-		kind === "proxmox"
-			? "M4 5h16v5H4zM4 14h16v5H4zM8 7.5h.01M8 16.5h.01"
-			: kind === "github"
-				? "M8 6l-6 6 6 6M16 6l6 6-6 6"
-				: hub
-					? "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h3M8 17h6"
-					: home
-						? "M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5"
-						: kind === "mcp_stdio"
-							? "M4 17l6-5-6-5M12 19h8"
-							: "M9 7V3M15 7V3M7 7h10v4a5 5 0 01-10 0zM12 16v5";
+		kind === "folders"
+			? "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+			: kind === "proxmox"
+				? "M4 5h16v5H4zM4 14h16v5H4zM8 7.5h.01M8 16.5h.01"
+				: kind === "github"
+					? "M8 6l-6 6 6 6M16 6l6 6-6 6"
+					: hub
+						? "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h3M8 17h6"
+						: home
+							? "M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5"
+							: kind === "mcp_stdio"
+								? "M4 17l6-5-6-5M12 19h8"
+								: "M9 7V3M15 7V3M7 7h10v4a5 5 0 01-10 0zM12 16v5";
 	const bg =
-		kind === "proxmox"
-			? "var(--q-c-e7612a)"
-			: kind === "github"
-				? C.rail
-				: hub
-					? "var(--q-c-2f9e63)"
-					: home
-						? "var(--q-c-1f8fd6)"
-						: "var(--q-c-5b5bd6)";
+		kind === "folders"
+			? "var(--q-c-c9851a)"
+			: kind === "proxmox"
+				? "var(--q-c-e7612a)"
+				: kind === "github"
+					? C.rail
+					: hub
+						? "var(--q-c-2f9e63)"
+						: home
+							? "var(--q-c-1f8fd6)"
+							: "var(--q-c-5b5bd6)";
 	return (
 		<span
 			aria-hidden="true"
@@ -313,46 +317,54 @@ export function ApprovalCard({
 			<div style={{ display: "flex", alignItems: "center", gap: 10 }}>
 				<ConnIcon kind={a.kind} name={a.connector} size={28} />
 				<div style={{ fontWeight: 600, fontSize: 15.5 }}>
-					Quill wants to use {a.connector}
+					{a.kind === "folders"
+						? folderTitle(a)
+						: `Quill wants to use ${a.connector}`}
 				</div>
 			</div>
-			<div style={{ marginTop: 10, fontSize: 15 }}>
-				<code
-					style={{
-						fontFamily: C.mono,
-						fontSize: 13.5,
-						background: "var(--q-c-ffffff)",
-						border: "1px solid var(--q-c-f3dcb8)",
-						borderRadius: 8,
-						padding: "2px 8px",
-					}}
-				>
-					{a.tool}
-				</code>
-				{args.length > 0 && (
-					<span style={{ color: C.ink2 }}>
-						{" "}
-						·{" "}
-						{args
-							.map(
-								([k, v]) =>
-									`${k} ${typeof v === "string" ? v : JSON.stringify(v)}`,
-							)
-							.join(", ")}
-					</span>
-				)}
-			</div>
-			{a.description && (
-				<p
-					style={{
-						margin: "8px 0 0",
-						fontSize: 14,
-						color: C.ink2,
-						lineHeight: 1.45,
-					}}
-				>
-					{a.description}
-				</p>
+			{a.kind === "folders" ? (
+				<FolderPreview a={a} />
+			) : (
+				<>
+					<div style={{ marginTop: 10, fontSize: 15 }}>
+						<code
+							style={{
+								fontFamily: C.mono,
+								fontSize: 13.5,
+								background: "var(--q-c-ffffff)",
+								border: "1px solid var(--q-c-f3dcb8)",
+								borderRadius: 8,
+								padding: "2px 8px",
+							}}
+						>
+							{a.tool}
+						</code>
+						{args.length > 0 && (
+							<span style={{ color: C.ink2 }}>
+								{" "}
+								·{" "}
+								{args
+									.map(
+										([k, v]) =>
+											`${k} ${typeof v === "string" ? v : JSON.stringify(v)}`,
+									)
+									.join(", ")}
+							</span>
+						)}
+					</div>
+					{a.description && (
+						<p
+							style={{
+								margin: "8px 0 0",
+								fontSize: 14,
+								color: C.ink2,
+								lineHeight: 1.45,
+							}}
+						>
+							{a.description}
+						</p>
+					)}
+				</>
 			)}
 			<div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
 				<button
@@ -372,7 +384,9 @@ export function ApprovalCard({
 						onClick={() => answer(true, true)}
 						style={approveBtn(false)}
 					>
-						Always allow {a.tool.replace(/_/g, " ")}
+						{a.kind === "folders"
+							? `Always allow ${FOLDER_ALWAYS[a.tool] ?? a.tool.replace(/_/g, " ")} in this chat`
+							: `Always allow ${a.tool.replace(/_/g, " ")}`}
 					</button>
 				)}
 				<button
@@ -762,5 +776,96 @@ export function Toggle({
 		>
 			<Switch on={on} />
 		</button>
+	);
+}
+
+const FOLDER_ALWAYS: Record<string, string> = {
+	edit_file: "edits",
+	write_file: "new files",
+	run_command: "commands",
+};
+
+function folderTitle(a: ApprovalAsk): string {
+	const path = String(a.args?.path ?? "");
+	if (a.tool === "edit_file") return `Quill wants to edit ${path}`;
+	if (a.tool === "write_file") return `Quill wants to write ${path}`;
+	if (a.tool === "run_command") return "Quill wants to run a command";
+	return `Quill wants to use ${a.tool.replace(/_/g, " ")}`;
+}
+
+const MAX_PREVIEW = 60;
+
+/** What a folder step will do: a diff, a new file, or the command. */
+function FolderPreview({ a }: { a: ApprovalAsk }) {
+	const str = (k: string) => String(a.args?.[k] ?? "");
+	let lines: { sign: "-" | "+" | "$" | " "; text: string }[] = [];
+	if (a.tool === "edit_file") {
+		lines = [
+			...str("old_text")
+				.split("\n")
+				.map((text) => ({ sign: "-" as const, text })),
+			...str("new_text")
+				.split("\n")
+				.map((text) => ({ sign: "+" as const, text })),
+		];
+	} else if (a.tool === "write_file") {
+		lines = str("content")
+			.split("\n")
+			.map((text) => ({ sign: "+" as const, text }));
+	} else if (a.tool === "run_command") {
+		lines = [{ sign: "$", text: str("command") }];
+		if (a.args?.cwd) lines.push({ sign: " ", text: `in ${str("cwd")}` });
+	}
+	const more = lines.length - MAX_PREVIEW;
+	return (
+		<pre
+			title="What will change"
+			style={{
+				margin: "10px 0 0",
+				padding: "8px 0",
+				maxHeight: 320,
+				overflow: "auto",
+				borderRadius: 10,
+				background: "var(--q-c-ffffff)",
+				border: "1px solid var(--q-c-f3dcb8)",
+				fontFamily: C.mono,
+				fontSize: 13,
+				lineHeight: 1.5,
+			}}
+		>
+			{lines.slice(0, MAX_PREVIEW).map((l, i) => (
+				<div
+					// biome-ignore lint/suspicious/noArrayIndexKey: lines have no ids
+					key={i}
+					style={{
+						padding: "0 12px",
+						whiteSpace: "pre-wrap",
+						wordBreak: "break-word",
+						background:
+							l.sign === "-"
+								? "var(--q-c-fde8e6)"
+								: l.sign === "+"
+									? "var(--q-c-e6f6ec)"
+									: undefined,
+						color:
+							l.sign === "-"
+								? "var(--q-c-b42318)"
+								: l.sign === "+"
+									? "var(--q-c-1e7a46)"
+									: C.ink,
+					}}
+				>
+					<span aria-hidden="true" style={{ opacity: 0.6, marginRight: 8 }}>
+						{l.sign}
+					</span>
+					{l.text || " "}
+				</div>
+			))}
+			{more > 0 && (
+				<div style={{ padding: "0 12px", color: C.quiet }}>
+					… {more} more lines
+				</div>
+			)}
+		</pre>
 	);
 }
