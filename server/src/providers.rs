@@ -92,6 +92,9 @@ pub struct Provider {
 /// What the API said about one model.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct ModelInfo {
+    /// The API's own display name ("Claude Sonnet 5.5"), kept when an API is saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ctx: Option<i64>,
     /// US dollars per million tokens.
@@ -337,7 +340,7 @@ fn parse_models(v: &Value) -> Vec<Offered> {
                 .map(|a| a.iter().filter_map(|e| e.as_str().map(str::to_string)).collect())
                 .unwrap_or_default();
             let name = m["name"].as_str().filter(|n| *n != id).map(str::to_string);
-            Some(Offered { id, name, info: ModelInfo { ctx, input_price, output_price, efforts } })
+            Some(Offered { id, name, info: ModelInfo { name: None, ctx, input_price, output_price, efforts } })
         })
         .collect();
     out.sort_by_key(|a| a.id.to_lowercase());
@@ -683,7 +686,7 @@ mod tests {
         let m = parse_models(&v);
         assert_eq!(m.len(), 1, "image models aren't offered in chats");
         assert_eq!(m[0].name.as_deref(), Some("Claude Sonnet 5.5"));
-        assert_eq!(m[0].info, ModelInfo { ctx: Some(1000000), input_price: Some(2.0), output_price: Some(10.0), efforts: vec!["low".into(), "medium".into(), "high".into(), "xhigh".into(), "max".into()] });
+        assert_eq!(m[0].info, ModelInfo { name: None, ctx: Some(1000000), input_price: Some(2.0), output_price: Some(10.0), efforts: vec!["low".into(), "medium".into(), "high".into(), "xhigh".into(), "max".into()] });
     }
 
     #[test]

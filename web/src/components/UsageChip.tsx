@@ -6,6 +6,7 @@ import {
 	findRef,
 	type Meter,
 	type Mine,
+	modelName,
 	type Provider,
 	providersApi,
 	source,
@@ -257,7 +258,9 @@ export function UsageChip({ value, busy }: { value: string; busy?: boolean }) {
 				<span
 					style={{ fontWeight: 600, fontSize: 14.5, color: C.ink, flex: 1 }}
 				>
-					{found ? found.model : "Home server"}
+					{found
+						? modelName(found.model, found.provider.model_info[found.model])
+						: "Home server"}
 				</span>
 				<SourceChip label={label} cloud={cloud} />
 			</div>
