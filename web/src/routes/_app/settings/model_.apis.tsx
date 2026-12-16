@@ -8,6 +8,7 @@ import {
 	type Kind,
 	type Live,
 	type ModelInfo,
+	modelName,
 	type Offered,
 	PRESETS,
 	type Provider,
@@ -250,7 +251,7 @@ function ProviderCard({
 					<p style={{ ...quiet, marginTop: 4 }}>
 						{p.models.length === 0
 							? "No models picked yet, so it isn't offered in chats."
-							: `Offers ${p.models.join(", ")}`}
+							: `Offers ${p.models.map((m) => modelName(m, p.model_info[m])).join(", ")}`}
 					</p>
 					{p.kid_daily_tokens != null && (
 						<p style={{ ...quiet, marginTop: 2 }}>
@@ -929,21 +930,17 @@ function Editor({
 										onChange={() => toggle(o.id)}
 									/>
 									<span style={{ flex: 1, minWidth: 0 }}>
-										<span
-											style={{
-												display: "block",
-												fontFamily: C.mono,
-												fontSize: 13,
-												wordBreak: "break-all",
-											}}
-										>
-											{o.id}
+										<span style={{ display: "block", fontSize: 14 }}>
+											{modelName(o.id, o)}
 										</span>
-										{(o.name || cost) && (
-											<span style={{ ...quiet, fontSize: 12 }}>
-												{[o.name, cost].filter(Boolean).join(" · ")}
+										<span style={{ ...quiet, fontSize: 12 }}>
+											<span
+												style={{ fontFamily: C.mono, wordBreak: "break-all" }}
+											>
+												{o.id}
 											</span>
-										)}
+											{cost && ` · ${cost}`}
+										</span>
 									</span>
 									{o.ctx ? (
 										<span style={{ ...quiet, fontSize: 12 }}>

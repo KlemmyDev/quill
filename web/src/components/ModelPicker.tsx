@@ -2,7 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useEscape, usePresence } from "#/lib/motion";
-import { findRef, modelRef, providersApi, source } from "#/lib/providers";
+import {
+	findRef,
+	modelName,
+	modelRef,
+	providersApi,
+	source,
+} from "#/lib/providers";
 import { C } from "./shell";
 
 /** Where a model runs: "Local", "OpenCode", "OpenRouter"… Cloud ones are orange. */
@@ -70,7 +76,9 @@ export function ModelPicker({
 	const offered = (q.data ?? []).filter((p) => p.models.length > 0);
 	if (offered.length === 0) return null;
 	const current = findRef(q.data, value);
-	const label = current ? current.model : "Home server";
+	const label = current
+		? modelName(current.model, current.provider.model_info[current.model])
+		: "Home server";
 
 	function pick(ref: string) {
 		onChange(ref);
@@ -236,7 +244,7 @@ export function ModelPicker({
 				...p.models.map((m) =>
 					row(
 						modelRef(p, m),
-						m,
+						modelName(m, p.model_info[m]),
 						p.local ? "On your network" : "Leaves your network",
 						source(p),
 						!p.local,

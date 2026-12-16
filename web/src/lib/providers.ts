@@ -4,6 +4,8 @@ export type Kind = "openai" | "opencode" | "openrouter";
 
 /** What the API said about one model. */
 export interface ModelInfo {
+	/** The API's own display name, if it gave one. */
+	name?: string;
 	ctx?: number;
 	/** US dollars per million tokens. */
 	input_price?: number;
@@ -223,4 +225,79 @@ export function tokens(n: number | null | undefined) {
 	if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
 	if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
 	return String(n);
+}
+
+const WORDS: Record<string, string> = {
+	ai: "AI",
+	deepseek: "DeepSeek",
+	glm: "GLM",
+	gpt: "GPT",
+	it: "IT",
+	llava: "LLaVA",
+	minimax: "MiniMax",
+	moe: "MoE",
+	openai: "OpenAI",
+	oss: "OSS",
+	qwq: "QwQ",
+	vl: "VL",
+};
+
+function word(t: string) {
+	const known = WORDS[t.toLowerCase()];
+	if (known) return known;
+	// Sizes and active parameters: 30b → 30B, 128k → 128K, a3b → A3B.
+	if (/^[a-z]?\d+(\.\d+)?[bkmt]$/i.test(t)) return t.toUpperCase();
+	if (/^\d/.test(t)) return t;
+	return t[0].toUpperCase() + t.slice(1);
+}
+
+/**
+ * A model ID as people would write it: "claude-sonnet-5-5" → "Claude Sonnet
+ * 5.5", "openai/gpt-5.1-codex" → "GPT-5.1 Codex", "qwen3-coder-30b-a3b" →
+ * "Qwen3 Coder 30B A3B", "llama3.2:3b" → "Llama3.2 3B".
+ */
+export function prettyModel(id: string) {
+	let s = id.split("/").pop() || id;
+	s = s.replace(/\.gguf$/i, "");
+	let tag = "";
+	const colon = s.indexOf(":");
+	if (colon > 0) {
+		tag = s.slice(colon + 1);
+		s = s.slice(0, colon);
+	}
+	let quant = "";
+	const q = s.match(/[-_.]((?:i?q\d+(?:_[a-z0-9]+)*)|bf16|fp16|f16|fp8)$/i);
+	if (q?.index != null) {
+		quant = q[1].toUpperCase();
+		s = s.slice(0, q.index);
+	}
+	// Keep dates whole: 2024-08-06 (with non-breaking hyphens).
+	s = s.replace(/(\d{4})[-_](\d{2})[-_](\d{2})/g, "$1\u2011$2\u2011$3");
+	const raw = s.split(/[-_\s]+/).filter(Boolean);
+	// "5-5" is version 5.5; dates and long numbers stay apart.
+	const parts: string[] = [];
+	for (const t of raw) {
+		const prev = parts[parts.length - 1];
+		if (prev && /^\d{1,2}$/.test(t) && /^\d{1,2}(\.\d{1,2})*$/.test(prev))
+			parts[parts.length - 1] = `${prev}.${t}`;
+		else parts.push(t);
+	}
+	let out = "";
+	for (const t of parts.map(word)) {
+		if (!out) out = t;
+		else if (out.endsWith("GPT") && /^\d/.test(t)) out += `-${t}`;
+		else out += ` ${t}`;
+	}
+	if (tag === "free") out += " (free)";
+	else if (tag && tag !== "latest")
+		out += ` ${tag.split(/[-_]/).map(word).join(" ")}`;
+	if (quant) out += ` ${quant}`;
+	return out || id;
+}
+
+/** The name to show for a model: the API's own, or a tidied ID. */
+export function modelName(id: string, info?: ModelInfo) {
+	// OpenRouter writes "Anthropic: Claude Sonnet 5.5".
+	const n = info?.name?.replace(/^[^:]{1,30}:\s+/, "").trim();
+	return n || prettyModel(id);
 }

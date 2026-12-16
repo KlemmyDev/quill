@@ -82,7 +82,7 @@ async fn model_info(s: &AppState, c: &Clean, key: &str, old: &str) -> String {
     let mut known: std::collections::HashMap<String, ModelInfo> = serde_json::from_str(old).unwrap_or_default();
     if let Ok(list) = providers::fetch_models(&s.http, c.kind, &c.base_url, key).await {
         for o in list {
-            known.insert(o.id, o.info);
+            known.insert(o.id, ModelInfo { name: o.name, ..o.info });
         }
     }
     known.retain(|k, _| c.models.contains(k));
