@@ -295,6 +295,10 @@ pub enum RadioEvent {
     SendFailed { id: u64, code: u8 },
     /// The other radio acknowledged a message.
     Confirmed { ack: u32 },
+    /// The radio answered the hello: it's ready, with this name and public key.
+    Ready { name: String, public_key: String },
+    /// The radio isn't reachable; the thread keeps retrying.
+    Down { problem: String },
 }
 
 /// The reply a command waits for. The radio answers commands in order, so
@@ -384,6 +388,7 @@ impl Bridge {
             Event::SelfInfo { public_key, name } => {
                 self.ready = true;
                 tracing::info!("mesh: radio \"{name}\" is ready, public key {}", hex::encode(public_key));
+                self.inbox.push(RadioEvent::Ready { name, public_key: hex::encode(public_key) });
                 Vec::new()
             }
             Event::DeviceInfo { firmware } => {
@@ -493,7 +498,12 @@ pub fn spawn(device: PathBuf, deliver: impl FnMut(RadioEvent) + Send + 'static) 
                 }
                 Err(e) => format!("can't open {path}: {e}"),
             };
-            // Say each problem once, not every few seconds.
+            // Say each problem once, not every few seconds; a working
+            // session in between makes it worth saying again.
+            if bridge.ready() {
+                last_problem = None;
+            }
+            deliver(RadioEvent::Down { problem: problem.clone() });
             if last_problem.as_deref() != Some(problem.as_str()) {
                 tracing::warn!("mesh: {problem}; retrying every {}s", REOPEN_EVERY.as_secs());
                 last_problem = Some(problem);
@@ -691,8 +701,9 @@ mod tests {
         let end = run_session(&mut port, &mut b, &out_rx, &mut |dm| got.push(dm)).unwrap_err();
         assert_eq!(end.kind(), io::ErrorKind::UnexpectedEof);
         assert!(b.ready());
-        assert_eq!(got.len(), 1);
-        assert!(matches!(&got[0], RadioEvent::Dm(dm) if dm.text == "ping"));
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0], RadioEvent::Ready { name: "Quill".into(), public_key: "5a".repeat(32) });
+        assert!(matches!(&got[1], RadioEvent::Dm(dm) if dm.text == "ping"));
 
         // The hello, one fetch per queued item, and the outbox once the radio is ready.
         let mut expected = Vec::new();

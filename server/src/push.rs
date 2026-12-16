@@ -151,6 +151,19 @@ pub async fn reply_ready(s: AppState, user_id: String, chat_id: String, reply: S
     send_to_user(&s, &user_id, &note).await;
 }
 
+/// Part of a mesh answer stayed behind (held for MORE, lost, or over the
+/// day's limit): the whole answer is in the chat. Sent even while Quill is
+/// open somewhere, since the person is probably on the radio, not the app.
+pub async fn mesh_held(s: &AppState, user_id: &str, chat_id: &str) {
+    let note = Note {
+        title: "Full answer from the mesh is ready".into(),
+        body: "Only part of it went over the radio. The whole answer is in the chat.".into(),
+        url: format!("/chat/{chat_id}"),
+        tag: format!("mesh-{chat_id}"),
+    };
+    send_to_user(s, user_id, &note).await;
+}
+
 /// Send to every device this person turned notifications on for. Devices
 /// the push service says are gone are forgotten. Returns how many got it.
 pub async fn send_to_user(s: &AppState, user_id: &str, note: &Note) -> usize {

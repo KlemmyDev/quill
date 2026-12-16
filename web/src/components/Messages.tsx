@@ -19,6 +19,7 @@ import { RichText } from "./Artifacts";
 import { AskCard } from "./AskCard";
 import { ApprovalCard, ToolSteps } from "./Connectors";
 import { MemoryChips } from "./MemoryChips";
+import { MeshIcon, parseMeshSent } from "./MeshRadio";
 import { attachmentDetail, C, FileChip, Icon, SentPicture } from "./shell";
 
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
@@ -181,6 +182,7 @@ export function CarriedSummary({ m }: { m: Message }) {
 export function AssistantMessage({
 	m,
 	onRetry,
+	onExpand,
 	followUps,
 	onFollowUp,
 	onAnswer,
@@ -188,6 +190,8 @@ export function AssistantMessage({
 }: {
 	m: Message;
 	onRetry?: () => void;
+	/** For the newest reply sent over the mesh: ask again here, in full. */
+	onExpand?: () => void;
 	/** Set while this reply's questions can still be answered. */
 	onAnswer?: (text: string) => void;
 	/** The person's message after this reply, to show what they picked. */
@@ -212,6 +216,7 @@ export function AssistantMessage({
 				/>
 			)}
 			<MemoryChips learned={learnedMemories(m)} where="bottom" />
+			<MeshNote raw={m.mesh_sent} onExpand={onExpand} />
 			{m.status === "stopped" && (
 				<p style={{ margin: "8px 0 0", fontSize: 13, color: C.quiet }}>
 					You stopped this reply.
@@ -276,6 +281,61 @@ export function AssistantMessage({
 						))}
 					</div>
 				)}
+		</div>
+	);
+}
+
+/** "Sent over the mesh radio", how much of it went, and Expand. */
+function MeshNote({
+	raw,
+	onExpand,
+}: {
+	raw: string | null | undefined;
+	onExpand?: () => void;
+}) {
+	const sent = parseMeshSent(raw);
+	if (!sent) return null;
+	const whole = sent.sent >= sent.parts;
+	const text = whole
+		? sent.parts === 1
+			? "Sent over the mesh radio"
+			: `Sent over the mesh radio in ${sent.parts} parts`
+		: sent.sent === 0
+			? "This didn't go over the mesh radio. The whole answer is here."
+			: `${sent.sent} of ${sent.parts} parts went over the mesh radio. The whole answer is here.`;
+	return (
+		<div
+			style={{
+				display: "flex",
+				alignItems: "center",
+				gap: 8,
+				flexWrap: "wrap",
+				marginTop: 10,
+				fontSize: 13,
+				color: C.quiet,
+			}}
+		>
+			<MeshIcon />
+			<span>{text}</span>
+			{onExpand && (
+				<button
+					type="button"
+					className="q-btn q-chip"
+					onClick={onExpand}
+					style={{
+						border: `1px solid ${C.line2}`,
+						background: "var(--q-c-ffffff)",
+						borderRadius: 999,
+						padding: "0 12px",
+						minHeight: 32,
+						fontSize: 13,
+						color: C.ink,
+						cursor: "pointer",
+					}}
+				>
+					Expand
+				</button>
+			)}
 		</div>
 	);
 }

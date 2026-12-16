@@ -392,6 +392,8 @@ pub struct Chat {
     pub updated_at: i64,
     /// JSON list of connector ids switched on in this chat.
     pub tools: String,
+    /// Started from a MeshCore radio.
+    pub via_mesh: bool,
     /// Another API's model this chat uses ("<provider id>:<model id>");
     /// None = the home server.
     pub model_ref: Option<String>,
@@ -417,6 +419,8 @@ pub struct Message {
     pub learned: Option<String>,
     /// JSON list of connector steps behind this reply.
     pub steps: Option<String>,
+    /// For a reply sent over a MeshCore radio: JSON {"parts", "sent"}.
+    pub mesh_sent: Option<String>,
 }
 
 pub async fn list_chats(db: &SqlitePool, user_id: &str, q: Option<&str>) -> sqlx::Result<Vec<Chat>> {

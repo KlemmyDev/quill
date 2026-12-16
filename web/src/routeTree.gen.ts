@@ -26,6 +26,7 @@ import { Route as AppCodeHistoryRouteImport } from './routes/_app/code/history'
 import { Route as AppSettingsAccountRouteImport } from './routes/_app/settings/account'
 import { Route as AppSettingsFamilyRouteImport } from './routes/_app/settings/family'
 import { Route as AppSettingsMemoryRouteImport } from './routes/_app/settings/memory'
+import { Route as AppSettingsMeshRouteImport } from './routes/_app/settings/mesh'
 import { Route as AppSettingsModelRouteImport } from './routes/_app/settings/model'
 import { Route as AppSettingsServerRouteImport } from './routes/_app/settings/server'
 import { Route as AppSettingsStatusRouteImport } from './routes/_app/settings/status'
@@ -128,6 +129,11 @@ const AppSettingsFamilyRoute = AppSettingsFamilyRouteImport.update({
 const AppSettingsMemoryRoute = AppSettingsMemoryRouteImport.update({
   id: '/memory',
   path: '/memory',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsMeshRoute = AppSettingsMeshRouteImport.update({
+  id: '/mesh',
+  path: '/mesh',
   getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppSettingsModelRoute = AppSettingsModelRouteImport.update({
@@ -244,6 +250,7 @@ export interface FileRoutesByFullPath {
   '/settings/account': typeof AppSettingsAccountRoute
   '/settings/family': typeof AppSettingsFamilyRoute
   '/settings/memory': typeof AppSettingsMemoryRoute
+  '/settings/mesh': typeof AppSettingsMeshRoute
   '/settings/model': typeof AppSettingsModelRoute
   '/settings/server': typeof AppSettingsServerRoute
   '/settings/status': typeof AppSettingsStatusRoute
@@ -280,6 +287,7 @@ export interface FileRoutesByTo {
   '/settings/account': typeof AppSettingsAccountRoute
   '/settings/family': typeof AppSettingsFamilyRoute
   '/settings/memory': typeof AppSettingsMemoryRoute
+  '/settings/mesh': typeof AppSettingsMeshRoute
   '/settings/model': typeof AppSettingsModelRoute
   '/settings/server': typeof AppSettingsServerRoute
   '/settings/status': typeof AppSettingsStatusRoute
@@ -319,6 +327,7 @@ export interface FileRoutesById {
   '/_app/settings/account': typeof AppSettingsAccountRoute
   '/_app/settings/family': typeof AppSettingsFamilyRoute
   '/_app/settings/memory': typeof AppSettingsMemoryRoute
+  '/_app/settings/mesh': typeof AppSettingsMeshRoute
   '/_app/settings/model': typeof AppSettingsModelRoute
   '/_app/settings/server': typeof AppSettingsServerRoute
   '/_app/settings/status': typeof AppSettingsStatusRoute
@@ -358,6 +367,7 @@ export interface FileRouteTypes {
     | '/settings/account'
     | '/settings/family'
     | '/settings/memory'
+    | '/settings/mesh'
     | '/settings/model'
     | '/settings/server'
     | '/settings/status'
@@ -394,6 +404,7 @@ export interface FileRouteTypes {
     | '/settings/account'
     | '/settings/family'
     | '/settings/memory'
+    | '/settings/mesh'
     | '/settings/model'
     | '/settings/server'
     | '/settings/status'
@@ -432,6 +443,7 @@ export interface FileRouteTypes {
     | '/_app/settings/account'
     | '/_app/settings/family'
     | '/_app/settings/memory'
+    | '/_app/settings/mesh'
     | '/_app/settings/model'
     | '/_app/settings/server'
     | '/_app/settings/status'
@@ -584,6 +596,13 @@ declare module '@tanstack/react-router' {
       path: '/memory'
       fullPath: '/settings/memory'
       preLoaderRoute: typeof AppSettingsMemoryRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/mesh': {
+      id: '/_app/settings/mesh'
+      path: '/mesh'
+      fullPath: '/settings/mesh'
+      preLoaderRoute: typeof AppSettingsMeshRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/settings/model': {
@@ -739,6 +758,7 @@ interface AppSettingsRouteChildren {
   AppSettingsAccountRoute: typeof AppSettingsAccountRoute
   AppSettingsFamilyRoute: typeof AppSettingsFamilyRoute
   AppSettingsMemoryRoute: typeof AppSettingsMemoryRoute
+  AppSettingsMeshRoute: typeof AppSettingsMeshRoute
   AppSettingsModelRoute: typeof AppSettingsModelRoute
   AppSettingsServerRoute: typeof AppSettingsServerRoute
   AppSettingsStatusRoute: typeof AppSettingsStatusRoute
@@ -760,6 +780,7 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsAccountRoute: AppSettingsAccountRoute,
   AppSettingsFamilyRoute: AppSettingsFamilyRoute,
   AppSettingsMemoryRoute: AppSettingsMemoryRoute,
+  AppSettingsMeshRoute: AppSettingsMeshRoute,
   AppSettingsModelRoute: AppSettingsModelRoute,
   AppSettingsServerRoute: AppSettingsServerRoute,
   AppSettingsStatusRoute: AppSettingsStatusRoute,

@@ -7,6 +7,7 @@
 pub mod courier;
 pub mod radio;
 pub mod service;
+pub mod settings;
 pub mod shape;
 
 use std::path::PathBuf;

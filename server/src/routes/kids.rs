@@ -88,13 +88,14 @@ pub struct KidChat {
     updated_at: i64,
     noticed: bool,
     made: bool,
+    via_mesh: bool,
 }
 
 /// GET /kids/{id}/chats
 pub async fn chats(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>) -> AppResult<Json<Value>> {
     let kid = kid_you_look_after(&s, &who, &id).await?;
     let rows: Vec<KidChat> = sqlx::query_as(
-        "SELECT c.id, c.title, c.updated_at,
+        "SELECT c.id, c.title, c.updated_at, c.via_mesh,
                 EXISTS(SELECT 1 FROM kid_notices n WHERE n.chat_id = c.id AND n.resolved_at IS NULL) AS noticed,
                 EXISTS(SELECT 1 FROM artifacts a WHERE a.chat_id = c.id) AS made
          FROM chats c WHERE c.user_id = ? AND c.title != 'New chat' ORDER BY c.updated_at DESC LIMIT 200",

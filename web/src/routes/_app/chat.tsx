@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ConfirmDialog, PromptDialog } from "#/components/Dialog";
+import { MeshIcon } from "#/components/MeshRadio";
 import {
 	C,
 	Icon,
@@ -414,6 +415,16 @@ function ChatRow({ chat }: { chat: Chat }) {
 				>
 					{chat.title}
 				</span>
+				{chat.via_mesh && (
+					<span
+						role="img"
+						aria-label="Started on the mesh radio"
+						title="Started on the mesh radio"
+						style={{ alignSelf: "center", display: "grid", flex: "none" }}
+					>
+						<MeshIcon />
+					</span>
+				)}
 				{readBy?.length ? (
 					<span
 						role="img"
