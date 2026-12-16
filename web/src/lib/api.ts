@@ -26,6 +26,8 @@ export interface Chat {
 	updated_at: number;
 	/** JSON list of connector ids switched on in this chat. */
 	tools?: string;
+	/** Started from a MeshCore radio. */
+	via_mesh?: boolean;
 }
 
 export interface Message {
@@ -45,6 +47,8 @@ export interface Message {
 	attachments: string | null;
 	/** JSON list of connector steps behind this reply. */
 	steps?: string | null;
+	/** For a reply sent over a MeshCore radio: JSON {"parts", "sent"}. */
+	mesh_sent?: string | null;
 }
 
 export interface Attachment {

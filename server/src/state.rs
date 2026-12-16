@@ -29,6 +29,8 @@ pub struct AppState {
     /// MeshChats: a radio is configured, and the codes that link radios to people.
     pub mesh_on: bool,
     pub mesh_codes: Arc<crate::mesh::LinkCodes>,
+    /// What the mesh radio is doing, for the admin page.
+    pub mesh_status: Arc<std::sync::Mutex<crate::mesh::settings::RadioStatus>>,
     /// What the model server last said one chat can hold: (address, size, when).
     ctx_seen: Arc<Mutex<Option<(String, Option<i64>, Instant)>>>,
 }
@@ -55,6 +57,7 @@ impl AppState {
             approvals: Arc::new(Mutex::new(HashMap::new())),
             mesh_on,
             mesh_codes: Arc::default(),
+            mesh_status: Arc::default(),
             ctx_seen: Arc::new(Mutex::new(None)),
         })
     }

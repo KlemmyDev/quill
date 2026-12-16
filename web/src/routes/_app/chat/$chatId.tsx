@@ -38,6 +38,9 @@ import {
 } from "#/lib/streams";
 import { isEarlyReader } from "#/lib/voice";
 
+/** What Expand asks, from the app, after a short answer over the mesh radio. */
+const EXPAND_ASK = "Give me the full answer to that, with all the detail.";
+
 export const Route = createFileRoute("/_app/chat/$chatId")({
 	component: ChatPage,
 });
@@ -315,6 +318,18 @@ function ChatPage() {
 											stick.current = true;
 											void startReply(qc, chatId, ask);
 										}}
+										onExpand={
+											m.mesh_sent &&
+											m.id === lastAssistant?.id &&
+											!busy &&
+											!reply &&
+											messages[messages.length - 1]?.id === m.id
+												? () => {
+														stick.current = true;
+														void startReply(qc, chatId, EXPAND_ASK);
+													}
+												: undefined
+										}
 										onAnswer={
 											m.id === lastAssistant?.id &&
 											!busy &&

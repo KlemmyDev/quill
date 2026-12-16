@@ -252,7 +252,8 @@ pub(crate) fn mesh_stop_bytes(mesh: Mesh) -> usize {
 
 /// A reply for a MeshCore message: saved to the chat like any other, returned
 /// as the model wrote it (shaping it for the radio is the caller's job).
-pub(crate) async fn generate_for_mesh(s: &AppState, user: &User, chat_id: &str, mesh: Mesh) -> Result<String, AppError> {
+/// `None` if nothing was saved.
+pub(crate) async fn generate_for_mesh(s: &AppState, user: &User, chat_id: &str, mesh: Mesh) -> Result<Option<Message>, AppError> {
     // Nobody watches these events; keep the channel drained so the reply isn't
     // taken for a closed page and stopped.
     let (tx, mut rx) = mpsc::channel::<Event>(256);
@@ -261,7 +262,7 @@ pub(crate) async fn generate_for_mesh(s: &AppState, user: &User, chat_id: &str, 
     let saved = generate(s, user, chat_id, &tx, opts).await;
     drop(tx);
     let _ = drain.await;
-    Ok(saved?.map(|m| m.content).unwrap_or_default())
+    saved
 }
 
 fn reply_stream(s: AppState, user: User, chat_id: String, user_msg: Option<Message>, title: Option<String>, opts: Opts) -> EventStream {

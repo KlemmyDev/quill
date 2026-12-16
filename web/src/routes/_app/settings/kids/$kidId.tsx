@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { Dialog, PromptDialog } from "#/components/Dialog";
+import { MeshIcon } from "#/components/MeshRadio";
 import { AssistantMessage, UserBubble } from "#/components/Messages";
 import { Avatar, C } from "#/components/shell";
 import { ApiError } from "#/lib/api";
@@ -268,6 +269,16 @@ function ChatRow({
 				>
 					{c.title}
 				</span>
+				{c.via_mesh && (
+					<span
+						role="img"
+						title="Started on the mesh radio"
+						aria-label="Started on the mesh radio"
+						style={{ display: "grid", flex: "none" }}
+					>
+						<MeshIcon />
+					</span>
+				)}
 				{c.made && (
 					<span
 						role="img"

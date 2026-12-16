@@ -87,7 +87,7 @@ impl Courier {
                     let _ = tx.send(());
                 }
             }
-            RadioEvent::Dm(_) => {}
+            RadioEvent::Dm(_) | RadioEvent::Ready { .. } | RadioEvent::Down { .. } => {}
         }
     }
 

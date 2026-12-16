@@ -27,6 +27,8 @@ export interface KidChat {
 	updated_at: number;
 	noticed: boolean;
 	made: boolean;
+	/** Started from a MeshCore radio. */
+	via_mesh?: boolean;
 }
 
 export interface KidNote {

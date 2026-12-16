@@ -3,9 +3,11 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { Switch } from "#/components/Connectors";
 import { KidHours, useKidLimits } from "#/components/KidTime";
+import { MeshLinks, useMeshLinking } from "#/components/MeshRadio";
 import { Avatar, C } from "#/components/shell";
 import { ApiError, api, type HomeworkStyle, type Limits } from "#/lib/api";
 import { type Care, kidsApi } from "#/lib/kids";
+import { kidMesh, kidMeshCode, kidMeshUnlink, setKidMesh } from "#/lib/mesh";
 import { dark, h1, light, page } from "../connections/index";
 
 export const Route = createFileRoute("/_app/settings/kids/$kidId_/limits")({
@@ -330,9 +332,80 @@ function KidLimits() {
 							/>
 						</Row>
 					</Section>
+
+					<KidMeshSection kidId={kidId} name={name} />
 				</div>
 			)}
 		</main>
+	);
+}
+
+/** Mesh radio for one kid: off until a parent turns it on; their linked radios. */
+function KidMeshSection({ kidId, name }: { kidId: string; name: string }) {
+	const qc = useQueryClient();
+	const m = useMeshLinking({
+		queryKey: ["kidMesh", kidId],
+		load: () => kidMesh(kidId),
+		getCode: () => kidMeshCode(kidId),
+		unlink: (key) => kidMeshUnlink(kidId, key),
+	});
+	const [err, setErr] = useState<string | null>(null);
+	if (!m.data?.enabled) return null;
+	const { allowed, daily_parts, links } = m.data;
+
+	async function toggle(v: boolean) {
+		setErr(null);
+		try {
+			const next = await setKidMesh(kidId, v);
+			qc.setQueryData(["kidMesh", kidId], next);
+		} catch (e) {
+			setErr(e instanceof ApiError ? e.message : "Couldn't change that.");
+		}
+	}
+
+	return (
+		<Section
+			title="Mesh radio"
+			sub={`${name} can message Quill from a MeshCore radio when there's no Wi-Fi. Their limits, hours and Quill's care apply there too, and the chats show up here. Changes in this section save right away.`}
+		>
+			<Row
+				title={`Let ${name} use the mesh radio`}
+				sub={
+					allowed
+						? `Up to ${daily_parts} short messages a day.`
+						: "Turned off. Quill ignores their radio."
+				}
+			>
+				<Toggle
+					on={allowed}
+					onChange={toggle}
+					label={`Let ${name} use the mesh radio`}
+				/>
+			</Row>
+			<div style={{ paddingTop: 8 }}>
+				<MeshLinks
+					links={links}
+					code={m.code}
+					busy={m.busy}
+					onLink={m.link}
+					onUnlink={m.remove}
+				/>
+				<p
+					style={{
+						margin: "8px 0 0",
+						fontSize: 13,
+						color: C.quiet,
+						lineHeight: 1.45,
+					}}
+				>
+					{err ??
+						m.note ??
+						(m.code
+							? `From ${name}'s radio, send this code as a direct message to the Quill node. It works once, for 10 minutes.`
+							: `Link ${name}'s radio by sending a code from it.`)}
+				</p>
+			</div>
+		</Section>
 	);
 }
 

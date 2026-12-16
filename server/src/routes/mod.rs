@@ -53,6 +53,11 @@ pub fn router(state: AppState) -> Router {
         .route("/mesh", get(mesh::get))
         .route("/mesh/code", post(mesh::code))
         .route("/mesh/links/{key}", axum::routing::delete(mesh::unlink))
+        .route("/mesh/admin", get(mesh::admin_get).put(mesh::admin_put))
+        .route("/mesh/admin/links/{key}", axum::routing::delete(mesh::admin_unlink))
+        .route("/kids/{id}/mesh", get(mesh::kid_get).put(mesh::kid_put))
+        .route("/kids/{id}/mesh/code", post(mesh::kid_code))
+        .route("/kids/{id}/mesh/links/{key}", axum::routing::delete(mesh::kid_unlink))
         .route("/auth/password", post(auth::change_password))
         .route("/auth/about", get(auth::get_about).put(auth::put_about))
         // memory notes

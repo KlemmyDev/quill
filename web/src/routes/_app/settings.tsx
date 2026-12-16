@@ -143,6 +143,13 @@ function SettingsLayout() {
 						group: "Home server",
 					},
 					{
+						to: "/settings/mesh" as To,
+						label: "Mesh radio",
+						hint: "MeshChats radio, limits, links",
+						icon: "mesh" as const,
+						group: "Home server",
+					},
+					{
 						to: "/settings/updates" as To,
 						label: "Updates",
 						hint: "New versions of Quill",
@@ -356,6 +363,12 @@ const ICONS = {
 		<>
 			<path d="M20 12a8 8 0 11-2.4-5.7" />
 			<path d="M20 4v5h-5" />
+		</>
+	),
+	mesh: (
+		<>
+			<circle cx="12" cy="12" r="1.6" />
+			<path d="M8.2 8.2a5.4 5.4 0 000 7.6M15.8 8.2a5.4 5.4 0 010 7.6M5.3 5.3a9.5 9.5 0 000 13.4M18.7 5.3a9.5 9.5 0 010 13.4" />
 		</>
 	),
 } as const;
