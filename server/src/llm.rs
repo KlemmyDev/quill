@@ -88,6 +88,8 @@ pub struct Endpoint {
     pub plain: bool,
     /// Extra headers the API wants, such as OpenCode's `x-opencode-session`.
     pub headers: Vec<(String, String)>,
+    /// The longest reply to ask for, when the model's limit is known.
+    pub max_tokens: Option<i64>,
 }
 
 fn chat_url(base_url: &str, plain: bool) -> String {
@@ -416,6 +418,8 @@ pub struct StreamRequest<'a> {
     /// own fields, which strict APIs refuse.
     pub plain: bool,
     pub headers: &'a [(String, String)],
+    /// The longest reply to ask for; None leaves it to the API.
+    pub max_tokens: Option<i64>,
 }
 
 /// Stream a chat completion, sending each piece down `tx` as it arrives.
@@ -442,6 +446,9 @@ pub async fn stream_chat(
     }
     if let Some(t) = req.temperature {
         body["temperature"] = json!(t);
+    }
+    if let Some(n) = req.max_tokens {
+        body["max_tokens"] = json!(n);
     }
     // llama-server hands chat_template_kwargs to the model's template: Qwen
     // reads enable_thinking; templates that know reasoning_effort use that.
@@ -473,6 +480,21 @@ pub async fn stream_chat(
     let resp = loop {
         attempt += 1;
         let sent = with_headers(with_key(http.post(chat_url(req.base_url, req.plain)), req.api_key), req.headers).json(&body).send().await;
+        // Another API asking Quill to slow down for a moment: wait as asked
+        // and try again (twice at most). A long wait means a used-up
+        // allowance, which waiting won't fix.
+        if let Ok(r) = &sent {
+            if req.plain && r.status() == reqwest::StatusCode::TOO_MANY_REQUESTS && attempt <= 2 {
+                if let Some(wait) = rate_wait(r.headers().get("retry-after").and_then(|v| v.to_str().ok()), attempt) {
+                    tracing::info!(attempt, ?wait, "model: the API asked to slow down; trying again");
+                    if tx.is_closed() {
+                        return Ok(());
+                    }
+                    tokio::time::sleep(wait).await;
+                    continue;
+                }
+            }
+        }
         let retry_reason = match &sent {
             Ok(r) if r.status().is_success() => None,
             Ok(r) if matches!(r.status().as_u16(), 502..=504) => Some(format!("status {}", r.status())),
@@ -491,7 +513,7 @@ pub async fn stream_chat(
                         Ok(r) => {
                             let status = r.status().as_u16();
                             let text = r.text().await.unwrap_or_default();
-                            AppError::Upstream(upstream_message(status, &text))
+                            AppError::Upstream(upstream_message(status, &text, req.plain))
                         }
                         Err(_) => AppError::Upstream("Can't reach the model right now.".into()),
                     });
@@ -539,7 +561,7 @@ pub async fn stream_chat(
             continue 'request;
         }
         tracing::warn!("model returned {status}: {text}");
-        return Err(AppError::Upstream(upstream_message(status.as_u16(), &text)));
+        return Err(AppError::Upstream(upstream_message(status.as_u16(), &text, req.plain)));
     }
     break resp;
     };
@@ -574,7 +596,47 @@ pub async fn stream_chat(
     Ok(())
 }
 
-fn upstream_message(status: u16, body: &str) -> String {
+/// How long to wait before asking again after a 429, if it's worth it: what
+/// Retry-After says when that's 20 seconds or less, else 2 seconds the first
+/// time it doesn't say.
+fn rate_wait(retry_after: Option<&str>, attempt: u32) -> Option<Duration> {
+    match retry_after.map(|v| v.trim().parse::<f64>()) {
+        Some(Ok(secs)) if (0.0..=20.0).contains(&secs) => Some(Duration::from_secs_f64(secs.max(0.5))),
+        Some(_) => None,
+        None => (attempt == 1).then(|| Duration::from_secs(2)),
+    }
+}
+
+/// Words APIs use when an allowance or balance is used up, not just busy.
+fn used_up(body: &str) -> bool {
+    let b = body.to_lowercase();
+    ["quota", "usage limit", "limit reached", "limit exceeded", "allowance", "insufficient", "credit", "balance", "billing", "subscription", "exceeded your"]
+        .iter()
+        .any(|w| b.contains(w))
+}
+
+/// A message people can act on. `plain`: another API (OpenCode, OpenRouter...),
+/// not the home server, so the advice differs.
+fn upstream_message(status: u16, body: &str, plain: bool) -> String {
+    if plain {
+        let lower = body.to_lowercase();
+        let why = server_reason(body).map(|w| format!(" It said: {w}")).unwrap_or_default();
+        return if lower.contains("context") && (lower.contains("exceed") || lower.contains("too long") || lower.contains("maximum")) {
+            "This chat is too long for this model. Start a new chat, or pick a model with more room.".into()
+        } else if lower.contains("image") && (lower.contains("not supported") || lower.contains("does not support") || lower.contains("vision")) {
+            "This model can't look at pictures. Pick one that can in the message box.".into()
+        } else if status == 401 || (status == 403 && !used_up(body)) {
+            "The API didn't accept Quill's key. An admin can fix it in Settings → Other models.".into()
+        } else if status == 402 || ((status == 429 || status == 403) && used_up(body)) {
+            format!("This API's allowance or credit is used up for now.{why} Pick Home server in the message box to keep chatting.")
+        } else if status == 429 {
+            "The API is busy and asked Quill to slow down. Try again in a minute, or pick Home server in the message box.".into()
+        } else if status >= 500 {
+            format!("The API is having trouble right now.{why} Try again soon, or pick Home server in the message box.")
+        } else {
+            format!("The API couldn't answer that.{why}")
+        };
+    }
     if body.contains("exceed") && body.contains("context") {
         "This chat is too long for the model's memory. Start a new chat.".into()
     } else if body.contains("image") && (body.contains("not supported") || body.contains("mmproj") || body.contains("multimodal")) {
@@ -940,7 +1002,7 @@ mod tests {
         assert_eq!(m.image_tokens(), 256);
         assert_eq!(vision_in_props(&json!({"modalities": {"vision": true, "audio": false}})), Some(true));
         assert_eq!(vision_in_props(&json!({"n_ctx": 4096})), None);
-        assert!(upstream_message(500, "image input is not supported - hint: you may need to provide the mmproj").contains("pictures"));
+        assert!(upstream_message(500, "image input is not supported - hint: you may need to provide the mmproj", false).contains("pictures"));
     }
 
     #[test]
@@ -961,11 +1023,32 @@ mod tests {
     fn other_errors_pass_on_the_servers_reason() {
         let body = r#"{"error":{"code":500,"message":"Conversation roles must alternate user/assistant/user/assistant/...","type":"server_error"}}"#;
         assert_eq!(
-            upstream_message(500, body),
+            upstream_message(500, body, false),
             "The model couldn't answer that. Its server said: Conversation roles must alternate user/assistant/user/assistant/..."
         );
-        assert_eq!(upstream_message(500, ""), "The model couldn't answer that.");
-        assert!(upstream_message(400, &"x".repeat(500)).ends_with('…'));
+        assert_eq!(upstream_message(500, "", false), "The model couldn't answer that.");
+        assert!(upstream_message(400, &"x".repeat(500), false).ends_with('…'));
+    }
+
+    #[test]
+    fn api_errors_say_what_to_do() {
+        let go = r#"{"error":{"message":"Rolling usage limit reached. Resets in 2h."}}"#;
+        let m = upstream_message(429, go, true);
+        assert!(m.contains("used up") && m.contains("Resets in 2h") && m.contains("Home server"));
+        assert!(upstream_message(429, "slow down", true).contains("busy"));
+        assert!(upstream_message(402, "", true).contains("used up"));
+        assert!(upstream_message(401, "", true).contains("Other models"));
+        assert!(upstream_message(400, "This model's maximum context length is 128000 tokens", true).contains("too long"));
+        assert!(upstream_message(503, "", true).contains("trouble"));
+        assert!(!upstream_message(503, "", true).contains("loading"), "not the home server's message");
+    }
+
+    #[test]
+    fn waits_only_when_worth_it() {
+        assert_eq!(rate_wait(Some("3"), 1), Some(Duration::from_secs(3)));
+        assert_eq!(rate_wait(Some("7200"), 1), None, "a used-up allowance");
+        assert_eq!(rate_wait(None, 1), Some(Duration::from_secs(2)));
+        assert_eq!(rate_wait(None, 2), None);
     }
 
     #[test]
@@ -1007,7 +1090,7 @@ pub async fn complete(
     let (tx, mut rx) = mpsc::channel::<Delta>(256);
     let (http, base_url, api_key, model) = (http.clone(), base_url.to_string(), api_key.to_string(), model.to_string());
     let task = tokio::spawn(async move {
-        stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model, messages: &messages, temperature: Some(0.2), effort: Effort::Off, plain: false, headers: &[] }, &tx).await
+        stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model, messages: &messages, temperature: Some(0.2), effort: Effort::Off, plain: false, headers: &[], max_tokens: None }, &tx).await
     });
     let mut text = String::new();
     while let Some(d) = rx.recv().await {
@@ -1061,6 +1144,9 @@ pub async fn chat_tools(http: &reqwest::Client, ep: &Endpoint, messages: &[Value
         "temperature": 0.2,
         "parallel_tool_calls": false,
     });
+    if let Some(n) = ep.max_tokens {
+        body["max_tokens"] = json!(n);
+    }
     if !ep.plain {
         body["cache_prompt"] = json!(true);
     }
@@ -1094,7 +1180,7 @@ pub async fn chat_tools(http: &reqwest::Client, ep: &Endpoint, messages: &[Value
         if text.contains("tools") && (text.contains("jinja") || text.contains("not supported")) {
             return Err(AppError::Upstream("The model server can't use tools yet. Start llama-server with --jinja.".into()));
         }
-        return Err(AppError::Upstream(upstream_message(status.as_u16(), &text)));
+        return Err(AppError::Upstream(upstream_message(status.as_u16(), &text, ep.plain)));
     }
     let v: Value = serde_json::from_str(&text).map_err(|_| AppError::Upstream("The model sent something Quill couldn't read.".into()))?;
     Ok(parse_tool_turn(&v))

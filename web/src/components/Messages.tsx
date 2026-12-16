@@ -364,10 +364,13 @@ function parseSteps(j: string): ToolStep[] {
 export function LiveMessage({
 	reply,
 	onRetry,
+	onUseHome,
 	chatId,
 }: {
 	reply: LiveReply;
 	onRetry: () => void;
+	/** The chat uses another API: switch it to the home server and try again. */
+	onUseHome?: () => void;
 	chatId: string;
 }) {
 	if (reply.phase === "error") {
@@ -421,9 +424,11 @@ export function LiveMessage({
 					</b>
 					<br />
 					<span style={{ fontSize: 15, color: C.ink3 }}>
-						{offline
-							? "It tried a few times. The model computer might be asleep or still loading. Your message is saved, so just try again in a moment."
-							: "Your message is saved, so nothing is lost."}
+						{offline && onUseHome
+							? "It couldn't reach the API. Your message is saved: try again, or use the home server for now."
+							: offline
+								? "It tried a few times. The model computer might be asleep or still loading. Your message is saved, so just try again in a moment."
+								: "Your message is saved, so nothing is lost."}
 					</span>
 					<span
 						style={{
@@ -449,7 +454,25 @@ export function LiveMessage({
 						>
 							Try again
 						</button>
-						{offline && (
+						{onUseHome && (
+							<button
+								type="button"
+								onClick={onUseHome}
+								style={{
+									border: "1px solid var(--q-c-d8d8d3)",
+									background: "var(--q-c-ffffff)",
+									color: C.ink,
+									borderRadius: 10,
+									padding: "0 16px",
+									minHeight: 40,
+									fontWeight: 600,
+									cursor: "pointer",
+								}}
+							>
+								Use Home server
+							</button>
+						)}
+						{offline && !onUseHome && (
 							<Link
 								to="/settings/status"
 								style={{

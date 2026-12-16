@@ -20,6 +20,8 @@ use crate::{
 #[derive(Deserialize)]
 pub struct UploadQuery {
     name: String,
+    /// The chat's model ("<api id>:<model id>"), when it isn't the home server.
+    model: Option<String>,
 }
 
 /// Upload one file (the raw bytes as the body, its name in `?name=`).
@@ -41,14 +43,25 @@ pub async fn upload(State(s): State<AppState>, ReadyUser(who): ReadyUser, Query(
 
     let f = if kind == files::Kind::Picture {
         // Say so now, not after sending, when the model is known not to see.
-        let model = store::model_settings(&s.db, &s.cfg).await?;
-        if llm::sees_pictures(&s.http, &model.base_url, &model.api_key, &model.model).await == Some(false) {
-            let msg = if who.user.role == Role::Admin {
-                "The model can't look at pictures. Load a vision model with its --mmproj file (see Settings → Model and server)."
-            } else {
-                "Quill's model can't look at pictures yet. Ask whoever looks after Quill to add one that can."
-            };
-            return Err(AppError::bad("no_vision", msg));
+        let other = match q.model.as_deref().map(str::trim).filter(|m| !m.is_empty()) {
+            Some(r) => crate::providers::resolve(&s.db, &s.http, r, "upload").await,
+            None => None,
+        };
+        if let Some(t) = &other {
+            if t.info.vision == Some(false) {
+                let label = t.model_name.clone().unwrap_or_else(|| t.endpoint.model.clone());
+                return Err(AppError::bad("no_vision", format!("{label} can't look at pictures. Pick a model that can in the message box, then add the picture again.")));
+            }
+        } else {
+            let model = store::model_settings(&s.db, &s.cfg).await?;
+            if llm::sees_pictures(&s.http, &model.base_url, &model.api_key, &model.model).await == Some(false) {
+                let msg = if who.user.role == Role::Admin {
+                    "The model can't look at pictures. Load a vision model with its --mmproj file (see Settings → Model and server)."
+                } else {
+                    "Quill's model can't look at pictures yet. Ask whoever looks after Quill to add one that can."
+                };
+                return Err(AppError::bad("no_vision", msg));
+            }
         }
         let bytes = body.to_vec();
         let pic = tokio::task::spawn_blocking(move || files::prepare_picture(&bytes))

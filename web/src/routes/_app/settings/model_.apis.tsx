@@ -258,6 +258,32 @@ function ProviderCard({
 							Kids: up to {tokens(p.kid_daily_tokens)} tokens a day each.
 						</p>
 					)}
+					{p.kid_models && (
+						<p style={{ ...quiet, marginTop: 2 }}>
+							{p.kid_models.length === 0
+								? "Kids can't pick these models."
+								: `Kids can pick ${p.kid_models.map((m) => modelName(m, p.model_info[m])).join(", ")}.`}
+						</p>
+					)}
+					{p.new_models.length > 0 && (
+						<p
+							style={{
+								marginTop: 6,
+								fontSize: 13,
+								fontWeight: 600,
+								color: C.ink,
+							}}
+						>
+							New from {p.name}: {p.new_models.slice(0, 4).join(", ")}
+							{p.new_models.length > 4
+								? ` and ${p.new_models.length - 4} more`
+								: ""}
+							.{" "}
+							<span style={{ ...quiet, fontWeight: 400 }}>
+								Edit to add them.
+							</span>
+						</p>
+					)}
 				</div>
 				<button type="button" style={light} onClick={onEdit}>
 					Edit
@@ -591,6 +617,17 @@ function Editor({
 		existing?.kid_daily_tokens != null ? String(existing.kid_daily_tokens) : "",
 	);
 	const [picked, setPicked] = useState<string[]>(existing?.models ?? []);
+	// null: kids can pick every offered model.
+	const [kidModels, setKidModels] = useState<string[] | null>(
+		existing?.kid_models ?? null,
+	);
+	const fresh = new Set(existing?.new_models ?? []);
+	function toggleKid(id: string) {
+		setKidModels((k) => {
+			const now = k ?? picked;
+			return now.includes(id) ? now.filter((m) => m !== id) : [...now, id];
+		});
+	}
 	const [offered, setOffered] = useState<Offered[] | null>(null);
 	const [local, setLocal] = useState<boolean | null>(existing?.local ?? null);
 	const [filter, setFilter] = useState("");
@@ -664,6 +701,7 @@ function Editor({
 			models: picked,
 			ctx: num(ctx),
 			kid_daily_tokens: num(kidCap),
+			kid_models: kidModels,
 		};
 		try {
 			if (existing) await providersApi.update(existing.id, body);
@@ -932,6 +970,21 @@ function Editor({
 									<span style={{ flex: 1, minWidth: 0 }}>
 										<span style={{ display: "block", fontSize: 14 }}>
 											{modelName(o.id, o)}
+											{fresh.has(o.id) && (
+												<span
+													style={{
+														marginLeft: 8,
+														fontSize: 11,
+														fontWeight: 700,
+														color: C.ink,
+														background: C.wash,
+														borderRadius: 6,
+														padding: "1px 6px",
+													}}
+												>
+													New
+												</span>
+											)}
 										</span>
 										<span style={{ ...quiet, fontSize: 12 }}>
 											<span
@@ -949,6 +1002,37 @@ function Editor({
 												: `${Math.round(o.ctx / 1000)}k`}
 										</span>
 									) : null}
+									{picked.includes(o.id) && (
+										<button
+											type="button"
+											aria-pressed={(kidModels ?? picked).includes(o.id)}
+											aria-label={`Kids can pick ${modelName(o.id, o)}`}
+											title="Whether kids can pick this model"
+											onClick={(e) => {
+												e.preventDefault();
+												toggleKid(o.id);
+											}}
+											style={{
+												border: `1px solid ${C.line}`,
+												background: (kidModels ?? picked).includes(o.id)
+													? C.wash
+													: "transparent",
+												color: (kidModels ?? picked).includes(o.id)
+													? C.ink
+													: C.quiet,
+												textDecoration: (kidModels ?? picked).includes(o.id)
+													? "none"
+													: "line-through",
+												borderRadius: 8,
+												fontSize: 12,
+												fontWeight: 600,
+												padding: "3px 8px",
+												cursor: "pointer",
+											}}
+										>
+											Kids
+										</button>
+									)}
 								</label>
 							);
 						})}
@@ -967,7 +1051,8 @@ function Editor({
 				<span style={help}>
 					Each kid can use this many tokens a day on this API, counted by Quill.
 					After that their chats here pause until tomorrow, and the home server
-					still works. A short chat is a few thousand tokens.
+					still works. A short chat is a few thousand tokens. To keep kids off a
+					model altogether, switch off Kids next to it in the list above.
 				</span>
 			</label>
 			<label style={label}>

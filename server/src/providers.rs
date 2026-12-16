@@ -87,6 +87,12 @@ pub struct Provider {
     pub usage_key: String,
     pub kid_daily_tokens: Option<i64>,
     pub model_info: String,
+    /// Every model id the API listed when it was last saved (JSON).
+    pub seen_models: String,
+    /// Ids it has listed since then (JSON).
+    pub new_models: String,
+    /// The offered models kids may pick (JSON); NULL = all of them.
+    pub kid_models: Option<String>,
 }
 
 /// What the API said about one model.
@@ -105,6 +111,21 @@ pub struct ModelInfo {
     /// Thinking levels the model takes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub efforts: Vec<String>,
+    /// Whether it can look at pictures; None when the API doesn't say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vision: Option<bool>,
+    /// The longest reply it can write, in tokens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<i64>,
+    /// US dollars per million input tokens read from the API's cache.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_price: Option<f64>,
+    /// OpenCode Go: the service keeps no copy of chats (zero data retention).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zdr: Option<bool>,
+    /// OpenCode Go: whether chats may be used to train models.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub training: Option<bool>,
 }
 
 /// What the app sees: never the keys.
@@ -124,6 +145,10 @@ pub struct View {
     pub local: bool,
     /// OpenCode: on the Go plan.
     pub go: bool,
+    /// Models the API has added since an admin last saved it.
+    pub new_models: Vec<String>,
+    /// The offered models kids may pick; None = all of them.
+    pub kid_models: Option<Vec<String>>,
 }
 
 impl Provider {
@@ -145,6 +170,30 @@ impl Provider {
 
     pub fn usage_key(&self) -> String {
         open(&self.usage_key)
+    }
+
+    pub fn new_models(&self) -> Vec<String> {
+        serde_json::from_str(&self.new_models).unwrap_or_default()
+    }
+
+    pub fn kid_models(&self) -> Option<Vec<String>> {
+        self.kid_models.as_deref().and_then(|k| serde_json::from_str(k).ok())
+    }
+
+    /// May a kid pick this model?
+    pub fn kid_can_use(&self, model: &str) -> bool {
+        self.kid_models().is_none_or(|k| k.iter().any(|m| m == model))
+    }
+
+    /// What one person sees: kids only see the models they may pick.
+    pub fn view_for(&self, kid: bool) -> View {
+        let mut v = self.view();
+        if kid {
+            v.models.retain(|m| self.kid_can_use(m));
+            v.model_info.retain(|m, _| self.kid_can_use(m));
+            v.new_models.clear();
+        }
+        v
     }
 
     pub fn is_go(&self) -> bool {
@@ -170,6 +219,8 @@ impl Provider {
             kid_daily_tokens: self.kid_daily_tokens,
             local: self.kind() == Kind::Openai && is_local(&self.base_url),
             go: self.is_go(),
+            new_models: self.new_models(),
+            kid_models: self.kid_models(),
         }
     }
 }
@@ -219,6 +270,8 @@ pub struct Target {
     pub model_name: Option<String>,
     /// What the API said about the model.
     pub info: ModelInfo,
+    /// Kids may pick this model.
+    pub kid_ok: bool,
 }
 
 impl Target {
@@ -232,7 +285,26 @@ impl Target {
             local: self.local,
             ctx: Some(self.ctx),
             thinks: !self.info.efforts.is_empty(),
+            vision: self.info.vision,
+            no_keep: self.info.zdr == Some(true) && self.info.training == Some(false),
         }
+    }
+}
+
+impl Target {
+    /// Tokens kept free for the reply when trimming the chat: the model's
+    /// longest reply, kept between 1k and 32k, and at most a quarter of the room.
+    pub fn reply_room(&self) -> usize {
+        let want = self.info.output.unwrap_or(4096).clamp(1024, 32_768);
+        want.min(self.ctx / 4).max(1024) as usize
+    }
+
+    /// The longest reply to ask for: the model's own limit, but no more than
+    /// is left after the prompt (so the API doesn't refuse it). None when the
+    /// model's limit isn't known: then the API decides.
+    pub fn max_tokens(&self, prompt_tokens: i64) -> Option<i64> {
+        let left = self.ctx - prompt_tokens - 256;
+        self.info.output.map(|o| o.min(left).max(256))
     }
 }
 
@@ -267,9 +339,15 @@ pub async fn resolve(db: &SqlitePool, http: &reqwest::Client, model_ref: &str, c
         return None;
     }
     if p.info().get(model).is_none_or(|i| i.ctx.is_none()) {
-        if let Some(fresh) = refresh_info(db, http, &p).await {
+        if let Some(fresh) = refresh_info(db, http, &p, Duration::from_secs(3600)).await {
             p.model_info = fresh;
         }
+    } else {
+        // Keep details fresh (new fields, changed limits) without holding up the reply.
+        let (db, http, p) = (db.clone(), http.clone(), p.clone());
+        tokio::spawn(async move {
+            refresh_info(&db, &http, &p, Duration::from_secs(6 * 3600)).await;
+        });
     }
     let info = p.info().remove(model).unwrap_or_default();
     llm::remember_levels(model, &info.efforts);
@@ -281,12 +359,13 @@ pub async fn resolve(db: &SqlitePool, http: &reqwest::Client, model_ref: &str, c
     Some(Target {
         provider_id: p.id.clone(),
         name: p.name.clone(),
-        endpoint: llm::Endpoint { base_url: p.api_root(), api_key: p.key(), model: model.to_string(), plain: true, headers },
+        endpoint: llm::Endpoint { base_url: p.api_root(), api_key: p.key(), model: model.to_string(), plain: true, headers, max_tokens: None },
         ctx: chat_room(p.ctx, info.ctx),
         kid_daily_tokens: p.kid_daily_tokens,
         kind: p.kind(),
         local: p.kind() == Kind::Openai && is_local(&p.base_url),
         model_name: info.name.clone(),
+        kid_ok: p.kid_can_use(model),
         info,
     })
 }
@@ -296,22 +375,44 @@ static REFRESHED: std::sync::LazyLock<std::sync::Mutex<HashMap<String, std::time
 
 /// Asks the API for its models again and saves what it says about the ones
 /// this API offers. Returns the new details, or None when it wasn't asked
-/// (asked within the hour) or couldn't answer.
-async fn refresh_info(db: &SqlitePool, http: &reqwest::Client, p: &Provider) -> Option<String> {
+/// (asked within `every`) or couldn't answer.
+async fn refresh_info(db: &SqlitePool, http: &reqwest::Client, p: &Provider, every: Duration) -> Option<String> {
     {
         let mut seen = REFRESHED.lock().unwrap_or_else(|e| e.into_inner());
-        if seen.get(&p.id).is_some_and(|at| at.elapsed() < Duration::from_secs(3600)) {
+        if seen.get(&p.id).is_some_and(|at| at.elapsed() < every) {
             return None;
         }
         seen.insert(p.id.clone(), std::time::Instant::now());
     }
     let list = fetch_models(http, p.kind(), &p.base_url, &p.key()).await.ok()?;
+    let listed: Vec<String> = list.iter().map(|o| o.id.clone()).collect();
+    let (seen, added) = new_since(&p.seen_models, &listed, &p.models());
     let fresh = merge_info(&p.model_info, &p.models(), list);
-    if fresh != p.model_info {
-        let _ = sqlx::query("UPDATE providers SET model_info = ? WHERE id = ?").bind(&fresh).bind(&p.id).execute(db).await;
+    let added = serde_json::to_string(&added).unwrap_or_else(|_| "[]".into());
+    if fresh != p.model_info || added != p.new_models || seen != p.seen_models {
+        let _ = sqlx::query("UPDATE providers SET model_info = ?, new_models = ?, seen_models = ? WHERE id = ?")
+            .bind(&fresh)
+            .bind(&added)
+            .bind(&seen)
+            .bind(&p.id)
+            .execute(db)
+            .await;
         tracing::info!(provider = %p.name, "providers: refreshed model details");
     }
     Some(fresh)
+}
+
+/// Which listed models are new since an admin last saved the API (and aren't
+/// offered already). An API saved before Quill kept track starts from what it
+/// lists now, so nothing is flagged the first time. Returns the seen list to
+/// keep (JSON) and the new ids.
+pub fn new_since(seen_json: &str, listed: &[String], offered: &[String]) -> (String, Vec<String>) {
+    let seen: Vec<String> = serde_json::from_str(seen_json).unwrap_or_default();
+    if seen.is_empty() {
+        return (serde_json::to_string(listed).unwrap_or_else(|_| "[]".into()), vec![]);
+    }
+    let added = listed.iter().filter(|m| !seen.contains(m) && !offered.contains(m)).cloned().collect();
+    (seen_json.to_string(), added)
 }
 
 /// Folds a fresh models list into the saved details, keeping only offered
@@ -415,8 +516,19 @@ fn parse_models(v: &Value) -> Vec<Offered> {
                 .as_array()
                 .map(|a| a.iter().filter_map(|e| e.as_str().map(str::to_string)).collect())
                 .unwrap_or_default();
+            // OpenCode: modalities.input lists types ("image/png"). OpenRouter:
+            // architecture.input_modalities lists kinds ("image").
+            let inputs = m["modalities"]["input"].as_array().or(m["architecture"]["input_modalities"].as_array());
+            let vision = inputs.map(|a| a.iter().any(|t| t.as_str().is_some_and(|t| t.starts_with("image"))));
+            let output = m["limit"]["output"].as_i64().or_else(|| m["top_provider"]["max_completion_tokens"].as_i64()).filter(|n| *n > 0);
+            let cache_price = per_m(&m["cost"]["text"]["input"]["cache"]["read"])
+                .or_else(|| per_m(&m["pricing"]["input_cache_read"]).map(|p| p * 1e6));
             let name = m["name"].as_str().filter(|n| *n != id).map(str::to_string);
-            Some(Offered { id, name, info: ModelInfo { name: None, ctx, input_price, output_price, efforts } })
+            Some(Offered {
+                id,
+                name,
+                info: ModelInfo { name: None, ctx, input_price, output_price, efforts, vision, output, cache_price, zdr: m["go"]["zdr"].as_bool(), training: m["go"]["training"].as_bool() },
+            })
         })
         .collect();
     out.sort_by_key(|a| a.id.to_lowercase());
@@ -735,6 +847,40 @@ mod tests {
         assert!(!is_local("https://8.8.8.8/v1"));
     }
 
+    fn target(ctx: i64, output: Option<i64>) -> Target {
+        Target {
+            provider_id: "p".into(),
+            name: "OpenCode".into(),
+            endpoint: llm::Endpoint { base_url: String::new(), api_key: String::new(), model: "m".into(), plain: true, headers: vec![], max_tokens: None },
+            ctx,
+            kid_daily_tokens: None,
+            kind: Kind::Opencode,
+            local: false,
+            model_name: None,
+            info: ModelInfo { output, ..Default::default() },
+            kid_ok: true,
+        }
+    }
+
+    #[test]
+    fn replies_get_the_model_s_own_room() {
+        assert_eq!(target(1_000_000, Some(384_000)).reply_room(), 32_768);
+        assert_eq!(target(32_768, Some(16_000)).reply_room(), 8_192, "never more than a quarter");
+        assert_eq!(target(200_000, None).reply_room(), 4096);
+        assert_eq!(target(200_000, Some(64_000)).max_tokens(150_000), Some(49_744), "what's left after the prompt");
+        assert_eq!(target(1_000_000, Some(64_000)).max_tokens(10_000), Some(64_000));
+        assert_eq!(target(200_000, None).max_tokens(10_000), None);
+    }
+
+    #[test]
+    fn spots_models_added_since_saving() {
+        let listed: Vec<String> = ["a", "b", "c", "d"].map(String::from).to_vec();
+        let (seen, added) = new_since(r#"["a","b"]"#, &listed, &["c".into()]);
+        assert_eq!((seen.as_str(), added), (r#"["a","b"]"#, vec!["d".to_string()]), "c is offered already");
+        let (seen, added) = new_since("[]", &listed, &[]);
+        assert!(added.is_empty() && seen.contains("\"d\""), "first look flags nothing");
+    }
+
     #[test]
     fn chat_room_never_beats_the_model() {
         assert_eq!(chat_room(None, Some(1_000_000)), 1_000_000);
@@ -781,7 +927,24 @@ mod tests {
         let m = parse_models(&v);
         assert_eq!(m.len(), 1, "image models aren't offered in chats");
         assert_eq!(m[0].name.as_deref(), Some("Claude Sonnet 5.5"));
-        assert_eq!(m[0].info, ModelInfo { name: None, ctx: Some(1000000), input_price: Some(2.0), output_price: Some(10.0), efforts: vec!["low".into(), "medium".into(), "high".into(), "xhigh".into(), "max".into()] });
+        assert_eq!(m[0].info, ModelInfo { name: None, ctx: Some(1000000), input_price: Some(2.0), output_price: Some(10.0), efforts: vec!["low".into(), "medium".into(), "high".into(), "xhigh".into(), "max".into()], output: Some(128000), cache_price: Some(0.1), ..Default::default() });
+    }
+
+    #[test]
+    fn reads_what_opencode_models_take() {
+        let v = json!({"data": [
+            {"id": "deepseek-v4.1-flash", "type": "chat", "modalities": {"input": ["text", "image/png"], "output": ["text"]},
+             "limit": {"context": 1000000, "output": 384000}, "go": {"zdr": true, "training": false}},
+            {"id": "deepseek-v4-pro", "type": "chat", "modalities": {"input": ["text"]}},
+            {"id": "or/x", "architecture": {"input_modalities": ["text", "image"]}, "top_provider": {"max_completion_tokens": 32000}},
+            {"id": "plain"}
+        ]});
+        let m: HashMap<String, ModelInfo> = parse_models(&v).into_iter().map(|o| (o.id, o.info)).collect();
+        let flash = &m["deepseek-v4.1-flash"];
+        assert_eq!((flash.vision, flash.output, flash.zdr, flash.training), (Some(true), Some(384000), Some(true), Some(false)));
+        assert_eq!(m["deepseek-v4-pro"].vision, Some(false));
+        assert_eq!((m["or/x"].vision, m["or/x"].output), (Some(true), Some(32000)));
+        assert_eq!(m["plain"].vision, None, "unknown, not 'no'");
     }
 
     #[test]
