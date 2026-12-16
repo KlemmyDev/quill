@@ -70,6 +70,8 @@ pub struct Outcome {
     pub text: String,
     pub reasoning: String,
     pub prompt_tokens: Option<i64>,
+    /// What every step used together, as the API reported it.
+    pub spend: Option<llm::Spend>,
     pub steps: Vec<Value>,
     pub stopped: bool,
 }
@@ -122,7 +124,7 @@ pub async fn run(s: &AppState, user: &User, chat_id: &str, ep: &llm::Endpoint, m
     }
     let specs = tool_specs(live);
     let mut steps: Vec<Value> = vec![];
-    let mut out = Outcome { text: String::new(), reasoning: String::new(), prompt_tokens: None, steps: vec![], stopped: false };
+    let mut out = Outcome { text: String::new(), reasoning: String::new(), prompt_tokens: None, spend: None, steps: vec![], stopped: false };
 
     for round in 0..=MAX_ROUNDS {
         if round == MAX_ROUNDS {
@@ -130,6 +132,18 @@ pub async fn run(s: &AppState, user: &User, chat_id: &str, ep: &llm::Endpoint, m
         }
         let turn = llm::chat_tools(&s.http, ep, &convo, &specs).await?;
         out.prompt_tokens = turn.prompt_tokens.or(out.prompt_tokens);
+        if let Some(sp) = &turn.spend {
+            let t = out.spend.get_or_insert_with(Default::default);
+            t.prompt += sp.prompt;
+            t.completion += sp.completion;
+            let add = |a: Option<f64>, b: Option<f64>| match (a, b) {
+                (None, None) => None,
+                (a, b) => Some(a.unwrap_or(0.0) + b.unwrap_or(0.0)),
+            };
+            t.cost = add(t.cost, sp.cost);
+            t.list_cost = add(t.list_cost, sp.list_cost);
+            t.billing = sp.billing.clone().or(t.billing.take());
+        }
         if turn.calls.is_empty() || round == MAX_ROUNDS {
             out.text = turn.content;
             out.reasoning = turn.reasoning;

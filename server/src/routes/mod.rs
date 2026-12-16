@@ -64,6 +64,8 @@ pub fn router(state: AppState) -> Router {
         // other model APIs, offered in chats
         .route("/providers", get(providers::list).post(providers::create))
         .route("/providers/models", post(providers::models))
+        .route("/providers/usage", get(providers::usage))
+        .route("/providers/{id}/live", get(providers::live))
         .route("/providers/{id}", put(providers::update).delete(providers::remove))
         // family accounts
         .route("/users", get(users::list).post(users::create))

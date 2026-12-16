@@ -676,7 +676,7 @@ async fn run(s: &AppState, task_id: &str, user: &store::User, resume: Resume) ->
         trim(&mut convo, s.per_slot(&m).await);
         let turn = {
             let _slot = s.slots.acquire_as(crate::slots::Holder::quill("Code task"), |_| {}).await;
-            match llm::chat_tools(&s.http, &llm::Endpoint { base_url: m.base_url.clone(), api_key: m.api_key.clone(), model: m.model.clone(), plain: false }, &convo, &tools_v).await {
+            match llm::chat_tools(&s.http, &llm::Endpoint { base_url: m.base_url.clone(), api_key: m.api_key.clone(), model: m.model.clone(), plain: false, headers: vec![] }, &convo, &tools_v).await {
                 Ok(t) => t,
                 Err(e) => {
                     if e.to_string().contains("--jinja") {

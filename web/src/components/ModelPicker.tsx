@@ -5,6 +5,14 @@ import { useEscape, usePresence } from "#/lib/motion";
 import { findRef, modelRef, providersApi } from "#/lib/providers";
 import { C } from "./shell";
 
+/** "$2/$10 per 1M", or "Free". */
+function cost(i?: { input_price?: number; output_price?: number }) {
+	if (i?.input_price == null || i.output_price == null) return null;
+	if (i.input_price === 0 && i.output_price === 0) return "Free";
+	const f = (n: number) => String(+n.toFixed(2));
+	return `$${f(i.input_price)}/$${f(i.output_price)} per 1M`;
+}
+
 /**
  * Which model a chat uses: the home server, or a model from another API an
  * admin added (Settings → Model and server → Other APIs). Hidden until there
@@ -202,7 +210,12 @@ export function ModelPicker({
 					row(
 						modelRef(p, m),
 						m,
-						p.local ? "On your network" : "Leaves your network",
+						[
+							p.local ? "On your network" : "Leaves your network",
+							cost(p.model_info[m]),
+						]
+							.filter(Boolean)
+							.join(" · "),
 						!p.local,
 					),
 				),
