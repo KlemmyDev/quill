@@ -86,6 +86,8 @@ pub struct Endpoint {
     pub api_key: String,
     pub model: String,
     pub plain: bool,
+    /// Extra headers the API wants, such as OpenCode's `x-opencode-session`.
+    pub headers: Vec<(String, String)>,
 }
 
 fn chat_url(base_url: &str, plain: bool) -> String {
@@ -96,6 +98,10 @@ fn chat_url(base_url: &str, plain: bool) -> String {
 /// `--api-key`. An empty key sends nothing.
 pub fn with_key(rb: reqwest::RequestBuilder, api_key: &str) -> reqwest::RequestBuilder {
     if api_key.is_empty() { rb } else { rb.bearer_auth(api_key) }
+}
+
+fn with_headers(rb: reqwest::RequestBuilder, headers: &[(String, String)]) -> reqwest::RequestBuilder {
+    headers.iter().fold(rb, |rb, (k, v)| rb.header(k.as_str(), v.as_str()))
 }
 
 /// What the setup and status screens show: is it up, what's loaded, how big.
@@ -274,11 +280,35 @@ fn keys_of(v: &Value) -> String {
 }
 
 /// One streamed event from the model, already decoded.
+/// What one reply used, as the API reported it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Spend {
+    pub prompt: i64,
+    pub completion: i64,
+    /// US dollars charged (OpenCode, OpenRouter report it).
+    pub cost: Option<f64>,
+    /// US dollars at the model's list price (OpenCode).
+    pub list_cost: Option<f64>,
+    /// OpenCode's billing source: free, balance, go, go-plus, byok.
+    pub billing: Option<String>,
+}
+
+fn spend_of(v: &Value) -> Option<Spend> {
+    let u = &v["usage"];
+    Some(Spend {
+        prompt: u["prompt_tokens"].as_i64()?,
+        completion: u["completion_tokens"].as_i64()?,
+        cost: u["cost"].as_f64(),
+        list_cost: u["opencode"]["list_cost"].as_f64(),
+        billing: u["opencode"]["billing_source"].as_str().map(str::to_string),
+    })
+}
+
 #[derive(Debug)]
 pub enum Delta {
     Text(String),
     Reasoning(String),
-    Usage { prompt: i64, completion: i64 },
+    Usage(Spend),
     /// The model isn't answering yet (asleep, loading, restarting): Quill is
     /// waiting and will try again.
     Waking,
@@ -322,6 +352,15 @@ fn set_level(body: &mut Value, level: &str) {
         body["chat_template_kwargs"] = json!({ "enable_thinking": true, "reasoning_effort": level });
     }
     body["reasoning_effort"] = json!(level);
+}
+
+/// The thinking levels a model takes, when its API lists them up front
+/// (OpenCode does), so the first reply doesn't have to fail to find out.
+pub fn remember_levels(model: &str, levels: &[String]) {
+    let known: Vec<String> = levels.iter().filter(|l| LEVELS_IN_ORDER.contains(&l.as_str())).cloned().collect();
+    if !known.is_empty() {
+        LEVELS.lock().unwrap_or_else(|p| p.into_inner()).insert(model.to_string(), known);
+    }
 }
 
 /// The level to send this model, given the one wanted.
@@ -376,6 +415,7 @@ pub struct StreamRequest<'a> {
     /// Another OpenAI-compatible API, not llama.cpp: leave out llama.cpp's
     /// own fields, which strict APIs refuse.
     pub plain: bool,
+    pub headers: &'a [(String, String)],
 }
 
 /// Stream a chat completion, sending each piece down `tx` as it arrives.
@@ -432,7 +472,7 @@ pub async fn stream_chat(
     let resp = 'request: loop {
     let resp = loop {
         attempt += 1;
-        let sent = with_key(http.post(chat_url(req.base_url, req.plain)), req.api_key).json(&body).send().await;
+        let sent = with_headers(with_key(http.post(chat_url(req.base_url, req.plain)), req.api_key), req.headers).json(&body).send().await;
         let retry_reason = match &sent {
             Ok(r) if r.status().is_success() => None,
             Ok(r) if matches!(r.status().as_u16(), 502..=504) => Some(format!("status {}", r.status())),
@@ -826,8 +866,8 @@ fn parse_sse_line(line: &str) -> SseLine {
             out.push(Delta::Text(c.to_string()));
         }
     }
-    if let (Some(p), Some(c)) = (v["usage"]["prompt_tokens"].as_i64(), v["usage"]["completion_tokens"].as_i64()) {
-        out.push(Delta::Usage { prompt: p, completion: c });
+    if let Some(sp) = spend_of(&v) {
+        out.push(Delta::Usage(sp));
     }
     if out.is_empty() {
         SseLine::Skip
@@ -940,7 +980,7 @@ mod tests {
         );
         assert_eq!(
             parse_sse_line(r#"data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":3}}"#),
-            SseLine::Deltas(vec![Delta::Usage { prompt: 12, completion: 3 }])
+            SseLine::Deltas(vec![Delta::Usage(Spend { prompt: 12, completion: 3, ..Default::default() })])
         );
         assert_eq!(parse_sse_line("data: [DONE]"), SseLine::Done);
         assert_eq!(parse_sse_line(": keep-alive"), SseLine::Skip);
@@ -967,7 +1007,7 @@ pub async fn complete(
     let (tx, mut rx) = mpsc::channel::<Delta>(256);
     let (http, base_url, api_key, model) = (http.clone(), base_url.to_string(), api_key.to_string(), model.to_string());
     let task = tokio::spawn(async move {
-        stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model, messages: &messages, temperature: Some(0.2), effort: Effort::Off, plain: false }, &tx).await
+        stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model, messages: &messages, temperature: Some(0.2), effort: Effort::Off, plain: false, headers: &[] }, &tx).await
     });
     let mut text = String::new();
     while let Some(d) = rx.recv().await {
@@ -1000,6 +1040,7 @@ pub struct ToolTurn {
     pub reasoning: String,
     pub calls: Vec<ToolCall>,
     pub prompt_tokens: Option<i64>,
+    pub spend: Option<Spend>,
     /// The tool calls came back written in the text, not as real tool calls:
     /// llama-server is probably running without `--jinja`.
     pub via_text: bool,
@@ -1030,7 +1071,7 @@ pub async fn chat_tools(http: &reqwest::Client, ep: &Endpoint, messages: &[Value
     let mut attempt = 0u32;
     let resp = loop {
         attempt += 1;
-        let sent = with_key(http.post(chat_url(base_url, ep.plain)), api_key)
+        let sent = with_headers(with_key(http.post(chat_url(base_url, ep.plain)), api_key), &ep.headers)
             .timeout(Duration::from_secs(600))
             .json(&body)
             .send()
@@ -1065,6 +1106,7 @@ fn parse_tool_turn(v: &Value) -> ToolTurn {
         content: m["content"].as_str().unwrap_or("").to_string(),
         reasoning: m["reasoning_content"].as_str().unwrap_or("").to_string(),
         prompt_tokens: v["usage"]["prompt_tokens"].as_i64(),
+        spend: spend_of(v),
         ..Default::default()
     };
     if let Some(calls) = m["tool_calls"].as_array() {

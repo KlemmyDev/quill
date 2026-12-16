@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use crate::{
     auth::ReadyUser,
     error::{AppError, AppResult},
-    providers::{self, View},
+    providers::{self, Kind, ModelInfo, View},
     secret,
     state::AppState,
     util::{new_id, now},
@@ -23,20 +23,32 @@ pub async fn list(State(s): State<AppState>, ReadyUser(_who): ReadyUser) -> AppR
 
 #[derive(Deserialize)]
 pub struct Body {
+    #[serde(default = "openai")]
+    kind: String,
     name: String,
+    #[serde(default)]
     base_url: String,
     /// None keeps the saved key; "" removes it.
     api_key: Option<String>,
+    /// OpenCode: a key that may read usage. None keeps it; "" removes it.
+    usage_key: Option<String>,
     #[serde(default)]
     models: Vec<String>,
     ctx: Option<i64>,
+    kid_daily_tokens: Option<i64>,
+}
+
+fn openai() -> String {
+    "openai".into()
 }
 
 struct Clean {
+    kind: Kind,
     name: String,
     base_url: String,
-    models: String,
+    models: Vec<String>,
     ctx: Option<i64>,
+    kid_daily_tokens: Option<i64>,
 }
 
 fn clean(b: &Body) -> AppResult<Clean> {
@@ -44,7 +56,8 @@ fn clean(b: &Body) -> AppResult<Clean> {
     if name.is_empty() {
         return Err(AppError::bad("no_name", "Give it a name, like \"Ollama on the PC\"."));
     }
-    let base_url = providers::clean_url(&b.base_url).map_err(|m| AppError::bad("bad_url", m))?;
+    let kind = Kind::parse(&b.kind);
+    let base_url = providers::clean_url(kind, &b.base_url).map_err(|m| AppError::bad("bad_url", m))?;
     let mut models: Vec<String> = b.models.iter().map(|m| m.trim().to_string()).filter(|m| !m.is_empty() && m.len() <= 200).collect();
     models.dedup();
     if models.len() > 50 {
@@ -55,7 +68,25 @@ fn clean(b: &Body) -> AppResult<Clean> {
             return Err(AppError::bad("bad_ctx", "The context size should be between 1,024 and 4,000,000 tokens."));
         }
     }
-    Ok(Clean { name, base_url, models: serde_json::to_string(&models).unwrap_or_else(|_| "[]".into()), ctx: b.ctx })
+    if let Some(t) = b.kid_daily_tokens {
+        if !(0..=100_000_000).contains(&t) {
+            return Err(AppError::bad("bad_cap", "The kids' daily cap should be between 0 and 100,000,000 tokens."));
+        }
+    }
+    Ok(Clean { kind, name, base_url, models, ctx: b.ctx, kid_daily_tokens: b.kid_daily_tokens })
+}
+
+/// What the API says about the offered models (size, prices, thinking
+/// levels). Keeps what was known before when the API can't be reached.
+async fn model_info(s: &AppState, c: &Clean, key: &str, old: &str) -> String {
+    let mut known: std::collections::HashMap<String, ModelInfo> = serde_json::from_str(old).unwrap_or_default();
+    if let Ok(list) = providers::fetch_models(&s.http, c.kind, &c.base_url, key).await {
+        for o in list {
+            known.insert(o.id, o.info);
+        }
+    }
+    known.retain(|k, _| c.models.contains(k));
+    serde_json::to_string(&known).unwrap_or_else(|_| "{}".into())
 }
 
 fn seal(key: &str) -> String {
@@ -67,16 +98,25 @@ pub async fn create(State(s): State<AppState>, ReadyUser(who): ReadyUser, Json(b
     who.require_admin()?;
     let c = clean(&b)?;
     let id = new_id();
-    sqlx::query("INSERT INTO providers (id, name, base_url, api_key, models, ctx, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .bind(&id)
-        .bind(&c.name)
-        .bind(&c.base_url)
-        .bind(seal(b.api_key.as_deref().unwrap_or("")))
-        .bind(&c.models)
-        .bind(c.ctx)
-        .bind(now())
-        .execute(&s.db)
-        .await?;
+    let key = b.api_key.as_deref().unwrap_or("").trim().to_string();
+    let info = model_info(&s, &c, &key, "{}").await;
+    sqlx::query(
+        "INSERT INTO providers (id, name, base_url, api_key, models, ctx, created_at, kind, usage_key, kid_daily_tokens, model_info) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(&c.name)
+    .bind(&c.base_url)
+    .bind(seal(&key))
+    .bind(serde_json::to_string(&c.models).unwrap_or_else(|_| "[]".into()))
+    .bind(c.ctx)
+    .bind(now())
+    .bind(c.kind.as_str())
+    .bind(seal(b.usage_key.as_deref().unwrap_or("")))
+    .bind(c.kid_daily_tokens)
+    .bind(info)
+    .execute(&s.db)
+    .await?;
     let p = providers::get(&s.db, &id).await?.ok_or(AppError::NotFound)?;
     Ok(Json(p.view()))
 }
@@ -85,16 +125,25 @@ pub async fn update(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(i
     who.require_admin()?;
     let old = providers::get(&s.db, &id).await?.ok_or(AppError::NotFound)?;
     let c = clean(&b)?;
-    let key = match b.api_key.as_deref() {
-        Some(k) => seal(k),
-        None => old.api_key.clone(),
+    let (key, plain_key) = match b.api_key.as_deref() {
+        Some(k) => (seal(k), k.trim().to_string()),
+        None => (old.api_key.clone(), old.key()),
     };
-    sqlx::query("UPDATE providers SET name = ?, base_url = ?, api_key = ?, models = ?, ctx = ? WHERE id = ?")
+    let usage_key = match b.usage_key.as_deref() {
+        Some(k) => seal(k),
+        None => old.usage_key.clone(),
+    };
+    let info = model_info(&s, &c, &plain_key, &old.model_info).await;
+    sqlx::query("UPDATE providers SET name = ?, base_url = ?, api_key = ?, models = ?, ctx = ?, kind = ?, usage_key = ?, kid_daily_tokens = ?, model_info = ? WHERE id = ?")
         .bind(&c.name)
         .bind(&c.base_url)
         .bind(&key)
-        .bind(&c.models)
+        .bind(serde_json::to_string(&c.models).unwrap_or_else(|_| "[]".into()))
         .bind(c.ctx)
+        .bind(c.kind.as_str())
+        .bind(&usage_key)
+        .bind(c.kid_daily_tokens)
+        .bind(info)
         .bind(&id)
         .execute(&s.db)
         .await?;
@@ -119,6 +168,9 @@ pub async fn remove(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(i
 
 #[derive(Deserialize)]
 pub struct Probe {
+    #[serde(default = "openai")]
+    kind: String,
+    #[serde(default)]
     base_url: String,
     /// None: use the saved key of `id`, if given.
     api_key: Option<String>,
@@ -128,14 +180,34 @@ pub struct Probe {
 /// Lists what an API offers, before or after it's saved.
 pub async fn models(State(s): State<AppState>, ReadyUser(who): ReadyUser, Json(b): Json<Probe>) -> AppResult<Json<Value>> {
     who.require_admin()?;
-    let base_url = providers::clean_url(&b.base_url).map_err(|m| AppError::bad("bad_url", m))?;
+    let kind = Kind::parse(&b.kind);
+    let base_url = providers::clean_url(kind, &b.base_url).map_err(|m| AppError::bad("bad_url", m))?;
     let key = match (b.api_key.as_deref().map(str::trim), &b.id) {
         (Some(k), _) => k.to_string(),
         (None, Some(id)) => providers::get(&s.db, id).await?.map(|p| p.key()).unwrap_or_default(),
         (None, None) => String::new(),
     };
-    match providers::fetch_models(&s.http, &base_url, &key).await {
+    match providers::fetch_models(&s.http, kind, &base_url, &key).await {
         Ok(models) => Ok(Json(json!({ "ok": true, "base_url": base_url, "local": providers::is_local(&base_url), "models": models }))),
         Err(e) => Ok(Json(json!({ "ok": false, "base_url": base_url, "error": e }))),
     }
+}
+
+/// Quill's own count of what each person used on each API: today, this week
+/// and the last 30 days. Admins only.
+pub async fn usage(State(s): State<AppState>, ReadyUser(who): ReadyUser) -> AppResult<Json<Value>> {
+    who.require_admin()?;
+    Ok(Json(json!({
+        "today": providers::usage_since(&s.db, 0).await?,
+        "week": providers::usage_since(&s.db, 6).await?,
+        "month": providers::usage_since(&s.db, 29).await?,
+    })))
+}
+
+/// What the API itself reports: OpenCode Go's allowance, OpenCode's
+/// workspace spending, OpenRouter's key spending and limit. Admins only.
+pub async fn live(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>) -> AppResult<Json<Value>> {
+    who.require_admin()?;
+    let p = providers::get(&s.db, &id).await?.ok_or(AppError::NotFound)?;
+    Ok(Json(providers::live(&s.http, &p).await))
 }

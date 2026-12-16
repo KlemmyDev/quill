@@ -133,7 +133,7 @@ pub async fn update(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(i
         sqlx::query("UPDATE chats SET tools = ? WHERE id = ?").bind(serde_json::to_string(&keep).unwrap()).bind(&chat.id).execute(&s.db).await?;
     }
     if let Some(r) = b.model.as_deref().map(str::trim) {
-        if !r.is_empty() && crate::providers::resolve(&s.db, r).await.is_none() {
+        if !r.is_empty() && crate::providers::resolve(&s.db, r, &chat.id).await.is_none() {
             return Err(AppError::bad("no_model", "That model isn't offered any more. Pick another."));
         }
         sqlx::query("UPDATE chats SET model_ref = ? WHERE id = ?").bind((!r.is_empty()).then_some(r)).bind(&chat.id).execute(&s.db).await?;
@@ -605,9 +605,20 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     // A chat can use another API (Settings → Other models) in place of the home server.
     let model_ref: Option<String> = sqlx::query_scalar("SELECT model_ref FROM chats WHERE id = ?").bind(chat_id).fetch_optional(&s.db).await?.flatten();
     let other = match model_ref {
-        Some(r) => crate::providers::resolve(&s.db, &r).await,
+        Some(r) => crate::providers::resolve(&s.db, &r, chat_id).await,
         None => None,
     };
+    // Kids can have a daily cap on another API (Quill's own count).
+    if let (Some(t), store::Role::Kid) = (&other, &user.role) {
+        if let Some(cap) = t.kid_daily_tokens {
+            if crate::providers::used_today(&s.db, &t.provider_id, &user.id).await >= cap {
+                return Err(AppError::bad(
+                    "api_cap",
+                    format!("You've used today's {} allowance. Pick Home server in the message box to keep chatting.", t.name),
+                ));
+            }
+        }
+    }
     let per_slot = match &other {
         Some(t) => Some(t.ctx as usize),
         None => s.per_slot(&model).await.map(|v| v as usize),
@@ -679,7 +690,7 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     };
     let endpoint = match &other {
         Some(t) => t.endpoint.clone(),
-        None => llm::Endpoint { base_url: model.base_url.clone(), api_key: model.api_key.clone(), model: routed_model.clone(), plain: false },
+        None => llm::Endpoint { base_url: model.base_url.clone(), api_key: model.api_key.clone(), model: routed_model.clone(), plain: false, headers: vec![] },
     };
     if let Some(r) = route {
         crate::routing::log(&s.db, r).await;
@@ -690,6 +701,7 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     let live = if opts.mesh != Mesh::Off { vec![] } else { super::chat_tools::live(s, user, chat_id).await? };
     let (mut text, mut reasoning) = (String::new(), String::new());
     let mut usage: Option<(i64, i64)> = None;
+    let mut spend: Option<llm::Spend> = None;
     let mut stopped = false;
     let mut steps_json: Option<String> = None;
     let result: Result<(), AppError> = if !live.is_empty() {
@@ -707,6 +719,7 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
                     stopped = true;
                 }
                 usage = o.prompt_tokens.map(|p| (p, o.text.len().div_ceil(CHARS_PER_TOKEN) as i64));
+                spend = o.spend;
                 text = o.text;
                 Ok(())
             }
@@ -719,7 +732,7 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     let temperature = model.temperature();
     let effort = routed_effort;
     let upstream = tokio::spawn(async move {
-        llm::stream_chat(&http, StreamRequest { base_url: &ep.base_url, api_key: &ep.api_key, model: &ep.model, messages: &msgs, temperature, effort, plain: ep.plain }, &dtx).await
+        llm::stream_chat(&http, StreamRequest { base_url: &ep.base_url, api_key: &ep.api_key, model: &ep.model, messages: &msgs, temperature, effort, plain: ep.plain, headers: &ep.headers }, &dtx).await
     });
 
     while let Some(d) = drx.recv().await {
@@ -736,8 +749,9 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
                 tx.send(ev("reasoning", &json!({ "text": r }))).await
             }
             Delta::Waking => tx.send(ev("waking", &json!({}))).await,
-            Delta::Usage { prompt, completion } => {
-                usage = Some((prompt, completion));
+            Delta::Usage(sp) => {
+                usage = Some((sp.prompt, sp.completion));
+                spend = Some(sp);
                 Ok(())
             }
         };
@@ -749,6 +763,18 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     drop(drx); // ends the upstream request if we stopped early
     upstream.await.map_err(anyhow::Error::from)?
     };
+
+    // Count what another API used (an estimate when it didn't say).
+    if let Some(t) = &other {
+        if !text.is_empty() || spend.is_some() {
+            let sp = spend.clone().unwrap_or_else(|| llm::Spend {
+                prompt: prompt_tokens as i64,
+                completion: text.len().div_ceil(CHARS_PER_TOKEN) as i64,
+                ..Default::default()
+            });
+            crate::providers::record(&s.db, t, &user.id, chat_id, &sp).await;
+        }
+    }
 
     if let Err(e) = result {
         if text.is_empty() {
