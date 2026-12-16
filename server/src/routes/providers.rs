@@ -211,3 +211,23 @@ pub async fn live(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id)
     let p = providers::get(&s.db, &id).await?.ok_or(AppError::NotFound)?;
     Ok(Json(providers::live(&s.http, &p).await))
 }
+
+/// What the chat window shows under the model button: this person's use of
+/// the API today, a kid's daily cap, and OpenCode Go's allowance. Anyone who
+/// can chat may ask; nothing here reveals another person's use.
+pub async fn mine(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>) -> AppResult<Json<Value>> {
+    let p = providers::get(&s.db, &id).await?.ok_or(AppError::NotFound)?;
+    let (replies, tokens, cost, list_cost) = providers::mine_today(&s.db, &p.id, &who.user.id).await;
+    let cap = if who.user.role == crate::store::Role::Kid { p.kid_daily_tokens } else { None };
+    let mut out = json!({
+        "kind": p.kind(),
+        "local": p.view().local,
+        "go": p.kind() == Kind::Opencode && p.is_go(),
+        "today": { "replies": replies, "tokens": tokens, "cost_usd": cost, "list_cost_usd": list_cost },
+        "cap": cap,
+    });
+    if p.kind() == Kind::Opencode && p.is_go() {
+        out["allowance"] = providers::go_allowance_cached(&s.http, &p).await;
+    }
+    Ok(Json(out))
+}

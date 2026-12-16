@@ -66,7 +66,7 @@ export interface Usage {
 	month: UsageRow[];
 }
 
-interface Meter {
+export interface Meter {
 	percent: number | null;
 	status: string | null;
 	resets_at: string | null;
@@ -124,7 +124,34 @@ export const providersApi = {
 	}) => request<Probe>("POST", "/providers/models", b),
 	usage: () => request<Usage>("GET", "/providers/usage"),
 	live: (id: string) => request<Live>("GET", `/providers/${id}/live`),
+	mine: (id: string) => request<Mine>("GET", `/providers/${id}/mine`),
 };
+
+/** This person's use of one API today, for the chip in the message box. */
+export interface Mine {
+	kind: Kind;
+	local: boolean;
+	go: boolean;
+	today: {
+		replies: number;
+		tokens: number;
+		cost_usd: number;
+		list_cost_usd: number;
+	};
+	/** A kid's daily token cap on this API. */
+	cap: number | null;
+	allowance?:
+		| { ok: true; rolling: Meter; weekly: Meter; monthly: Meter }
+		| Fail;
+}
+
+/** The short name on a model's chip: where it runs. */
+export function source(p: Provider | null | undefined) {
+	if (!p) return "Local";
+	if (p.kind === "opencode") return p.go ? "OpenCode Go" : "OpenCode";
+	if (p.kind === "openrouter") return "OpenRouter";
+	return p.local ? "Local" : p.name;
+}
 
 /** A chat's model: "<provider id>:<model id>", or "" for the home server. */
 export function modelRef(p: Provider, model: string) {

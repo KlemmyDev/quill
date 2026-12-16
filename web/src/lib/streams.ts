@@ -7,7 +7,7 @@ import {
 	streamReply,
 	type UsedMemory,
 } from "./api";
-import { openArtifact, segments, takeMakeArtifact } from "./artifacts";
+import { openArtifact, segments } from "./artifacts";
 import type { ApprovalAsk, ToolStep } from "./connectors";
 import { getEffort } from "./effort";
 
@@ -152,7 +152,6 @@ export async function startReply(
 	// when nothing was written yet: a half-written reply is never thrown away.
 	let ask = content;
 	const effort = getEffort();
-	const artifact = content !== null && takeMakeArtifact();
 	try {
 		for (let attempt = 0; ; attempt++) {
 			let saved = false;
@@ -162,7 +161,7 @@ export async function startReply(
 					ask === null
 						? `/chats/${chatId}/retry?effort=${effort}`
 						: `/chats/${chatId}/messages`,
-					ask === null ? undefined : { content: ask, files, effort, artifact },
+					ask === null ? undefined : { content: ask, files, effort },
 					(e) => {
 						switch (e.type) {
 							case "user_message":

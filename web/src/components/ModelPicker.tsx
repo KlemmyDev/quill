@@ -2,15 +2,34 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useEscape, usePresence } from "#/lib/motion";
-import { findRef, modelRef, providersApi } from "#/lib/providers";
+import { findRef, modelRef, providersApi, source } from "#/lib/providers";
 import { C } from "./shell";
 
-/** "$2/$10 per 1M", or "Free". */
-function cost(i?: { input_price?: number; output_price?: number }) {
-	if (i?.input_price == null || i.output_price == null) return null;
-	if (i.input_price === 0 && i.output_price === 0) return "Free";
-	const f = (n: number) => String(+n.toFixed(2));
-	return `$${f(i.input_price)}/$${f(i.output_price)} per 1M`;
+/** Where a model runs: "Local", "OpenCode", "OpenRouter"… Cloud ones are orange. */
+export function SourceChip({
+	label,
+	cloud,
+}: {
+	label: string;
+	cloud: boolean;
+}) {
+	return (
+		<span
+			style={{
+				flex: "none",
+				fontSize: 11.5,
+				fontWeight: 600,
+				lineHeight: "18px",
+				padding: "0 7px",
+				borderRadius: 999,
+				whiteSpace: "nowrap",
+				background: cloud ? "var(--q-c-fdf1e7)" : C.wash,
+				color: cloud ? "var(--q-c-a8501a)" : C.ink3,
+			}}
+		>
+			{label}
+		</span>
+	);
 }
 
 /**
@@ -58,7 +77,13 @@ export function ModelPicker({
 		setOpen(false);
 	}
 
-	const row = (ref: string, title: string, sub: string, warn?: boolean) => {
+	const row = (
+		ref: string,
+		title: string,
+		sub: string,
+		chip: string,
+		warn?: boolean,
+	) => {
 		const on = (current ? value : "") === ref;
 		return (
 			<button
@@ -107,6 +132,7 @@ export function ModelPicker({
 						{sub}
 					</span>
 				</span>
+				<SourceChip label={chip} cloud={!!warn} />
 				<span
 					aria-hidden="true"
 					className="q-effort-check"
@@ -203,6 +229,7 @@ export function ModelPicker({
 				"",
 				"Home server",
 				"Stays in your home. Auto picks quick or careful.",
+				"Local",
 			)}
 			{offered.map((p) => [
 				heading(p.name),
@@ -210,12 +237,8 @@ export function ModelPicker({
 					row(
 						modelRef(p, m),
 						m,
-						[
-							p.local ? "On your network" : "Leaves your network",
-							cost(p.model_info[m]),
-						]
-							.filter(Boolean)
-							.join(" · "),
+						p.local ? "On your network" : "Leaves your network",
+						source(p),
 						!p.local,
 					),
 				),
@@ -224,7 +247,10 @@ export function ModelPicker({
 	);
 
 	return (
-		<span ref={box} style={{ position: "relative", display: "inline-flex" }}>
+		<span
+			ref={box}
+			style={{ position: "relative", display: "inline-flex", minWidth: 0 }}
+		>
 			<button
 				type="button"
 				aria-haspopup="menu"
@@ -246,6 +272,7 @@ export function ModelPicker({
 					padding: "0 11px 0 10px",
 					minWidth: 36,
 					maxWidth: 220,
+					width: "100%",
 					justifyContent: "center",
 					minHeight: 36,
 					fontSize: 14,
@@ -278,6 +305,7 @@ export function ModelPicker({
 				<span
 					className="q-hide-phone"
 					style={{
+						minWidth: 0,
 						overflow: "hidden",
 						textOverflow: "ellipsis",
 						whiteSpace: "nowrap",

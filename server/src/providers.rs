@@ -165,7 +165,7 @@ impl Provider {
             has_key: !self.api_key.is_empty(),
             has_usage_key: !self.usage_key.is_empty(),
             kid_daily_tokens: self.kid_daily_tokens,
-            local: is_local(&self.base_url),
+            local: self.kind() == Kind::Openai && is_local(&self.base_url),
             go: self.is_go(),
         }
     }
@@ -380,6 +380,37 @@ pub async fn used_today(db: &SqlitePool, provider_id: &str, user_id: &str) -> i6
         .fetch_one(db)
         .await
         .unwrap_or(0)
+}
+
+/// One person's use of one API today: replies, tokens and what it cost.
+pub async fn mine_today(db: &SqlitePool, provider_id: &str, user_id: &str) -> (i64, i64, f64, f64) {
+    let day = crate::limits::local_day(db, 0).await;
+    sqlx::query_as(
+        "SELECT COUNT(*), COALESCE(SUM(input_tokens + output_tokens), 0), COALESCE(SUM(cost_usd), 0.0), COALESCE(SUM(list_cost_usd), 0.0) \
+         FROM api_usage WHERE provider_id = ? AND user_id = ? AND day = ?",
+    )
+    .bind(provider_id)
+    .bind(user_id)
+    .bind(day)
+    .fetch_one(db)
+    .await
+    .unwrap_or((0, 0, 0.0, 0.0))
+}
+
+/// OpenCode Go's allowance, asked for at most once a minute per API so the
+/// chat window can show it without calling OpenCode on every reply.
+static GO_CACHE: std::sync::LazyLock<std::sync::Mutex<HashMap<String, (std::time::Instant, Value)>>> =
+    std::sync::LazyLock::new(Default::default);
+
+pub async fn go_allowance_cached(http: &reqwest::Client, p: &Provider) -> Value {
+    if let Some((at, v)) = GO_CACHE.lock().unwrap().get(&p.id) {
+        if at.elapsed() < Duration::from_secs(60) {
+            return v.clone();
+        }
+    }
+    let v = opencode_go_usage(http, &p.key()).await;
+    GO_CACHE.lock().unwrap().insert(p.id.clone(), (std::time::Instant::now(), v.clone()));
+    v
 }
 
 #[derive(Debug, Serialize, FromRow)]
