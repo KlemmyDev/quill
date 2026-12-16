@@ -669,6 +669,11 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
    open it rises over everything after it, other messages' capsules included. */
 .q-mem-row { position: relative; z-index: 3; }
 .q-mem-row:has([aria-expanded="true"]) { z-index: 40; }
+/* The message box sits over the chat's capsules, so its menus (model,
+   effort, connectors, usage) open on top of them; while one is open it rises
+   over an open capsule list too. */
+.q-dock { position: relative; z-index: 5; }
+.q-dock:has([aria-expanded="true"]) { z-index: 45; }
 
 /* The list a "Remembered 3 things" capsule opens: over the reply, so nothing
    below it jumps. A bridge above it keeps hover alive across the gap. */

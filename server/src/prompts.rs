@@ -1,6 +1,7 @@
 //! System prompts. Kept short: a mid-size local model follows a few clear
 //! rules better than a long list.
 
+use crate::providers::Kind;
 use crate::store::{HomeworkStyle, Role, User};
 
 /// How to make artifacts. Short and concrete so smaller models follow it.
@@ -53,16 +54,118 @@ pub enum Mesh {
     Long,
 }
 
+/// How the model writing this reply is served. Quill tells the model, so it
+/// doesn't claim a chat stays in the house when it goes to an online API.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Serving {
+    /// The family's own llama-server.
+    Home { model: Option<String>, ctx: Option<i64> },
+    /// Another API: Ollama on a PC, OpenCode, OpenRouter...
+    Api { provider: String, kind: Kind, model: String, model_name: Option<String>, local: bool, ctx: Option<i64>, thinks: bool },
+}
+
+impl Default for Serving {
+    fn default() -> Self {
+        Serving::Home { model: None, ctx: None }
+    }
+}
+
+/// Who makes a model, from its id ("deepseek/deepseek-v4" -> DeepSeek). Lets
+/// the model answer "what are you?" truthfully when the API's name is bare.
+pub fn maker(model: &str) -> Option<&'static str> {
+    let m = model.to_ascii_lowercase();
+    let m = m.rsplit('/').next().unwrap_or(&m);
+    const MAKERS: &[(&[&str], &str)] = &[
+        (&["claude"], "Anthropic"),
+        (&["gpt", "o1", "o3", "o4", "codex", "chatgpt"], "OpenAI"),
+        (&["gemini", "gemma"], "Google"),
+        (&["deepseek"], "DeepSeek"),
+        (&["qwen", "qwq"], "Alibaba (Qwen)"),
+        (&["llama"], "Meta"),
+        (&["mistral", "mixtral", "codestral", "devstral", "magistral", "ministral"], "Mistral AI"),
+        (&["kimi", "moonshot"], "Moonshot AI"),
+        (&["glm", "chatglm"], "Zhipu AI (Z.ai)"),
+        (&["grok"], "xAI"),
+        (&["minimax"], "MiniMax"),
+        (&["phi"], "Microsoft"),
+        (&["nemotron"], "NVIDIA"),
+        (&["command"], "Cohere"),
+        (&["granite"], "IBM"),
+    ];
+    MAKERS.iter().find(|(prefixes, _)| prefixes.iter().any(|p| m.starts_with(p))).map(|(_, who)| *who)
+}
+
+fn tokens(n: i64) -> String {
+    if n >= 1_000_000 && n % 1_000_000 == 0 {
+        format!("{}M", n / 1_000_000)
+    } else if n >= 10_000 {
+        format!("{}k", (n + 500) / 1000)
+    } else {
+        n.to_string()
+    }
+}
+
+/// Where the model runs and what that means, for the top of its instructions.
+fn serving_lines(serving: &Serving) -> String {
+    let what = |id: &str, name: Option<&str>| {
+        let label = name.filter(|n| !n.trim().is_empty()).unwrap_or(id);
+        match maker(id) {
+            Some(by) if !label.contains(by) => format!("{label}, a model made by {by}"),
+            _ => label.to_string(),
+        }
+    };
+    let room = |ctx: Option<i64>| {
+        ctx.map(|c| format!(" You can hold about {} tokens of this chat at once; Quill sums up or leaves out older parts of long chats.", tokens(c)))
+            .unwrap_or_default()
+    };
+    match serving {
+        Serving::Home { model, ctx } => {
+            let on = model.as_deref().filter(|m| !m.trim().is_empty() && *m != "default").map(|m| format!(" ({})", what(m, None))).unwrap_or_default();
+            format!(
+                "You run on the family's home server{on}, so nothing said here leaves the house.{}",
+                room(*ctx)
+            )
+        }
+        Serving::Api { provider, kind, model, model_name, local, ctx, thinks } => {
+            let model = what(model, model_name.as_deref());
+            let think = if *thinks { " You can think before you answer; keep that thinking out of the answer itself." } else { "" };
+            if *local {
+                format!(
+                    "In this chat you run as {model} on {provider}, a computer on the family's own network, \
+                     so nothing said here leaves the house.{}{think}",
+                    room(*ctx)
+                )
+            } else {
+                let through = match kind {
+                    Kind::Opencode => format!("{provider} (OpenCode, an online AI service that passes the chat to the company serving the model)"),
+                    Kind::Openrouter => format!("{provider} (OpenRouter, an online AI service that passes the chat to the company serving the model)"),
+                    Kind::Openai => format!("{provider}, an online AI service"),
+                };
+                format!(
+                    "In this chat you run as {model}, reached over the internet through {through}. \
+                     You are not on the family's home server and you are not offline: what's said in this chat \
+                     is sent to that service. Never say this chat stays in the house or runs locally. If someone \
+                     asks about privacy, tell them plainly, and that they can pick Home server in the message box \
+                     to keep a chat in the house.{}{think}",
+                    room(*ctx)
+                )
+            }
+        }
+    }
+}
+
 pub fn system_prompt(user: &User, today: &str, about: Option<&str>) -> String {
-    system_prompt_for(user, today, about, Mesh::Off)
+    system_prompt_for(user, today, about, Mesh::Off, &Serving::default())
 }
 
 /// `mesh`: the reply goes over a MeshCore radio, so it must be tiny and plain.
-pub fn system_prompt_for(user: &User, today: &str, about: Option<&str>, mesh: Mesh) -> String {
+/// `serving`: where the model runs, so it can say so truthfully.
+pub fn system_prompt_for(user: &User, today: &str, about: Option<&str>, mesh: Mesh, serving: &Serving) -> String {
     let mut p = format!(
-        "You are Quill, the family's own AI assistant. You run on the family's home \
-         server, so nothing said here leaves the house. You are talking with {name}. \
+        "You are Quill, the family's own AI assistant. {where_} If asked which AI model you are, \
+         say you're Quill, running on the model named here. You are talking with {name}. \
          Today is {today}.\n\n",
+        where_ = serving_lines(serving),
         name = user.display_name,
     );
     if mesh != Mesh::Off {
@@ -166,12 +269,52 @@ mod tests {
 
     #[test]
     fn mesh_replies_drop_markdown_artifacts_and_asks() {
-        let mesh = system_prompt_for(&u(Role::Parent, None), "Monday", Some("Vegetarian."), Mesh::Short);
-        assert!(system_prompt_for(&u(Role::Parent, None), "Monday", None, Mesh::Long).contains("longer answer"));
+        let home = Serving::default();
+        let mesh = system_prompt_for(&u(Role::Parent, None), "Monday", Some("Vegetarian."), Mesh::Short, &home);
+        assert!(system_prompt_for(&u(Role::Parent, None), "Monday", None, Mesh::Long, &home).contains("longer answer"));
         assert!(mesh.contains("slow radio link") && mesh.contains("Vegetarian."));
         assert!(!mesh.contains("Markdown when it helps") && !mesh.contains("<artifact") && !mesh.contains("<ask"));
         let app = system_prompt(&u(Role::Parent, None), "Monday", None);
         assert!(app.contains("Markdown when it helps") && !app.contains("radio"));
+    }
+
+    fn api(local: bool) -> Serving {
+        Serving::Api {
+            provider: "OpenCode Go".into(),
+            kind: if local { Kind::Openai } else { Kind::Opencode },
+            model: "deepseek-v4-pro".into(),
+            model_name: Some("DeepSeek V4 Pro".into()),
+            local,
+            ctx: Some(1_000_000),
+            thinks: true,
+        }
+    }
+
+    #[test]
+    fn online_models_are_told_they_are_online() {
+        let p = system_prompt_for(&u(Role::Parent, None), "Monday", None, Mesh::Off, &api(false));
+        assert!(p.contains("DeepSeek V4 Pro") && p.contains("over the internet") && p.contains("OpenCode"));
+        assert!(p.contains("not offline") && !p.contains("nothing said here leaves the house"));
+        assert!(p.contains("1M tokens"));
+        let home = system_prompt(&u(Role::Parent, None), "Monday", None);
+        assert!(home.contains("nothing said here leaves the house") && !home.contains("over the internet"));
+        let lan = system_prompt_for(&u(Role::Parent, None), "Monday", None, Mesh::Off, &api(true));
+        assert!(lan.contains("family's own network") && !lan.contains("over the internet"));
+    }
+
+    #[test]
+    fn home_models_name_themselves() {
+        let p = system_prompt_for(&u(Role::Parent, None), "Monday", None, Mesh::Off, &Serving::Home { model: Some("Qwen3-32B-Q4_K_M".into()), ctx: Some(32_768) });
+        assert!(p.contains("Qwen3-32B-Q4_K_M, a model made by Alibaba (Qwen)") && p.contains("33k tokens"));
+    }
+
+    #[test]
+    fn knows_who_makes_models() {
+        assert_eq!(maker("deepseek/deepseek-v4"), Some("DeepSeek"));
+        assert_eq!(maker("claude-sonnet-5-5"), Some("Anthropic"));
+        assert_eq!(maker("gpt-5.2"), Some("OpenAI"));
+        assert_eq!(maker("kimi-k2"), Some("Moonshot AI"));
+        assert_eq!(maker("mystery-7b"), None);
     }
 
     #[test]

@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use crate::{
     auth::ReadyUser,
     error::{AppError, AppResult},
-    providers::{self, Kind, ModelInfo, View},
+    providers::{self, Kind, View},
     secret,
     state::AppState,
     util::{new_id, now},
@@ -79,14 +79,8 @@ fn clean(b: &Body) -> AppResult<Clean> {
 /// What the API says about the offered models (size, prices, thinking
 /// levels). Keeps what was known before when the API can't be reached.
 async fn model_info(s: &AppState, c: &Clean, key: &str, old: &str) -> String {
-    let mut known: std::collections::HashMap<String, ModelInfo> = serde_json::from_str(old).unwrap_or_default();
-    if let Ok(list) = providers::fetch_models(&s.http, c.kind, &c.base_url, key).await {
-        for o in list {
-            known.insert(o.id, ModelInfo { name: o.name, ..o.info });
-        }
-    }
-    known.retain(|k, _| c.models.contains(k));
-    serde_json::to_string(&known).unwrap_or_else(|_| "{}".into())
+    let list = providers::fetch_models(&s.http, c.kind, &c.base_url, key).await.unwrap_or_default();
+    providers::merge_info(old, &c.models, list)
 }
 
 fn seal(key: &str) -> String {

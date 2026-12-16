@@ -50,9 +50,38 @@ pub struct ChatWithMessages {
 pub async fn get(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>) -> AppResult<Json<ChatWithMessages>> {
     let chat = store::own_chat(&s.db, &who.user.id, &id).await?;
     let messages = store::messages(&s.db, &chat.id).await?;
-    let model = store::model_settings(&s.db, &s.cfg).await?;
-    let context_size = s.per_slot(&model).await;
-    Ok(Json(ChatWithMessages { chat, messages, context_size }))
+    let (_, context_size) = chat_model(&s, &chat.id).await?;
+    Ok(Json(ChatWithMessages { chat, messages, context_size: context_size.map(|v| v as i64) }))
+}
+
+/// The model a chat's replies come from: another API it picked (if still
+/// offered), else the home server. Gives how it's served, for the model's
+/// instructions, and how many tokens one chat can hold there.
+async fn chat_model(s: &AppState, chat_id: &str) -> Result<(Option<crate::providers::Target>, Option<usize>), AppError> {
+    let model_ref: Option<String> = sqlx::query_scalar("SELECT model_ref FROM chats WHERE id = ?").bind(chat_id).fetch_optional(&s.db).await?.flatten();
+    let other = match model_ref {
+        Some(r) => crate::providers::resolve(&s.db, &s.http, &r, chat_id).await,
+        None => None,
+    };
+    let per_slot = match &other {
+        Some(t) => Some(t.ctx as usize),
+        None => {
+            let model = store::model_settings(&s.db, &s.cfg).await?;
+            s.per_slot(&model).await.map(|v| v as usize)
+        }
+    };
+    Ok((other, per_slot))
+}
+
+/// How the chat's model is served, for its instructions.
+async fn serving_of(s: &AppState, other: &Option<crate::providers::Target>, per_slot: Option<usize>) -> prompts::Serving {
+    match other {
+        Some(t) => t.serving(),
+        None => {
+            let model = store::model_settings(&s.db, &s.cfg).await.ok().map(|m| m.model);
+            prompts::Serving::Home { model, ctx: per_slot.map(|v| v as i64) }
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -72,9 +101,9 @@ pub struct ContextView {
 pub async fn context(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>) -> AppResult<Json<ContextView>> {
     let chat = store::own_chat(&s.db, &who.user.id, &id).await?;
     let history = store::messages(&s.db, &chat.id).await?;
-    let model = store::model_settings(&s.db, &s.cfg).await?;
-    let per_slot = s.per_slot(&model).await.map(|v| v as usize);
-    let Prompt { mut parts, .. } = build_prompt(&s, &who.user, &history, per_slot, false, Mesh::Off).await?;
+    let (other, per_slot) = chat_model(&s, &chat.id).await?;
+    let serving = serving_of(&s, &other, per_slot).await;
+    let Prompt { mut parts, .. } = build_prompt(&s, &who.user, &history, per_slot, false, Mesh::Off, &serving).await?;
 
     // The estimate is rough (characters / 3). When the model has counted the
     // last reply itself, scale every part so the total matches its count.
@@ -133,7 +162,7 @@ pub async fn update(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(i
         sqlx::query("UPDATE chats SET tools = ? WHERE id = ?").bind(serde_json::to_string(&keep).unwrap()).bind(&chat.id).execute(&s.db).await?;
     }
     if let Some(r) = b.model.as_deref().map(str::trim) {
-        if !r.is_empty() && crate::providers::resolve(&s.db, r, &chat.id).await.is_none() {
+        if !r.is_empty() && crate::providers::resolve(&s.db, &s.http, r, &chat.id).await.is_none() {
             return Err(AppError::bad("no_model", "That model isn't offered any more. Pick another."));
         }
         sqlx::query("UPDATE chats SET model_ref = ? WHERE id = ?").bind((!r.is_empty()).then_some(r)).bind(&chat.id).execute(&s.db).await?;
@@ -386,7 +415,7 @@ fn take_turns(msgs: &mut Vec<ChatMessage>) {
     *msgs = out;
 }
 
-async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: Option<usize>, force_artifact: bool, mesh: Mesh) -> Result<Prompt, AppError> {
+async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: Option<usize>, force_artifact: bool, mesh: Mesh, serving: &prompts::Serving) -> Result<Prompt, AppError> {
     // A file can use up to half of what fits in one chat.
     let file_chars = per_slot.map(|t| t * CHARS_PER_TOKEN / 2).unwrap_or(60_000).max(4_000);
     let mut msgs: Vec<ChatMessage> = vec![];
@@ -478,12 +507,12 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
     };
     let about = store::get_setting(&s.db, &format!("about:{}", user.id)).await.ok().flatten();
     let today = today_string();
-    let base_len = prompts::system_prompt_for(user, &today, None, mesh).len();
-    let mut system = prompts::system_prompt_for(user, &today, about.as_deref(), mesh);
+    let base_len = prompts::system_prompt_for(user, &today, None, mesh, serving).len();
+    let mut system = prompts::system_prompt_for(user, &today, about.as_deref(), mesh, serving);
     // A parent's learning goals, topics to avoid and notes for Quill.
     let care_extra = crate::care::prompt_extra(&s.db, user).await;
     let base_len = base_len + care_extra.len();
-    system.insert_str(prompts::system_prompt_for(user, &today, None, mesh).len(), &care_extra);
+    system.insert_str(prompts::system_prompt_for(user, &today, None, mesh, serving).len(), &care_extra);
     let mut parts = vec![Part { kind: "instructions", id: None, label: "Quill's instructions".into(), role: None, tokens: 0, kept: true, folded: false, preview: None, chars: base_len }];
     if system.len() > base_len {
         parts.push(Part {
@@ -603,11 +632,7 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     let effort = opts.effort;
     let model = store::model_settings(&s.db, &s.cfg).await?;
     // A chat can use another API (Settings → Other models) in place of the home server.
-    let model_ref: Option<String> = sqlx::query_scalar("SELECT model_ref FROM chats WHERE id = ?").bind(chat_id).fetch_optional(&s.db).await?.flatten();
-    let other = match model_ref {
-        Some(r) => crate::providers::resolve(&s.db, &r, chat_id).await,
-        None => None,
-    };
+    let (other, per_slot) = chat_model(s, chat_id).await?;
     // Kids can have a daily cap on another API (Quill's own count).
     if let (Some(t), store::Role::Kid) = (&other, &user.role) {
         if let Some(cap) = t.kid_daily_tokens {
@@ -619,13 +644,10 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
             }
         }
     }
-    let per_slot = match &other {
-        Some(t) => Some(t.ctx as usize),
-        None => s.per_slot(&model).await.map(|v| v as usize),
-    };
+    let serving = serving_of(s, &other, per_slot).await;
 
     let history = store::messages(&s.db, chat_id).await?;
-    let Prompt { mut msgs, used, full_tokens, parts, skills } = build_prompt(s, user, &history, per_slot, opts.artifact, opts.mesh).await?;
+    let Prompt { mut msgs, used, full_tokens, parts, skills } = build_prompt(s, user, &history, per_slot, opts.artifact, opts.mesh, &serving).await?;
     if let (Some(n), Some(sys)) = (effort.nudge(), msgs.first_mut()) {
         sys.content.push_str("\n\n");
         sys.content.push_str(n);
