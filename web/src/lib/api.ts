@@ -172,6 +172,8 @@ export interface SetupStatus {
 	needs_admin: boolean;
 	complete: boolean;
 	default_model_url: string;
+	/** Running as the desktop app on someone's own computer. */
+	desktop: boolean;
 }
 
 export interface ServerInfo {

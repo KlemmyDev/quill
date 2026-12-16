@@ -12,6 +12,7 @@ import {
 	type FindableApp,
 	type FoundApp,
 } from "#/lib/connectors";
+import { desktop } from "#/lib/desktop";
 
 export const Route = createFileRoute("/_app/settings/connections/")({
 	component: Connections,
@@ -321,7 +322,10 @@ function Browse({
 	useEffect(() => {
 		if (!open) setPick(null);
 	}, [open]);
-	const list = DIRECTORY.filter((e) => e.kind !== "mcp_stdio" || canRun);
+	const list = DIRECTORY.filter(
+		(e) =>
+			(e.kind !== "mcp_stdio" || canRun) && (!e.desktopOnly || !!desktop()),
+	);
 	return (
 		<Dialog
 			open={open}
@@ -459,12 +463,15 @@ function ConnectForm({
 			? entry.key === "homeassistant" ||
 				entry.key === "wattsmypower" ||
 				entry.key === "outpost" ||
-				entry.key === "homehub"
+				entry.key === "homehub" ||
+				entry.desktopOnly
 				? entry.name
 				: ""
 			: entry.name,
 		url: entry.preset?.url ?? "",
 		header: entry.preset?.header ?? "Authorization",
+		command: entry.preset?.command ?? "",
+		args: entry.preset?.args ?? "",
 		insecure: "yes",
 	});
 	const [busy, setBusy] = useState(false);

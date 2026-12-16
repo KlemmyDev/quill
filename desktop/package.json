@@ -1,0 +1,69 @@
+{
+  "name": "quill-desktop",
+  "productName": "Quill",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Quill on your own computer: chats, Code mode on your folders, and MCP tools like Blender and Roblox Studio.",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "dev.klemmy.quill",
+    "productName": "Quill",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "chooser.html",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "dist/server",
+        "to": "server"
+      },
+      {
+        "from": "dist/web",
+        "to": "web"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "identity": null
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}

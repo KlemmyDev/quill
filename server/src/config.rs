@@ -32,6 +32,9 @@ pub struct Config {
     /// A MeshCore companion radio on USB serial, e.g.
     /// /dev/serial/by-id/usb-…  Unset: MeshChats is off.
     pub mesh_device: Option<PathBuf>,
+    /// Quill running as the desktop app on someone's own computer: Code
+    /// projects may be linked to folders on it. Never set on a shared server.
+    pub desktop: bool,
 }
 
 impl Config {
@@ -53,6 +56,7 @@ impl Config {
             install_dir: std::env::var("QUILL_INSTALL_DIR").ok().filter(|s| !s.is_empty()).map(PathBuf::from),
             updater_unit: PathBuf::from(env("QUILL_UPDATER_UNIT", "/etc/systemd/system/quill-updater.path")),
             github_client_id: std::env::var("QUILL_GITHUB_CLIENT_ID").ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
+            desktop: matches!(env("QUILL_DESKTOP", "").to_ascii_lowercase().as_str(), "1" | "true" | "yes"),
             mesh_device: std::env::var("QUILL_MESH_DEVICE").ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).map(PathBuf::from),
         }))
     }

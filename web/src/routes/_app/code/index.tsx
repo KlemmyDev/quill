@@ -14,6 +14,7 @@ import { Dialog } from "#/components/Dialog";
 import { FloatBack } from "#/components/PageBack";
 import { C } from "#/components/shell";
 import { ACTIVE, codeApi, WAITING } from "#/lib/code";
+import { desktop, thisComputer } from "#/lib/desktop";
 import { useMe } from "#/lib/session";
 
 export const Route = createFileRoute("/_app/code/")({ component: CodeHome });
@@ -101,8 +102,10 @@ function CodeHome() {
 						What should we build{name ? `, ${name}` : ""}?
 					</h1>
 					<p style={{ color: C.quiet, margin: "8px 0 0", fontSize: 15 }}>
-						Projects live on the home server. Quill works on a copy and asks
-						before running commands.
+						{desktop()
+							? `Projects live on ${thisComputer()}.`
+							: "Projects live on the home server."}{" "}
+						Quill works on a copy and asks before running commands.
 					</p>
 				</div>
 				<div style={{ display: "flex", gap: 8 }}>
@@ -325,6 +328,19 @@ const STARTS = [
 	["git", "Copy from a git link", "Bring in a project you already have."],
 ] as const;
 
+/** Only in the desktop app: work on a folder that's already on the computer. */
+function starts() {
+	if (!desktop()) return STARTS;
+	return [
+		[
+			"folder",
+			`A folder on ${thisComputer()}`,
+			"Work on code you already have. Quill only changes it when you press Apply.",
+		] as const,
+		...STARTS,
+	];
+}
+
 export function NewProject({
 	open,
 	onClose,
@@ -338,6 +354,7 @@ export function NewProject({
 	const [desc, setDesc] = useState("");
 	const [start, setStart] = useState<string>("empty");
 	const [url, setUrl] = useState("");
+	const [folder, setFolder] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [err, setErr] = useState<string | null>(null);
 	async function make() {
@@ -349,12 +366,14 @@ export function NewProject({
 				description: desc,
 				start,
 				git_url: start === "git" ? url : undefined,
+				folder: start === "folder" ? folder : undefined,
 			});
 			await qc.invalidateQueries({ queryKey: ["code"] });
 			onClose();
 			setName("");
 			setDesc("");
 			setUrl("");
+			setFolder("");
 			nav({ to: "/code/$projectId", params: { projectId: r.id } });
 		} catch (e) {
 			setErr(e instanceof Error ? e.message : "Couldn't make the project.");
@@ -392,7 +411,12 @@ export function NewProject({
 						type="button"
 						className="q-btn"
 						onClick={make}
-						disabled={busy || !name.trim() || (start === "git" && !url.trim())}
+						disabled={
+							busy ||
+							!name.trim() ||
+							(start === "git" && !url.trim()) ||
+							(start === "folder" && !folder)
+						}
 						style={{ ...dark, opacity: busy || !name.trim() ? 0.5 : 1 }}
 					>
 						{busy ? (start === "git" ? "Copying…" : "Making…") : "Make project"}
@@ -438,7 +462,7 @@ export function NewProject({
 				Start from
 			</div>
 			<div style={{ display: "grid", gap: 8 }}>
-				{STARTS.map(([k, t, d]) => (
+				{starts().map(([k, t, d]) => (
 					<button
 						key={k}
 						type="button"
@@ -502,6 +526,43 @@ export function NewProject({
 					</button>
 				))}
 			</div>
+			{start === "folder" && (
+				<div
+					style={{
+						display: "flex",
+						alignItems: "center",
+						gap: 10,
+						marginTop: 10,
+					}}
+				>
+					<button
+						type="button"
+						className="q-btn"
+						onClick={async () => {
+							const f = await desktop()?.pickFolder();
+							if (!f) return;
+							setFolder(f);
+							if (!name.trim())
+								setName(f.split(/[\\/]/).filter(Boolean).pop() ?? "");
+						}}
+						style={{ ...light, flex: "none" }}
+					>
+						{folder ? "Change folder…" : "Choose folder…"}
+					</button>
+					{folder && (
+						<span
+							style={{
+								fontFamily: C.mono,
+								fontSize: 12.5,
+								color: C.quiet,
+								wordBreak: "break-all",
+							}}
+						>
+							{folder}
+						</span>
+					)}
+				</div>
+			)}
 			{start === "git" && (
 				<input
 					value={url}
