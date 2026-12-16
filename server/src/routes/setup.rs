@@ -13,18 +13,24 @@ use crate::{
 
 #[derive(Serialize)]
 pub struct SetupStatus {
+    /// Always "quill": lets the desktop app recognise a Quill on the network.
+    app: &'static str,
     /// No accounts yet: the app should show the setup wizard.
     needs_admin: bool,
     /// Admin exists but hasn't finished the wizard.
     complete: bool,
     default_model_url: String,
+    /// Running as the desktop app on someone's own computer.
+    desktop: bool,
 }
 
 pub async fn status(State(s): State<AppState>) -> AppResult<Json<SetupStatus>> {
     Ok(Json(SetupStatus {
+        app: "quill",
         needs_admin: store::count_users(&s.db).await? == 0,
         complete: store::setup_complete(&s.db).await?,
         default_model_url: s.cfg.default_model_url.clone(),
+        desktop: s.cfg.desktop,
     }))
 }
 

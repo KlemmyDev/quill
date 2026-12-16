@@ -26,6 +26,7 @@ and the screens are built to match it.
 |---|---|
 | `server/` | The Quill server, written in Rust (axum, SQLite through sqlx, tokio). It handles accounts, chats, memory, streaming replies and talking to llama.cpp. It also serves the web app. |
 | `web/` | The web app, built with TanStack Start in single-page mode, React 19 and TanStack Query. |
+| `desktop/` | The desktop app for macOS (and Windows), built with Electron. See [The desktop app](#the-desktop-app). |
 | `ops/` | An example nginx site and an example settings file. |
 | `scripts/fake-llama.py` | A stand-in for llama.cpp, so you can build and test without loading a model. |
 
@@ -152,6 +153,35 @@ public address or an open port.
 Stop Quill, copy the `QUILL_DATA` folder to the new machine, then start Quill
 there. Accounts, chats and memory all come with it. Model files are separate,
 so copy them or download them again.
+
+## The desktop app
+
+`desktop/` is Quill as an app for your computer. On first launch it asks which
+Quill to use, and you can change it any time with **Quill → Change
+Connection…** (⌘⇧K).
+
+- **Your home Quill.** The app looks for it on your home network (the usual
+  names, then every address on your network on port 8787), or you type its
+  address. It's the family Quill in a window: the same chats, family and models.
+- **Quill on this Mac.** The app runs a complete Quill of its own, on
+  `127.0.0.1` only, with its data in `~/Library/Application Support/Quill`.
+  Its chats are separate from the family Quill. In this mode:
+  - **Code mode can use folders on the Mac.** Pick **A folder on this Mac**
+    in New project. Quill works on a copy and only changes your folder when
+    you press Apply:
+    - It won't apply over uncommitted changes, or while you're on another branch.
+    - The commit carries your own git name.
+    - Removing the project never deletes the folder.
+  - **Blender and Roblox Studio** are in **Settings → Connections → Add**.
+    They run on the Mac while the apps are open. The Blender MCP add-on must
+    be on in Blender. Any other command connector (npx, uvx) runs on the Mac
+    too, using your login shell's PATH.
+
+To build it, run `scripts/build-desktop.sh` on a Mac. It makes
+`desktop/release/Quill-<version>-arm64.dmg`. The app isn't signed by Apple, so
+a copy downloaded from elsewhere needs right-click → Open the first time. For
+Windows, run `scripts/build-desktop.sh win` on a Windows PC with Rust, Node,
+pnpm and Git for Windows; Code mode there needs Git for Windows' bash.
 
 ## How memory works
 

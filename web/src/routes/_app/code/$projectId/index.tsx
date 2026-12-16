@@ -5,6 +5,7 @@ import { card, light, Section, TaskBox, TaskRow } from "#/components/Code";
 import { ConfirmDialog } from "#/components/Dialog";
 import { C } from "#/components/shell";
 import { ACTIVE, codeApi, OPEN } from "#/lib/code";
+import { desktop } from "#/lib/desktop";
 import { CodeShell } from "../index";
 
 export const Route = createFileRoute("/_app/code/$projectId/")({
@@ -229,6 +230,28 @@ function ProjectPage() {
 						>
 							{d.folder}
 						</div>
+						{desktop() && d.project.folder && (
+							<button
+								type="button"
+								className="q-btn"
+								onClick={() => void desktop()?.showFolder(d.folder)}
+								style={{
+									marginTop: 6,
+									border: 0,
+									background: "none",
+									padding: 0,
+									font: "inherit",
+									fontSize: 13,
+									color: C.ink,
+									textDecoration: "underline",
+									cursor: "pointer",
+								}}
+							>
+								{desktop()?.platform === "win32"
+									? "Show in Explorer"
+									: "Show in Finder"}
+							</button>
+						)}
 						{d.head && (
 							<div style={{ marginTop: 4 }}>
 								Last change: {d.head.replace(/^\S+\s/, "")}

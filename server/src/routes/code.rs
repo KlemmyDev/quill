@@ -47,10 +47,12 @@ pub struct NewProject {
     name: String,
     #[serde(default)]
     description: String,
-    /// empty | web | python | git
+    /// empty | web | python | git | folder (desktop Quill)
     #[serde(default)]
     start: String,
     git_url: Option<String>,
+    /// For "folder": a folder on this computer.
+    folder: Option<String>,
 }
 
 pub async fn create_project(State(s): State<AppState>, ReadyUser(who): ReadyUser, Json(b): Json<NewProject>) -> AppResult<Json<Value>> {
@@ -60,6 +62,37 @@ pub async fn create_project(State(s): State<AppState>, ReadyUser(who): ReadyUser
         return Err(AppError::bad("name", "Give the project a name (up to 60 letters)."));
     }
     let id = new_id();
+    if b.start == "folder" {
+        // Only the desktop app, where "this computer" is the person's own.
+        if !s.cfg.desktop {
+            return Err(AppError::bad("folder", "Linking a folder works in the Quill desktop app."));
+        }
+        let (top, branch) = code::link_folder(b.folder.as_deref().unwrap_or(""))
+            .await
+            .map_err(|e| AppError::bad("folder", e))?;
+        let top = top.to_string_lossy().to_string();
+        let taken: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM code_projects WHERE user_id = ? AND folder = ?")
+            .bind(&who.user.id)
+            .bind(&top)
+            .fetch_one(&s.db)
+            .await?;
+        if taken > 0 {
+            return Err(AppError::bad("folder", "That folder is already a project."));
+        }
+        let t = now();
+        sqlx::query("INSERT INTO code_projects (id, user_id, name, description, branch, folder, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+            .bind(&id)
+            .bind(&who.user.id)
+            .bind(name)
+            .bind(b.description.trim())
+            .bind(&branch)
+            .bind(&top)
+            .bind(t)
+            .bind(t)
+            .execute(&s.db)
+            .await?;
+        return Ok(Json(json!({ "id": id })));
+    }
     let dir = code::repo_dir(&s.cfg.data_dir, &who.user.username, &id);
     let url = if b.start == "git" { b.git_url.as_deref() } else { None };
     if b.start == "git" && url.is_none_or(|u| u.trim().is_empty()) {
@@ -89,7 +122,7 @@ pub async fn create_project(State(s): State<AppState>, ReadyUser(who): ReadyUser
 pub async fn get_project(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>) -> AppResult<Json<Value>> {
     grown_up(&who)?;
     let p = code::project(&s.db, &who.user.id, &id).await?;
-    let repo = code::repo_dir(&s.cfg.data_dir, &who.user.username, &p.id);
+    let repo = code::repo_for(&s.cfg.data_dir, &who.user.username, &p);
     let files = code::git(&repo, &["ls-files"]).await.unwrap_or_default();
     let hidden = Project::list(&p.hidden);
     let files: Vec<&str> = files.lines().take(500).collect();
@@ -154,12 +187,15 @@ pub async fn edit_project(State(s): State<AppState>, ReadyUser(who): ReadyUser, 
         .await?;
     if let Some(notes) = b.notes {
         // The notes live in the project as QUILL.md, saved as their own commit.
-        let repo = code::repo_dir(&s.cfg.data_dir, &who.user.username, &p.id);
+        let repo = code::repo_for(&s.cfg.data_dir, &who.user.username, &p);
         let old = tokio::fs::read_to_string(repo.join("QUILL.md")).await.unwrap_or_default();
         if old != notes {
             tokio::fs::write(repo.join("QUILL.md"), &notes).await.map_err(anyhow::Error::from)?;
             code::git(&repo, &["add", "QUILL.md"]).await.map_err(|e| AppError::bad("git", e))?;
-            code::git(&repo, &["commit", "--quiet", "-m", "Update the project notes"]).await.map_err(|e| AppError::bad("git", e))?;
+            // Only the notes: never anything else someone had staged.
+            code::git_for(&p, &repo, &["commit", "--quiet", "-m", "Update the project notes", "--", "QUILL.md"])
+                .await
+                .map_err(|e| AppError::bad("git", e))?;
         }
     }
     Ok(Json(json!({ "ok": true })))
@@ -176,7 +212,12 @@ pub async fn delete_project(State(s): State<AppState>, ReadyUser(who): ReadyUser
         return Err(AppError::conflict("busy", "A task is still working on this project. Stop it first."));
     }
     sqlx::query("DELETE FROM code_projects WHERE id = ?").bind(&p.id).execute(&s.db).await?;
+    // Quill's own folder for the project (its copy, or for a linked folder
+    // only the task worktrees). A linked folder itself is never deleted.
     let _ = tokio::fs::remove_dir_all(code::root(&s.cfg.data_dir, &who.user.username, &p.id)).await;
+    if let Some(f) = &p.folder {
+        let _ = code::git(std::path::Path::new(f), &["worktree", "prune"]).await;
+    }
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -352,20 +393,39 @@ pub async fn apply(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id
         return Err(AppError::conflict("state", "Only a finished task can be applied."));
     }
     let p = code::project(&s.db, &who.user.id, &t.project_id).await?;
-    let repo = code::repo_dir(&s.cfg.data_dir, &who.user.username, &p.id);
+    let repo = code::repo_for(&s.cfg.data_dir, &who.user.username, &p);
     let wt = code::task_dir(&s.cfg.data_dir, &who.user.username, &p.id, &t.id);
     let message = body.and_then(|b| b.0.message).map(|m| m.trim().to_string()).filter(|m| !m.is_empty()).unwrap_or(t.title.clone());
     let mut commit = None;
     if t.files > 0 {
         let git = |args: Vec<String>| {
             let repo = repo.clone();
-            async move { code::git(&repo, &args.iter().map(String::as_str).collect::<Vec<_>>()).await }
+            let p = &p;
+            async move { code::git_for(p, &repo, &args.iter().map(String::as_str).collect::<Vec<_>>()).await }
         };
-        let dirty = git(vec!["status".into(), "--porcelain".into()]).await.unwrap_or_default();
+        let dirty = git(vec!["status".into(), "--porcelain".into(), "--untracked-files=no".into()]).await.unwrap_or_default();
         if !dirty.trim().is_empty() {
-            return Err(AppError::conflict("dirty", "The project has changes Quill didn't make. Save or undo them on the server first."));
+            return Err(AppError::conflict(
+                "dirty",
+                if p.folder.is_some() {
+                    "The folder has changes Quill didn't make. Commit or stash them, then apply."
+                } else {
+                    "The project has changes Quill didn't make. Save or undo them on the server first."
+                },
+            ));
         }
-        let _ = git(vec!["checkout".into(), "--quiet".into(), p.branch.clone()]).await;
+        if p.folder.is_some() {
+            // Someone's own folder: never switch their branch for them.
+            let on = git(vec!["rev-parse".into(), "--abbrev-ref".into(), "HEAD".into()]).await.unwrap_or_default();
+            if on.trim() != p.branch {
+                return Err(AppError::conflict(
+                    "branch",
+                    format!("The folder is on {}, but this project applies to {}. Switch back to {} and apply again.", on.trim(), p.branch, p.branch),
+                ));
+            }
+        } else {
+            let _ = git(vec!["checkout".into(), "--quiet".into(), p.branch.clone()]).await;
+        }
         let branch = code::git(&wt, &["rev-parse", "--abbrev-ref", "HEAD"]).await.unwrap_or_default();
         if let Err(e) = git(vec!["merge".into(), "--squash".into(), branch.trim().to_string()]).await {
             let _ = git(vec!["reset".into(), "--hard".into(), "--quiet".into(), "HEAD".into()]).await;
@@ -396,7 +456,7 @@ pub async fn discard(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(
         return Err(AppError::conflict("state", "Stop the task before discarding it."));
     }
     let p = code::project(&s.db, &who.user.id, &t.project_id).await?;
-    let repo = code::repo_dir(&s.cfg.data_dir, &who.user.username, &p.id);
+    let repo = code::repo_for(&s.cfg.data_dir, &who.user.username, &p);
     code::remove_worktree(&repo, &code::task_dir(&s.cfg.data_dir, &who.user.username, &p.id, &t.id), &t.id).await;
     sqlx::query("UPDATE code_tasks SET status = 'discarded', pending = NULL, convo = '[]', updated_at = ? WHERE id = ?")
         .bind(now())
@@ -413,8 +473,8 @@ pub async fn undo(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id)
         return Err(AppError::conflict("state", "There's nothing to undo for this task."));
     };
     let p = code::project(&s.db, &who.user.id, &t.project_id).await?;
-    let repo = code::repo_dir(&s.cfg.data_dir, &who.user.username, &p.id);
-    if let Err(e) = code::git(&repo, &["revert", "--no-edit", &commit]).await {
+    let repo = code::repo_for(&s.cfg.data_dir, &who.user.username, &p);
+    if let Err(e) = code::git_for(&p, &repo, &["revert", "--no-edit", &commit]).await {
         let _ = code::git(&repo, &["revert", "--abort"]).await;
         tracing::warn!("undo conflict: {e}");
         return Err(AppError::conflict("conflict", "Later changes touch the same lines, so this can't be undone on its own."));
