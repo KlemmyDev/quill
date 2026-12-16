@@ -21,6 +21,7 @@ import { api, type Chat } from "#/lib/api";
 import { useOpenArtifact } from "#/lib/artifacts";
 import { names, useReads } from "#/lib/kids";
 import { usePresence } from "#/lib/motion";
+import { isQuick } from "#/lib/quick";
 import { useMe } from "#/lib/session";
 import { useAnyLive } from "#/lib/streams";
 import { isEarlyReader } from "#/lib/voice";
@@ -82,9 +83,10 @@ function ChatLayout() {
 			<path d="M9 4v16" />
 		</svg>
 	);
+	const quick = isQuick();
 	return (
 		<>
-			{narrow ? (
+			{quick ? null : narrow ? (
 				<div className="q-panel-sheet" data-open={open} inert={!open}>
 					<ChatsPanel onHide={() => setOpen(false)} hideIcon={toggleIcon} />
 					<button
@@ -355,7 +357,10 @@ function ChatRow({ chat }: { chat: Chat }) {
 	const readBy = useReads(kid)?.[chat.id];
 	const params = useParams({ strict: false }) as { chatId?: string };
 	const active = params.chatId === chat.id;
-	const busy = useAnyLive().has(chat.id);
+	const liveReply = useAnyLive().get(chat.id);
+	const busy = !!liveReply;
+	// A step waiting for the person's OK shows as "Needs you", not a dot.
+	const waiting = !!liveReply?.approval;
 	const [menu, setMenu] = useState(false);
 	const [hover, setHover] = useState(false);
 	const qc = useQueryClient();
@@ -447,7 +452,23 @@ function ChatRow({ chat }: { chat: Chat }) {
 						</svg>
 					</span>
 				) : null}
-				{busy ? (
+				{waiting ? (
+					<span
+						title="Quill is waiting for your OK"
+						style={{
+							fontSize: 11.5,
+							fontWeight: 700,
+							color: "var(--q-c-e7612a)",
+							background: "var(--q-c-fdf0e3)",
+							borderRadius: 999,
+							padding: "2px 8px",
+							alignSelf: "center",
+							whiteSpace: "nowrap",
+						}}
+					>
+						Needs you
+					</span>
+				) : busy ? (
 					<span
 						style={{
 							width: 7,

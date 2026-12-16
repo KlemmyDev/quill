@@ -7,7 +7,7 @@
 //    127.0.0.1 only, with its data in the app's data folder). Code mode can
 //    work on folders here, and MCP tools like Blender and Roblox Studio run
 //    here.
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require("electron");
+const { app, BrowserWindow, Menu, Notification, dialog, globalShortcut, ipcMain, screen, shell } = require("electron");
 const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const net = require("node:net");
@@ -21,6 +21,8 @@ let server = null;
 let origin = null;
 let quitting = false;
 let win = null;
+let quick = null;
+let badge = 0;
 
 // For testing: keep a separate profile (data, log, sign-in) from the real one.
 if (process.env.QUILL_DESKTOP_PROFILE) {
@@ -47,7 +49,9 @@ function loadChoice() {
 
 function saveChoice(c) {
   fs.mkdirSync(app.getPath("userData"), { recursive: true });
-  fs.writeFileSync(choiceFile(), JSON.stringify(c));
+  // Remember the home Quill even while running locally: updates come from it.
+  const home = c.mode === "home" ? c.url : loadChoice()?.home;
+  fs.writeFileSync(choiceFile(), JSON.stringify({ ...c, ...(home ? { home } : {}) }));
 }
 
 // ---- Finding a Quill ------------------------------------------------------
@@ -265,10 +269,46 @@ function isChooser(url) {
   }
 }
 
+// ---- Where the window was ---------------------------------------------------
+
+const boundsFile = () => path.join(app.getPath("userData"), "window.json");
+
+/** The last size and place, if it still fits on a screen. */
+function savedBounds() {
+  try {
+    const b = JSON.parse(fs.readFileSync(boundsFile(), "utf8"));
+    if (![b.x, b.y, b.width, b.height].every(Number.isFinite)) return null;
+    const area = screen.getDisplayMatching(b).workArea;
+    const visible = b.x < area.x + area.width - 80 && b.x + b.width > area.x + 80 && b.y >= area.y - 20 && b.y < area.y + area.height - 80;
+    return visible ? b : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberBounds(w) {
+  let t = null;
+  const save = () => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      if (w.isDestroyed() || w.isMinimized() || w.isFullScreen()) return;
+      try {
+        fs.writeFileSync(boundsFile(), JSON.stringify({ ...w.getNormalBounds(), maximized: w.isMaximized() }));
+      } catch {}
+    }, 400);
+  };
+  w.on("resize", save);
+  w.on("move", save);
+  w.on("maximize", save);
+  w.on("unmaximize", save);
+}
+
 function createWindow() {
+  const b = savedBounds();
   win = new BrowserWindow({
-    width: 1280,
-    height: 860,
+    width: b?.width ?? 1280,
+    height: b?.height ?? 860,
+    ...(b ? { x: b.x, y: b.y } : {}),
     minWidth: 420,
     minHeight: 560,
     title: "Quill",
@@ -294,7 +334,139 @@ function createWindow() {
   win.on("closed", () => {
     win = null;
   });
+  win.on("focus", () => setBadge(0));
+  if (b?.maximized) win.maximize();
+  rememberBounds(win);
   return win;
+}
+
+function guard(w) {
+  w.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/i.test(url) && !sameOrigin(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
+  w.webContents.on("will-navigate", (e, url) => {
+    if (sameOrigin(url)) return;
+    e.preventDefault();
+    if (/^https?:/i.test(url)) shell.openExternal(url);
+  });
+}
+
+// ---- Quick Ask ---------------------------------------------------------------
+
+/** A small window over any app, for a quick question. The hotkey toggles it. */
+function toggleQuick() {
+  if (!origin) {
+    ensureWindow().show();
+    return;
+  }
+  if (quick && !quick.isDestroyed()) {
+    if (quick.isVisible() && quick.isFocused()) quick.hide();
+    else {
+      quick.show();
+      quick.focus();
+    }
+    return;
+  }
+  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  const width = Math.min(640, area.width - 40);
+  const height = Math.min(720, area.height - 40);
+  quick = new BrowserWindow({
+    width,
+    height,
+    x: Math.round(area.x + (area.width - width) / 2),
+    y: Math.round(area.y + area.height * 0.12),
+    title: "Quick Ask",
+    alwaysOnTop: true,
+    minimizable: false,
+    fullscreenable: false,
+    backgroundColor: "#111111",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  quick.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  guard(quick);
+  quick.on("closed", () => {
+    quick = null;
+  });
+  quick.loadURL(`${origin}/chat?new=true&quick=1`);
+}
+
+function registerHotkey() {
+  globalShortcut.unregisterAll();
+  for (const key of ["Alt+Space", "CommandOrControl+Shift+Space"]) {
+    try {
+      if (globalShortcut.register(key, toggleQuick)) return key;
+    } catch {}
+  }
+  return null;
+}
+
+// ---- Notifications -------------------------------------------------------------
+
+function setBadge(n) {
+  badge = Math.max(0, n);
+  app.setBadgeCount(badge);
+}
+
+/** Tell the person, when Quill isn't in front, and count it on the Dock. */
+function notify(title, body, where) {
+  const focused = BrowserWindow.getFocusedWindow();
+  if (focused) return;
+  setBadge(badge + 1);
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title: String(title).slice(0, 80), body: String(body).slice(0, 180), silent: false });
+  n.on("click", () => {
+    const w = ensureWindow();
+    if (w.isMinimized()) w.restore();
+    w.show();
+    w.focus();
+    if (origin && typeof where === "string" && where.startsWith("/")) w.loadURL(origin + where);
+  });
+  n.show();
+}
+
+// ---- Updates -------------------------------------------------------------------
+
+function newer(a, b) {
+  const p = (v) => String(v).replace(/^v/, "").split(".").map((x) => Number.parseInt(x, 10) || 0);
+  const [x, y] = [p(a), p(b)];
+  for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
+  return false;
+}
+
+/** Ask the home Quill (Settings → Desktop app) for a newer version. */
+async function checkForUpdates(asked) {
+  const c = loadChoice();
+  const home = c?.mode === "home" ? c.url : c?.home;
+  if (!home) {
+    if (asked) dialog.showMessageBox({ type: "info", message: "No home Quill to check", detail: "Updates come from your home Quill. Connect to it once with Change Connection…, then check again." });
+    return;
+  }
+  try {
+    const r = await fetch(`${home}/api/desktop`, { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error(`Your home Quill said ${r.status}`);
+    const info = await r.json();
+    const build = process.platform === "win32" ? info.windows : process.platform === "darwin" ? info.mac : null;
+    if (build && newer(build.version, app.getVersion())) {
+      const { response } = await dialog.showMessageBox({
+        type: "info",
+        message: `Quill ${build.version} is ready`,
+        detail: `You have ${app.getVersion()}. Download it from your home Quill, open it, and replace Quill in Applications.`,
+        buttons: ["Download", "Later"],
+        defaultId: 0,
+      });
+      if (response === 0) shell.openExternal(`${home}${build.url}`);
+    } else if (asked) {
+      dialog.showMessageBox({ type: "info", message: "Quill is up to date", detail: `You have ${app.getVersion()}.` });
+    }
+  } catch (e) {
+    if (asked) dialog.showMessageBox({ type: "warning", message: "Couldn't check for updates", detail: `${e?.message ?? e}. Check you're on the home network.` });
+  }
 }
 
 function ensureWindow() {
@@ -354,6 +526,61 @@ ipcMain.handle("quill:show-folder", async (e, p) => {
   if (fs.existsSync(p) && fs.statSync(p).isDirectory()) await shell.openPath(p);
 });
 
+/** Any Quill page (home or this computer): notifications. */
+function fromQuill(e) {
+  return sameOrigin(e.senderFrame?.url ?? "");
+}
+
+ipcMain.handle("quill:notify", (e, n) => {
+  if (!fromQuill(e) || !n || typeof n !== "object") return;
+  notify(n.title ?? "Quill", n.body ?? "", n.path);
+});
+
+/** Apps a folder can open in, that are on this computer. */
+function editors() {
+  if (process.platform === "darwin") {
+    const apps = [
+      ["code", "Visual Studio Code", "VS Code"],
+      ["cursor", "Cursor", "Cursor"],
+      ["zed", "Zed", "Zed"],
+      ["xcode", "Xcode", "Xcode"],
+      ["terminal", "Terminal", "Terminal"],
+      ["iterm", "iTerm", "iTerm"],
+      ["warp", "Warp", "Warp"],
+    ];
+    const has = (name) => ["/Applications", "/System/Applications/Utilities", path.join(os.homedir(), "Applications")].some((d) => fs.existsSync(path.join(d, `${name}.app`)));
+    return apps.filter(([, app]) => has(app)).map(([id, app, label]) => ({ id, app, label }));
+  }
+  if (process.platform === "win32") return [{ id: "code", app: "code", label: "VS Code" }, { id: "terminal", app: "wt", label: "Terminal" }];
+  return [];
+}
+
+ipcMain.handle("quill:editors", (e) => (fromLocalQuill(e) ? editors().map(({ id, label }) => ({ id, label })) : []));
+
+ipcMain.handle("quill:open-in", (e, id, p) => {
+  if (!fromLocalQuill(e) || typeof p !== "string" || !path.isAbsolute(p)) return false;
+  if (!fs.existsSync(p) || !fs.statSync(p).isDirectory()) return false;
+  if (id === "finder") return shell.openPath(p).then(() => true);
+  const ed = editors().find((x) => x.id === id);
+  if (!ed) return false;
+  if (process.platform === "darwin") {
+    spawn("open", ["-a", ed.app, p], { detached: true, stdio: "ignore" }).unref();
+  } else if (process.platform === "win32") {
+    const args = ed.id === "terminal" ? ["-d", p] : [p];
+    spawn(ed.app, args, { detached: true, stdio: "ignore", shell: true }).unref();
+  }
+  return true;
+});
+
+ipcMain.handle("quill:is-folder", (e, p) => {
+  if (!fromLocalQuill(e) || typeof p !== "string" || !path.isAbsolute(p)) return false;
+  try {
+    return fs.statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+});
+
 ipcMain.handle("chooser:state", (e) => {
   if (!fromChooser(e)) return null;
   return { choice: loadChoice(), platform: process.platform };
@@ -386,12 +613,21 @@ ipcMain.handle("chooser:choose", async (e, c) => {
 
 // ---- Menu ------------------------------------------------------------------
 
+let hotkey = null;
+
 function buildMenu() {
   const change = {
     label: "Change Connection…",
     accelerator: "CmdOrCtrl+Shift+K",
     click: () => showChooser(),
   };
+  const quickItem = {
+    label: "Quick Ask",
+    accelerator: hotkey ?? undefined,
+    registerAccelerator: false,
+    click: () => toggleQuick(),
+  };
+  const updates = { label: "Check for Updates…", click: () => checkForUpdates(true) };
   const template = [
     ...(process.platform === "darwin"
       ? [
@@ -399,8 +635,10 @@ function buildMenu() {
             label: app.name,
             submenu: [
               { role: "about" },
+              updates,
               { type: "separator" },
               change,
+              quickItem,
               { type: "separator" },
               { role: "services" },
               { type: "separator" },
@@ -412,7 +650,7 @@ function buildMenu() {
             ],
           },
         ]
-      : [{ label: "File", submenu: [change, { type: "separator" }, { role: "quit" }] }]),
+      : [{ label: "File", submenu: [change, quickItem, updates, { type: "separator" }, { role: "quit" }] }]),
     { role: "editMenu" },
     { role: "viewMenu" },
     { role: "windowMenu" },
@@ -430,7 +668,12 @@ app.on("second-instance", () => {
 });
 
 app.whenReady().then(async () => {
+  hotkey = registerHotkey();
   buildMenu();
+  if (app.isPackaged) {
+    setTimeout(() => checkForUpdates(false), 15000);
+    setInterval(() => checkForUpdates(false), 24 * 60 * 60 * 1000);
+  }
   const choice = loadChoice();
   if (choice) await open(choice);
   else showChooser();
@@ -444,6 +687,8 @@ app.whenReady().then(async () => {
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
+
+app.on("will-quit", () => globalShortcut.unregisterAll());
 
 app.on("before-quit", () => {
   quitting = true;

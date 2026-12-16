@@ -170,7 +170,7 @@ pub async fn download(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path
 }
 
 /// A file as a stream of chunks, without pulling in tokio-util.
-fn tokio_util_stream(mut file: tokio::fs::File) -> impl futures_util::Stream<Item = std::io::Result<bytes::Bytes>> {
+pub(crate) fn tokio_util_stream(mut file: tokio::fs::File) -> impl futures_util::Stream<Item = std::io::Result<bytes::Bytes>> {
     use tokio::io::AsyncReadExt;
     async_stream_lite(move |tx| async move {
         let mut buf = vec![0u8; 256 * 1024];

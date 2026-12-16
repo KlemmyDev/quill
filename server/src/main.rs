@@ -18,6 +18,7 @@ mod config;
 mod db;
 mod error;
 mod files;
+mod folders;
 mod limits;
 mod llm;
 mod providers;

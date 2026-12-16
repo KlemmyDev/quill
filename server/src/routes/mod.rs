@@ -7,6 +7,7 @@ use tower_http::trace::TraceLayer;
 
 use crate::state::AppState;
 
+mod desktop;
 mod artifacts;
 mod auth;
 pub mod chat_tools;
@@ -39,6 +40,8 @@ pub fn router(state: AppState) -> Router {
         .route("/health", get(model::health))
         // first-time setup
         .route("/setup/status", get(setup::status))
+        .route("/desktop", get(desktop::info).post(desktop::upload).layer(DefaultBodyLimit::disable()))
+        .route("/desktop/download/{name}", get(desktop::download))
         .route("/setup/admin", post(setup::create_admin))
         .route("/setup/complete", post(setup::complete))
         .route("/setup/restore", post(server::setup_restore).layer(DefaultBodyLimit::disable()))
@@ -162,6 +165,10 @@ pub fn router(state: AppState) -> Router {
         .route("/code/tasks/{id}/undo", post(code::undo))
         .route("/chats", get(chats::list).post(chats::create))
         .route("/chats/{id}", get(chats::get).patch(chats::update).delete(chats::delete))
+        .route("/folder-commands", post(chats::commands))
+        .route("/chats/{id}/changes", get(chats::changes))
+        .route("/chats/{id}/commit", post(chats::commit))
+        .route("/chats/{id}/undo-file", post(chats::undo_file))
         .route("/chats/{id}/messages", post(chats::send))
         .route("/chats/{id}/retry", post(chats::retry))
         .route("/chats/{id}/summarize", post(chats::summarize))

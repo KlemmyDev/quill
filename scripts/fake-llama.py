@@ -61,6 +61,20 @@ def connector_step(req):
     def call(name, **args):
         return {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [
             {"id": f"t{len(msgs)}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}}], "usage": usage}
+    if "files__list_files" in names:
+        # Folders on the chat: look around, read, search, edit, then test.
+        plan = [
+            ("files__list_files", {}),
+            ("files__read_file", {"path": "main.py"}),
+            ("files__search", {"pattern": "name", "glob": "*.py"}),
+            ("files__edit_file", {"path": "main.py", "old_text": "Hello", "new_text": "Hi there"}),
+            ("files__run_command", {"command": "python3 main.py"}),
+        ]
+        for name, args in plan:
+            if name not in called:
+                return call(name, **args)
+        said = " / ".join((m.get("content") or "").replace("\n", " ")[:60] for m in done)
+        return {"choices": [{"message": {"role": "assistant", "content": f"I changed the greeting in main.py and ran it. Steps: {said}"}}], "usage": usage}
     look = next((n for n in names if n.endswith("__list_guests")), None)
     change = next((n for n in names if n.endswith("__shutdown_guest")), None)
     if look and look not in called:

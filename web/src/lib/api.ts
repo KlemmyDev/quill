@@ -18,6 +18,29 @@ export interface User {
 	reading?: "reads" | "early" | null;
 }
 
+/** A slash command for folder chats (built-in, or a folder's own). */
+export interface FolderCommand {
+	name: string;
+	description: string;
+	prompt: string;
+	from: string;
+}
+
+/** What's changed in one of a chat's folders since its last commit. */
+export interface FolderChanges {
+	folder: string;
+	name: string;
+	git: boolean;
+	branch: string | null;
+	files: {
+		path: string;
+		status: "modified" | "added" | "deleted" | "renamed" | "untracked";
+		added: number;
+		removed: number;
+		diff: string;
+	}[];
+}
+
 export interface Chat {
 	id: string;
 	title: string;
@@ -30,6 +53,8 @@ export interface Chat {
 	via_mesh?: boolean;
 	/** Another API's model this chat uses; null = the home server. */
 	model_ref?: string | null;
+	/** JSON list of folders on this computer the chat works in (desktop app). */
+	folders?: string;
 }
 
 export interface Message {
@@ -448,8 +473,27 @@ export const api = {
 		),
 	updateChat: (
 		id: string,
-		b: { title?: string; pinned?: boolean; tools?: string[]; model?: string },
+		b: {
+			title?: string;
+			pinned?: boolean;
+			tools?: string[];
+			model?: string;
+			folders?: string[];
+		},
 	) => request<Chat>("PATCH", `/chats/${id}`, b),
+	folderCommands: (folders: string[]) =>
+		request<{ commands: FolderCommand[] }>("POST", "/folder-commands", {
+			folders,
+		}),
+	chatChanges: (id: string) =>
+		request<{ folders: FolderChanges[] }>("GET", `/chats/${id}/changes`),
+	commitFolder: (id: string, folder: string, message: string) =>
+		request<{ commit: string }>("POST", `/chats/${id}/commit`, {
+			folder,
+			message,
+		}),
+	undoFile: (id: string, folder: string, path: string) =>
+		request<{ ok: true }>("POST", `/chats/${id}/undo-file`, { folder, path }),
 	deleteChat: (id: string) => request<{ ok: true }>("DELETE", `/chats/${id}`),
 	summarizeChat: (id: string) =>
 		request<Chat>("POST", `/chats/${id}/summarize`),

@@ -20,6 +20,7 @@ use crate::{
 };
 
 const MAX_ROUNDS: usize = 8;
+const MAX_FOLDER_ROUNDS: usize = 40;
 const APPROVAL_WAIT: Duration = Duration::from_secs(600);
 
 /// A tool as the model sees it, and where it really lives.
@@ -34,7 +35,17 @@ pub struct Live {
 pub async fn live(s: &AppState, user: &User, chat_id: &str) -> Result<Vec<Live>, AppError> {
     let chat = store::own_chat(&s.db, &user.id, chat_id).await?;
     let on: Vec<String> = serde_json::from_str(&chat.tools).unwrap_or_default();
-    live_for(s, user, &on).await
+    let mut out = live_for(s, user, &on).await?;
+    let folders = crate::folders::parse(&chat.folders);
+    if s.cfg.desktop && !folders.is_empty() && user.role != store::Role::Kid {
+        let c = crate::folders::connector(&folders);
+        let always: Vec<String> = serde_json::from_str(&chat.folder_allow).unwrap_or_default();
+        for tool in crate::folders::tools() {
+            let rule = if always.contains(&tool.name) { "allow" } else { crate::folders::rule(&tool.group) };
+            out.push(Live { llm_name: format!("files__{}", tool.name), connector: c.clone(), tool, rule });
+        }
+    }
+    Ok(out)
 }
 
 /// Tools from the given connectors that this person may use (chats and code).
@@ -106,15 +117,26 @@ pub fn tool_specs(live: &[Live]) -> Value {
 }
 
 fn hint(live: &[Live]) -> String {
-    let mut names: Vec<String> = live.iter().map(|l| l.connector.name.clone()).collect();
+    let mut names: Vec<String> = live.iter().filter(|l| l.connector.kind != "folders").map(|l| l.connector.name.clone()).collect();
     names.dedup();
-    format!(
+    let folders = live.iter().find(|l| l.connector.kind == "folders").map(|l| {
+        let roots: Vec<std::path::PathBuf> = l.connector.config()["folders"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).map(Into::into).collect();
+        crate::folders::hint(&roots)
+    });
+    if names.is_empty() {
+        return folders.unwrap_or_default();
+    }
+    let base = format!(
         "You can use tools from these connectors: {}. Use a tool when the question is about those systems, \
          instead of guessing what they would say. Some tools check with the person first; if one is turned \
          down, say so and carry on without it. When you're done, answer in plain words, with a short table \
          when it helps. Never invent tool results.",
         names.join(", ")
-    )
+    );
+    match folders {
+        Some(f) => format!("{base}\n\n{f}"),
+        None => base,
+    }
 }
 
 pub async fn run(s: &AppState, user: &User, chat_id: &str, ep: &llm::Endpoint, msgs: &[ChatMessage], live: &[Live], tx: &mpsc::Sender<Event>) -> Result<Outcome, AppError> {
@@ -125,9 +147,11 @@ pub async fn run(s: &AppState, user: &User, chat_id: &str, ep: &llm::Endpoint, m
     let specs = tool_specs(live);
     let mut steps: Vec<Value> = vec![];
     let mut out = Outcome { text: String::new(), reasoning: String::new(), prompt_tokens: None, spend: None, steps: vec![], stopped: false };
+    // Work in folders takes many small steps (look, read, edit, test).
+    let max_rounds = if live.iter().any(|l| l.connector.kind == "folders") { MAX_FOLDER_ROUNDS } else { MAX_ROUNDS };
 
-    for round in 0..=MAX_ROUNDS {
-        if round == MAX_ROUNDS {
+    for round in 0..=max_rounds {
+        if round == max_rounds {
             convo.push(json!({ "role": "system", "content": "That's enough tool use. Answer now with what you have." }));
         }
         let turn = llm::chat_tools(&s.http, ep, &convo, &specs).await?;
@@ -144,7 +168,7 @@ pub async fn run(s: &AppState, user: &User, chat_id: &str, ep: &llm::Endpoint, m
             t.list_cost = add(t.list_cost, sp.list_cost);
             t.billing = sp.billing.clone().or(t.billing.take());
         }
-        if turn.calls.is_empty() || round == MAX_ROUNDS {
+        if turn.calls.is_empty() || round == max_rounds {
             out.text = turn.content;
             out.reasoning = turn.reasoning;
             break;
@@ -181,7 +205,9 @@ pub async fn run(s: &AppState, user: &User, chat_id: &str, ep: &llm::Endpoint, m
                 match ask(s, user, chat_id, l, &call.args, step_id, tx).await {
                     Some((yes, always)) => {
                         allowed = yes;
-                        if yes && always && l.connector.user_id == user.id {
+                        if yes && always && l.connector.kind == "folders" {
+                            remember_folder_tool(s, user, chat_id, &l.tool.name).await;
+                        } else if yes && always && l.connector.user_id == user.id {
                             let mut policy = l.connector.policy();
                             policy.insert(l.tool.name.clone(), "allow".into());
                             let _ = sqlx::query("UPDATE connectors SET policy = ? WHERE id = ?")
@@ -235,6 +261,16 @@ pub async fn run(s: &AppState, user: &User, chat_id: &str, ep: &llm::Endpoint, m
     Ok(out)
 }
 
+/// "Always allow" on a folder tool lasts for this chat only.
+async fn remember_folder_tool(s: &AppState, user: &User, chat_id: &str, tool: &str) {
+    let Ok(chat) = store::own_chat(&s.db, &user.id, chat_id).await else { return };
+    let mut on: Vec<String> = serde_json::from_str(&chat.folder_allow).unwrap_or_default();
+    if !on.iter().any(|t| t == tool) {
+        on.push(tool.to_string());
+        let _ = sqlx::query("UPDATE chats SET folder_allow = ? WHERE id = ?").bind(serde_json::to_string(&on).unwrap()).bind(chat_id).execute(&s.db).await;
+    }
+}
+
 /// Show an approval card and wait for the answer.
 async fn ask(s: &AppState, user: &User, chat_id: &str, l: &Live, args: &Value, step_id: usize, tx: &mpsc::Sender<Event>) -> Option<(bool, bool)> {
     let id = new_id();
@@ -244,7 +280,7 @@ async fn ask(s: &AppState, user: &User, chat_id: &str, l: &Live, args: &Value, s
         "id": id, "step": step_id, "connector": l.connector.name, "kind": l.connector.kind,
         "tool": l.tool.name, "description": l.tool.description, "group": l.tool.group,
         "summary": connectors::summary(&l.tool.name, args), "args": args,
-        "can_always": l.connector.user_id == user.id,
+        "can_always": l.connector.user_id == user.id || l.connector.kind == "folders",
     });
     if tx.send(ev("approval", &card)).await.is_err() {
         s.approvals.lock().unwrap().remove(&id);

@@ -10,7 +10,9 @@ import {
 	useState,
 } from "react";
 import { ArtifactPanel } from "#/components/Artifacts";
+import { ChangesPanel } from "#/components/ChangesPanel";
 import { ContextViewer } from "#/components/ContextViewer";
+import { chatFolders, FolderIcon } from "#/components/Folders";
 import { TalkBar } from "#/components/Kid";
 import {
 	AssistantMessage,
@@ -23,6 +25,7 @@ import {
 import { PhoneBar } from "#/components/PhoneBar";
 import { C, ChatHeader, Composer, Disclaimer, Icon } from "#/components/shell";
 import { ApiError, api, compactionOf } from "#/lib/api";
+import { desktop } from "#/lib/desktop";
 import { suggestFollowUps } from "#/lib/followups";
 import { names, useReads } from "#/lib/kids";
 import { usePresence } from "#/lib/motion";
@@ -55,6 +58,17 @@ function chatTools(j?: string): string[] {
 }
 
 function ChatPage() {
+	const [changesOpen, setChangesOpenState] = useState(
+		() =>
+			typeof localStorage !== "undefined" &&
+			localStorage.getItem("quill-changes-open") === "1",
+	);
+	const setChangesOpen = (v: boolean) => {
+		setChangesOpenState(v);
+		try {
+			localStorage.setItem("quill-changes-open", v ? "1" : "0");
+		} catch {}
+	};
 	const { chatId } = Route.useParams();
 	const me = useMe();
 	const reads = useReads(me.role === "kid");
@@ -63,6 +77,10 @@ function ChatPage() {
 		queryKey: ["chat", chatId],
 		queryFn: () => api.chat(chatId),
 	});
+	const hasFolders =
+		!!desktop() &&
+		me.role !== "kid" &&
+		chatFolders(data?.chat.folders).length > 0;
 	const { reply, context: liveContext } = useLiveReply(chatId);
 	const navigate = useNavigate();
 	const [dismissed, setDismissed] = useState<string | null>(null);
@@ -264,7 +282,35 @@ function ChatPage() {
 					position: "relative",
 				}}
 			>
-				<ChatHeader />
+				<ChatHeader
+					right={
+						hasFolders && (
+							<button
+								type="button"
+								aria-pressed={changesOpen}
+								onClick={() => setChangesOpen(!changesOpen)}
+								title="What Quill changed in this chat's folders"
+								style={{
+									display: "inline-flex",
+									alignItems: "center",
+									gap: 6,
+									border: `1px solid ${changesOpen ? C.ink : C.line}`,
+									borderRadius: 999,
+									padding: "6px 12px",
+									background: "transparent",
+									font: "inherit",
+									fontSize: 14,
+									fontWeight: 600,
+									color: C.ink,
+									cursor: "pointer",
+								}}
+							>
+								<FolderIcon size={15} />
+								Changes
+							</button>
+						)
+					}
+				/>
 				<PhoneBar
 					chat={data?.chat}
 					onMemory={() => setShowContext(true)}
@@ -595,6 +641,29 @@ function ChatPage() {
 									}}
 									onStop={() => stopReply(chatId)}
 									autoFocus
+									folders={
+										me.role === "kid"
+											? undefined
+											: {
+													on: chatFolders(data?.chat.folders),
+													onChange: (f) => {
+														qc.setQueryData<typeof data>(
+															["chat", chatId],
+															(d) =>
+																d
+																	? {
+																			...d,
+																			chat: {
+																				...d.chat,
+																				folders: JSON.stringify(f),
+																			},
+																		}
+																	: d,
+														);
+														void api.updateChat(chatId, { folders: f });
+													},
+												}
+									}
 									tools={{
 										on: chatTools(data?.chat.tools),
 										onChange: (ids) => {
@@ -620,6 +689,13 @@ function ChatPage() {
 					</div>
 				</div>
 			</main>
+			{hasFolders && changesOpen && (
+				<ChangesPanel
+					chatId={chatId}
+					messages={data?.messages ?? []}
+					onClose={() => setChangesOpen(false)}
+				/>
+			)}
 			<ArtifactPanel />
 		</div>
 	);
