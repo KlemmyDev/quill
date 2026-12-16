@@ -66,6 +66,7 @@ pub fn router(state: AppState) -> Router {
         .route("/providers/models", post(providers::models))
         .route("/providers/usage", get(providers::usage))
         .route("/providers/{id}/live", get(providers::live))
+        .route("/providers/{id}/mine", get(providers::mine))
         .route("/providers/{id}", put(providers::update).delete(providers::remove))
         // family accounts
         .route("/users", get(users::list).post(users::create))

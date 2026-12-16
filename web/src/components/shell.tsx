@@ -13,13 +13,13 @@ import {
 	fileSize,
 	isPicture,
 } from "#/lib/api";
-import { setMakeArtifact } from "#/lib/artifacts";
 import { useEscape, usePresence, useTween } from "#/lib/motion";
 import { useMe } from "#/lib/session";
 import { ConnectorPicker } from "./Connectors";
 import { DictateButton } from "./Dictate";
 import { EffortPicker } from "./EffortPicker";
 import { ModelPicker } from "./ModelPicker";
+import { UsageChip } from "./UsageChip";
 
 export const C = {
 	/** Cards, fields and the page: white in light, dark grey in dark. */
@@ -1205,13 +1205,10 @@ export function Composer({
 		}
 	}, [initialText]);
 
-	const [makeArt, setMakeArt] = useState(false);
 	function send() {
 		const t = text.trim();
 		const ready = pending.flatMap((p) => (p.file ? [p.file] : []));
 		if ((!t && ready.length === 0) || busy || uploading) return;
-		setMakeArtifact(makeArt);
-		setMakeArt(false);
 		onSend(t, ready);
 		setText("");
 		for (const p of pending) if (p.preview) URL.revokeObjectURL(p.preview);
@@ -1367,41 +1364,8 @@ export function Composer({
 				>
 					{Icon.plus({ size: 16, width: 2 })}
 				</button>
-				<button
-					type="button"
-					className="q-btn q-art-btn"
-					aria-label="Make an artifact"
-					aria-pressed={makeArt}
-					title="Ask Quill to make a page you can use: a quiz, game, chart or plan"
-					onClick={() => {
-						setMakeArt((v) => !v);
-						ref.current?.focus();
-					}}
-					style={{
-						display: "flex",
-						alignItems: "center",
-						gap: 6,
-						border: `1px solid ${makeArt ? "var(--q-c-e07a2e)" : C.line}`,
-						background: makeArt ? "var(--q-c-fdf1e7)" : "var(--q-c-ffffff)",
-						borderRadius: 999,
-						padding: "0 12px",
-						minHeight: 36,
-						fontSize: 14,
-						whiteSpace: "nowrap",
-						flex: "none",
-						color: makeArt ? "var(--q-c-a8501a)" : C.ink,
-						cursor: "pointer",
-						transition: "background .2s, border-color .2s, color .2s",
-					}}
-				>
-					{Icon.grid({
-						size: 15,
-						width: 2,
-						color: makeArt ? "var(--q-c-c2611f)" : undefined,
-					})}
-					<span className="q-hide-phone q-art-label">Make an artifact</span>
-				</button>
 				{model && <ModelPicker value={model.value} onChange={model.onChange} />}
+				{model && <UsageChip value={model.value} busy={busy} />}
 				<EffortPicker />
 				{tools && <ConnectorPicker on={tools.on} onChange={tools.onChange} />}
 				<span style={{ flex: 1 }} />

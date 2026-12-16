@@ -195,14 +195,3 @@ export function useOpenArtifact(): Open {
 		() => null,
 	);
 }
-
-/** "Make an artifact" is a one-shot switch on the next message. */
-let makeNext = false;
-export function setMakeArtifact(on: boolean) {
-	makeNext = on;
-}
-export function takeMakeArtifact() {
-	const v = makeNext;
-	makeNext = false;
-	return v;
-}
