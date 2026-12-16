@@ -77,6 +77,21 @@ fn base(url: &str) -> String {
     url.trim_end_matches('/').trim_end_matches("/v1").to_string()
 }
 
+/// Where to send a chat: the home llama.cpp server, or another
+/// OpenAI-compatible API (`plain`), whose address already ends at its API
+/// root (such as `https://opencode.ai/zen/v1`).
+#[derive(Debug, Clone, Default)]
+pub struct Endpoint {
+    pub base_url: String,
+    pub api_key: String,
+    pub model: String,
+    pub plain: bool,
+}
+
+fn chat_url(base_url: &str, plain: bool) -> String {
+    if plain { format!("{}/chat/completions", base_url.trim_end_matches('/')) } else { format!("{}/v1/chat/completions", base(base_url)) }
+}
+
 /// Adds `Authorization: Bearer <key>` when llama-server was started with
 /// `--api-key`. An empty key sends nothing.
 pub fn with_key(rb: reqwest::RequestBuilder, api_key: &str) -> reqwest::RequestBuilder {
@@ -303,7 +318,9 @@ static LEVELS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<St
     std::sync::LazyLock::new(Default::default);
 
 fn set_level(body: &mut Value, level: &str) {
-    body["chat_template_kwargs"] = json!({ "enable_thinking": true, "reasoning_effort": level });
+    if body.get("chat_template_kwargs").is_some() {
+        body["chat_template_kwargs"] = json!({ "enable_thinking": true, "reasoning_effort": level });
+    }
     body["reasoning_effort"] = json!(level);
 }
 
@@ -356,6 +373,9 @@ pub struct StreamRequest<'a> {
     pub messages: &'a [ChatMessage],
     pub temperature: Option<f32>,
     pub effort: Effort,
+    /// Another OpenAI-compatible API, not llama.cpp: leave out llama.cpp's
+    /// own fields, which strict APIs refuse.
+    pub plain: bool,
 }
 
 /// Stream a chat completion, sending each piece down `tx` as it arrives.
@@ -372,9 +392,11 @@ pub async fn stream_chat(
         "messages": req.messages,
         "stream": true,
         "stream_options": { "include_usage": true },
-        // Lets llama-server reuse the cached start of the conversation.
-        "cache_prompt": true,
     });
+    if !req.plain {
+        // Lets llama-server reuse the cached start of the conversation.
+        body["cache_prompt"] = json!(true);
+    }
     if !req.model.is_empty() {
         body["model"] = json!(req.model);
     }
@@ -385,9 +407,17 @@ pub async fn stream_chat(
     // reads enable_thinking; templates that know reasoning_effort use that.
     match req.effort {
         Effort::Auto => {}
+        // Other APIs: thinking levels go in the standard field; "off" has no
+        // standard spelling, so it's left to the model.
+        Effort::Off if req.plain => {}
+        e if req.plain => {
+            let wanted = match e { Effort::Low => "low", Effort::High => "high", _ => "medium" };
+            body["reasoning_effort"] = json!(known_level(req.model, wanted));
+        }
         Effort::Off => body["chat_template_kwargs"] = json!({ "enable_thinking": false }),
         e => {
             let wanted = match e { Effort::Low => "low", Effort::High => "high", _ => "medium" };
+            body["chat_template_kwargs"] = json!({});
             set_level(&mut body, &known_level(req.model, wanted));
         }
     }
@@ -402,7 +432,7 @@ pub async fn stream_chat(
     let resp = 'request: loop {
     let resp = loop {
         attempt += 1;
-        let sent = with_key(http.post(format!("{}/v1/chat/completions", base(req.base_url))), req.api_key).json(&body).send().await;
+        let sent = with_key(http.post(chat_url(req.base_url, req.plain)), req.api_key).json(&body).send().await;
         let retry_reason = match &sent {
             Ok(r) if r.status().is_success() => None,
             Ok(r) if matches!(r.status().as_u16(), 502..=504) => Some(format!("status {}", r.status())),
@@ -457,6 +487,16 @@ pub async fn stream_chat(
                     continue 'request;
                 }
             }
+        }
+        // Another API that doesn't take a thinking level at all: ask again
+        // without one.
+        if req.plain && status.is_client_error() && body.get("reasoning_effort").is_some() && text.to_lowercase().contains("reasoning") {
+            if let Some(o) = body.as_object_mut() {
+                o.remove("reasoning_effort");
+            }
+            tracing::info!("model: this API doesn't take a reasoning effort; asking without one");
+            attempt = 0;
+            continue 'request;
         }
         tracing::warn!("model returned {status}: {text}");
         return Err(AppError::Upstream(upstream_message(status.as_u16(), &text)));
@@ -927,7 +967,7 @@ pub async fn complete(
     let (tx, mut rx) = mpsc::channel::<Delta>(256);
     let (http, base_url, api_key, model) = (http.clone(), base_url.to_string(), api_key.to_string(), model.to_string());
     let task = tokio::spawn(async move {
-        stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model, messages: &messages, temperature: Some(0.2), effort: Effort::Off }, &tx).await
+        stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model, messages: &messages, temperature: Some(0.2), effort: Effort::Off, plain: false }, &tx).await
     });
     let mut text = String::new();
     while let Some(d) = rx.recv().await {
@@ -971,22 +1011,18 @@ pub struct ToolTurn {
 /// llama-server needs `--jinja` for real tool calls. Without it, Qwen models
 /// often write `<tool_call>{...}</tool_call>` in the text instead, so that is
 /// understood too.
-pub async fn chat_tools(
-    http: &reqwest::Client,
-    base_url: &str,
-    api_key: &str,
-    model: &str,
-    messages: &[Value],
-    tools: &Value,
-) -> Result<ToolTurn, AppError> {
+pub async fn chat_tools(http: &reqwest::Client, ep: &Endpoint, messages: &[Value], tools: &Value) -> Result<ToolTurn, AppError> {
+    let (base_url, api_key, model) = (ep.base_url.as_str(), ep.api_key.as_str(), ep.model.as_str());
     let mut body = json!({
         "messages": messages,
         "tools": tools,
         "stream": false,
-        "cache_prompt": true,
         "temperature": 0.2,
         "parallel_tool_calls": false,
     });
+    if !ep.plain {
+        body["cache_prompt"] = json!(true);
+    }
     if !model.is_empty() {
         body["model"] = json!(model);
     }
@@ -994,7 +1030,7 @@ pub async fn chat_tools(
     let mut attempt = 0u32;
     let resp = loop {
         attempt += 1;
-        let sent = with_key(http.post(format!("{}/v1/chat/completions", base(base_url))), api_key)
+        let sent = with_key(http.post(chat_url(base_url, ep.plain)), api_key)
             .timeout(Duration::from_secs(600))
             .json(&body)
             .send()

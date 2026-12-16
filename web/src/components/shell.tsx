@@ -19,6 +19,7 @@ import { useMe } from "#/lib/session";
 import { ConnectorPicker } from "./Connectors";
 import { DictateButton } from "./Dictate";
 import { EffortPicker } from "./EffortPicker";
+import { ModelPicker } from "./ModelPicker";
 
 export const C = {
 	/** Cards, fields and the page: white in light, dark grey in dark. */
@@ -1118,9 +1119,12 @@ export function Composer({
 	contextOpen,
 	autoFocus,
 	tools,
+	model,
 }: {
 	/** Connectors switched on for this chat, and how to change them. */
 	tools?: { on: string[]; onChange: (ids: string[]) => void };
+	/** The chat's model ("" = home server), and how to change it. */
+	model?: { value: string; onChange: (ref: string) => void };
 	onSend: (text: string, files: Attachment[]) => void;
 	onStop?: () => void;
 	busy?: boolean;
@@ -1397,6 +1401,7 @@ export function Composer({
 					})}
 					<span className="q-hide-phone q-art-label">Make an artifact</span>
 				</button>
+				{model && <ModelPicker value={model.value} onChange={model.onChange} />}
 				<EffortPicker />
 				{tools && <ConnectorPicker on={tools.on} onChange={tools.onChange} />}
 				<span style={{ flex: 1 }} />
@@ -1606,7 +1611,7 @@ function ContextRing({
 	);
 }
 
-export function Disclaimer() {
+export function Disclaimer({ where }: { where?: string }) {
 	return (
 		<div
 			className="q-disclaimer"
@@ -1617,8 +1622,10 @@ export function Disclaimer() {
 				marginTop: 8,
 			}}
 		>
-			<span className="q-hide-phone">Runs on your home server. </span>Quill can
-			make mistakes, so check important facts.
+			<span className="q-hide-phone">
+				{where ?? "Runs on your home server."}{" "}
+			</span>
+			Quill can make mistakes, so check important facts.
 		</div>
 	);
 }
