@@ -212,6 +212,37 @@ pub struct Target {
     pub endpoint: llm::Endpoint,
     pub ctx: i64,
     pub kid_daily_tokens: Option<i64>,
+    pub kind: Kind,
+    /// On this network (a home computer), not out on the internet.
+    pub local: bool,
+    /// The API's display name for the model ("DeepSeek V4"), if it gave one.
+    pub model_name: Option<String>,
+    /// What the API said about the model.
+    pub info: ModelInfo,
+}
+
+impl Target {
+    /// How the model is served, for its instructions.
+    pub fn serving(&self) -> crate::prompts::Serving {
+        crate::prompts::Serving::Api {
+            provider: self.name.clone(),
+            kind: self.kind,
+            model: self.endpoint.model.clone(),
+            model_name: self.model_name.clone(),
+            local: self.local,
+            ctx: Some(self.ctx),
+            thinks: !self.info.efforts.is_empty(),
+        }
+    }
+}
+
+/// The room one chat gets: what you set, but never more than the model takes;
+/// what the API says; or a safe default.
+pub fn chat_room(set: Option<i64>, model: Option<i64>) -> i64 {
+    match (set, model) {
+        (Some(a), Some(b)) => a.min(b),
+        (a, b) => a.or(b).unwrap_or(DEFAULT_CTX),
+    }
 }
 
 /// Splits "<provider id>:<model id>". Model ids may hold ':' themselves
@@ -226,11 +257,19 @@ pub fn session_id(chat_id: &str) -> String {
 }
 
 /// The API and model a chat's `model_ref` points at, if it still exists.
-pub async fn resolve(db: &SqlitePool, model_ref: &str, chat_id: &str) -> Option<Target> {
+/// When the saved details don't say how big the model is (it was added by
+/// hand, or the API has added sizes since), asks the API again, at most once
+/// an hour per API, and keeps what it says.
+pub async fn resolve(db: &SqlitePool, http: &reqwest::Client, model_ref: &str, chat_id: &str) -> Option<Target> {
     let (pid, model) = split_ref(model_ref)?;
-    let p = get(db, pid).await.ok().flatten()?;
+    let mut p = get(db, pid).await.ok().flatten()?;
     if !p.models().iter().any(|m| m == model) {
         return None;
+    }
+    if p.info().get(model).is_none_or(|i| i.ctx.is_none()) {
+        if let Some(fresh) = refresh_info(db, http, &p).await {
+            p.model_info = fresh;
+        }
     }
     let info = p.info().remove(model).unwrap_or_default();
     llm::remember_levels(model, &info.efforts);
@@ -243,10 +282,47 @@ pub async fn resolve(db: &SqlitePool, model_ref: &str, chat_id: &str) -> Option<
         provider_id: p.id.clone(),
         name: p.name.clone(),
         endpoint: llm::Endpoint { base_url: p.api_root(), api_key: p.key(), model: model.to_string(), plain: true, headers },
-        // The size you set wins; then what the API says; then a safe default.
-        ctx: p.ctx.or(info.ctx).unwrap_or(DEFAULT_CTX),
+        ctx: chat_room(p.ctx, info.ctx),
         kid_daily_tokens: p.kid_daily_tokens,
+        kind: p.kind(),
+        local: p.kind() == Kind::Openai && is_local(&p.base_url),
+        model_name: info.name.clone(),
+        info,
     })
+}
+
+/// When each API's model details were last asked for.
+static REFRESHED: std::sync::LazyLock<std::sync::Mutex<HashMap<String, std::time::Instant>>> = std::sync::LazyLock::new(Default::default);
+
+/// Asks the API for its models again and saves what it says about the ones
+/// this API offers. Returns the new details, or None when it wasn't asked
+/// (asked within the hour) or couldn't answer.
+async fn refresh_info(db: &SqlitePool, http: &reqwest::Client, p: &Provider) -> Option<String> {
+    {
+        let mut seen = REFRESHED.lock().unwrap_or_else(|e| e.into_inner());
+        if seen.get(&p.id).is_some_and(|at| at.elapsed() < Duration::from_secs(3600)) {
+            return None;
+        }
+        seen.insert(p.id.clone(), std::time::Instant::now());
+    }
+    let list = fetch_models(http, p.kind(), &p.base_url, &p.key()).await.ok()?;
+    let fresh = merge_info(&p.model_info, &p.models(), list);
+    if fresh != p.model_info {
+        let _ = sqlx::query("UPDATE providers SET model_info = ? WHERE id = ?").bind(&fresh).bind(&p.id).execute(db).await;
+        tracing::info!(provider = %p.name, "providers: refreshed model details");
+    }
+    Some(fresh)
+}
+
+/// Folds a fresh models list into the saved details, keeping only offered
+/// models and what was known before for any the API no longer describes.
+pub fn merge_info(old: &str, offered: &[String], list: Vec<Offered>) -> String {
+    let mut known: HashMap<String, ModelInfo> = serde_json::from_str(old).unwrap_or_default();
+    for o in list {
+        known.insert(o.id, ModelInfo { name: o.name, ..o.info });
+    }
+    known.retain(|k, _| offered.contains(k));
+    serde_json::to_string(&known).unwrap_or_else(|_| "{}".into())
 }
 
 /// Tidies an address: no trailing slash, `http://` when none is given, and
@@ -657,6 +733,25 @@ mod tests {
         assert!(is_local("http://studio.local:1234/v1"));
         assert!(!is_local(OPENCODE));
         assert!(!is_local("https://8.8.8.8/v1"));
+    }
+
+    #[test]
+    fn chat_room_never_beats_the_model() {
+        assert_eq!(chat_room(None, Some(1_000_000)), 1_000_000);
+        assert_eq!(chat_room(Some(65_536), Some(1_000_000)), 65_536);
+        assert_eq!(chat_room(Some(200_000), Some(128_000)), 128_000, "a size set too big is capped");
+        assert_eq!(chat_room(Some(8_192), None), 8_192);
+        assert_eq!(chat_room(None, None), DEFAULT_CTX);
+    }
+
+    #[test]
+    fn merges_fresh_model_details() {
+        let old = r#"{"a":{"name":"A","ctx":1000},"gone":{"ctx":5}}"#;
+        let list = vec![Offered { id: "b".into(), name: Some("B".into()), info: ModelInfo { ctx: Some(64_000), ..Default::default() } }];
+        let m: HashMap<String, ModelInfo> = serde_json::from_str(&merge_info(old, &["a".into(), "b".into()], list)).unwrap();
+        assert_eq!(m["a"].ctx, Some(1000), "kept when the API no longer says");
+        assert_eq!((m["b"].ctx, m["b"].name.as_deref()), (Some(64_000), Some("B")));
+        assert!(!m.contains_key("gone"));
     }
 
     #[test]

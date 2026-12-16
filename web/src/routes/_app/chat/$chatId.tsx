@@ -147,7 +147,8 @@ function ChatPage() {
 	// How full this chat is: from the reply just written, the model's own
 	// count for the last reply, or (if the model doesn't report counts)
 	// Quill's breakdown of what it will send next.
-	const ctxVersion = `${messages.length}-${lastAssistant?.tokens ?? 0}-${busy}`;
+	// The model counts too: each one holds a different amount.
+	const ctxVersion = `${messages.length}-${lastAssistant?.tokens ?? 0}-${busy}-${data?.chat.model_ref ?? ""}`;
 	const breakdown = useQuery({
 		queryKey: ["context", chatId, ctxVersion],
 		queryFn: () => api.chatContext(chatId),
@@ -583,7 +584,12 @@ function ChatPage() {
 														}
 													: d,
 											);
-											void api.updateChat(chatId, { model: ref });
+											// Then fetch the chat again: its size depends on the model.
+											void api
+												.updateChat(chatId, { model: ref })
+												.then(() =>
+													qc.invalidateQueries({ queryKey: ["chat", chatId] }),
+												);
 											try {
 												localStorage.setItem("quill:model", ref);
 											} catch {}
