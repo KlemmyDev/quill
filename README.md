@@ -163,6 +163,13 @@ Connection…** (⌘⇧K).
 - **Your home Quill.** The app looks for it on your home network (the usual
   names, then every address on your network on port 8787), or you type its
   address. It's the family Quill in a window: the same chats, family and models.
+  - **Chats still work in folders on the Mac** (described below). The app
+    runs a small helper, signed in as you, that asks the home Quill for
+    folder work and does it on the Mac. The home Quill never connects to the
+    Mac; the helper reaches out, only while the app is open.
+  - The home Quill can only use folders you picked or dropped in the app.
+  - In a browser or on another device the chat still shows, but Quill can't
+    reach the folders until the app is open again.
 - **Quill on this Mac.** The app runs a complete Quill of its own, on
   `127.0.0.1` only, with its data in `~/Library/Application Support/Quill`.
   Its chats are separate from the family Quill. In this mode:

@@ -165,15 +165,18 @@ pub async fn update(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(i
         sqlx::query("UPDATE chats SET tools = ? WHERE id = ?").bind(serde_json::to_string(&keep).unwrap()).bind(&chat.id).execute(&s.db).await?;
     }
     if let Some(asked) = b.folders {
-        if !asked.is_empty() {
-            if !s.cfg.desktop {
-                return Err(AppError::bad("not_desktop", "Folders work in the Quill desktop app."));
-            }
+        let keep: Vec<String> = if asked.is_empty() {
+            vec![]
+        } else {
             if who.user.role == crate::store::Role::Kid {
                 return Err(AppError::forbidden("Ask a parent to add folders."));
             }
-        }
-        let keep = crate::folders::clean(&asked).map_err(|e| AppError::bad("folder", e))?;
+            if !crate::folders::ready(s.cfg.desktop, &who.user.id) {
+                return Err(AppError::bad("not_desktop", "Folders work in the Quill desktop app. Open it on your computer, connected to this Quill."));
+            }
+            let v = crate::folders::exec(s.cfg.desktop, &who.user.id, crate::helper::Op::Clean { folders: asked }).await.map_err(|e| AppError::bad("folder", e))?;
+            serde_json::from_value(v).unwrap_or_default()
+        };
         sqlx::query("UPDATE chats SET folders = ? WHERE id = ?").bind(serde_json::to_string(&keep).unwrap()).bind(&chat.id).execute(&s.db).await?;
     }
     if let Some(r) = b.model.as_deref().map(str::trim) {
@@ -1026,27 +1029,28 @@ pub struct CommandsFor {
 
 /// Slash commands for folders: built-in, plus each folder's own.
 pub async fn commands(State(s): State<AppState>, ReadyUser(who): ReadyUser, Json(b): Json<CommandsFor>) -> AppResult<Json<Value>> {
-    if !s.cfg.desktop || who.user.role == crate::store::Role::Kid {
+    if who.user.role == crate::store::Role::Kid || b.folders.is_empty() || !crate::folders::ready(s.cfg.desktop, &who.user.id) {
         return Ok(Json(json!({ "commands": [] })));
     }
-    let keep = crate::folders::clean(&b.folders).map_err(|e| AppError::bad("folder", e))?;
-    let roots: Vec<std::path::PathBuf> = keep.into_iter().map(Into::into).collect();
-    let list = tokio::task::spawn_blocking(move || crate::folders::commands(&roots)).await.unwrap_or_default();
+    let list = crate::folders::exec(s.cfg.desktop, &who.user.id, crate::helper::Op::Commands { folders: b.folders }).await.map_err(|e| AppError::bad("folder", e))?;
     Ok(Json(json!({ "commands": list })))
 }
 
-/// The chat's folders, for the Changes panel (desktop app, not kids).
-async fn chat_folders(s: &AppState, who: &crate::store::User, id: &str) -> Result<Vec<std::path::PathBuf>, AppError> {
-    if !s.cfg.desktop || who.role == crate::store::Role::Kid {
+/// The chat's folders, for the Changes panel (not kids).
+async fn chat_folders(s: &AppState, who: &crate::store::User, id: &str) -> Result<Vec<String>, AppError> {
+    if who.role == crate::store::Role::Kid {
         return Err(AppError::NotFound);
     }
     let chat = store::own_chat(&s.db, &who.id, id).await?;
-    Ok(crate::folders::parse(&chat.folders))
+    Ok(crate::folders::parse(&chat.folders).into_iter().map(|p| p.to_string_lossy().to_string()).collect())
 }
 
 pub async fn changes(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>) -> AppResult<Json<Value>> {
-    let roots = chat_folders(&s, &who.user, &id).await?;
-    let list = tokio::task::spawn_blocking(move || crate::folders::changes(&roots)).await.unwrap_or_default();
+    let folders = chat_folders(&s, &who.user, &id).await?;
+    if folders.is_empty() {
+        return Ok(Json(json!({ "folders": [] })));
+    }
+    let list = crate::folders::exec(s.cfg.desktop, &who.user.id, crate::helper::Op::Changes { folders }).await.map_err(|e| AppError::bad("folder", e))?;
     Ok(Json(json!({ "folders": list })))
 }
 
@@ -1057,15 +1061,15 @@ pub struct FolderAction {
     path: Option<String>,
 }
 
-fn pick(roots: &[std::path::PathBuf], folder: &str) -> Result<std::path::PathBuf, AppError> {
-    roots.iter().find(|r| r.to_string_lossy() == folder).cloned().ok_or_else(|| AppError::bad("folder", "That folder isn't on this chat."))
+fn pick(roots: &[String], folder: &str) -> Result<String, AppError> {
+    roots.iter().find(|r| *r == folder).cloned().ok_or_else(|| AppError::bad("folder", "That folder isn't on this chat."))
 }
 
 pub async fn commit(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>, Json(b): Json<FolderAction>) -> AppResult<Json<Value>> {
     let roots = chat_folders(&s, &who.user, &id).await?;
     let dir = pick(&roots, &b.folder)?;
-    let msg = b.message.unwrap_or_default();
-    let sha = tokio::task::spawn_blocking(move || crate::folders::commit(&dir, &msg)).await.map_err(|e| AppError::bad("git", e.to_string()))?.map_err(|e| AppError::bad("git", e))?;
+    let message = b.message.unwrap_or_default();
+    let sha = crate::folders::exec(s.cfg.desktop, &who.user.id, crate::helper::Op::Commit { folder: dir, message }).await.map_err(|e| AppError::bad("git", e))?;
     Ok(Json(json!({ "commit": sha })))
 }
 
@@ -1073,6 +1077,6 @@ pub async fn undo_file(State(s): State<AppState>, ReadyUser(who): ReadyUser, Pat
     let roots = chat_folders(&s, &who.user, &id).await?;
     let dir = pick(&roots, &b.folder)?;
     let path = b.path.unwrap_or_default();
-    tokio::task::spawn_blocking(move || crate::folders::undo_file(&dir, &path)).await.map_err(|e| AppError::bad("git", e.to_string()))?.map_err(|e| AppError::bad("git", e))?;
+    crate::folders::exec(s.cfg.desktop, &who.user.id, crate::helper::Op::Undo { folder: dir, path }).await.map_err(|e| AppError::bad("git", e))?;
     Ok(Json(json!({ "ok": true })))
 }

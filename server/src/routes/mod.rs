@@ -8,6 +8,7 @@ use tower_http::trace::TraceLayer;
 use crate::state::AppState;
 
 mod desktop;
+mod helper;
 mod artifacts;
 mod auth;
 pub mod chat_tools;
@@ -166,6 +167,9 @@ pub fn router(state: AppState) -> Router {
         .route("/chats", get(chats::list).post(chats::create))
         .route("/chats/{id}", get(chats::get).patch(chats::update).delete(chats::delete))
         .route("/folder-commands", post(chats::commands))
+        .route("/helper", get(helper::status))
+        .route("/helper/next", get(helper::next))
+        .route("/helper/done", post(helper::done))
         .route("/chats/{id}/changes", get(chats::changes))
         .route("/chats/{id}/commit", post(chats::commit))
         .route("/chats/{id}/undo-file", post(chats::undo_file))

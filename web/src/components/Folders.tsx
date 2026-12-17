@@ -5,7 +5,7 @@ import { api, type FolderCommand } from "#/lib/api";
 // Like pointing a coding assistant at a folder: Quill can look around, read
 // and search there straight away, and asks before it edits or runs anything.
 
-import { desktop, thisComputer } from "#/lib/desktop";
+import { macFolders, thisComputer } from "#/lib/desktop";
 import { C } from "./shell";
 
 const FOLDER =
@@ -28,6 +28,21 @@ export function FolderIcon({ size = 16 }: { size?: number }) {
 	);
 }
 
+/**
+ * Whether folders on this computer work right now: in the desktop app, with
+ * Quill on this computer, or a home Quill that the app's helper reaches.
+ */
+export function useFoldersReady(): boolean {
+	const q = useQuery({
+		queryKey: ["helper"],
+		queryFn: api.helper,
+		enabled: !!macFolders(),
+		refetchInterval: (q) => (q.state.data?.ready ? 30_000 : 4_000),
+		staleTime: 3_000,
+	});
+	return !!q.data?.ready;
+}
+
 /** The folder button in the message box; only in the desktop app. */
 export function FolderButton({
 	on,
@@ -36,9 +51,11 @@ export function FolderButton({
 	on: string[];
 	onChange: (f: string[]) => void;
 }) {
-	const d = desktop();
+	const d = macFolders();
+	const ready = useFoldersReady();
 	if (!d) return null;
 	const add = async () => {
+		if (!ready) return;
 		const f = await d.pickFolder();
 		if (f && !on.includes(f)) onChange([...on, f].slice(0, 5));
 	};
@@ -47,10 +64,16 @@ export function FolderButton({
 			type="button"
 			className="q-tap"
 			aria-label={`Work in a folder on ${thisComputer()}`}
-			title={`Work in a folder on ${thisComputer()}: Quill reads it freely and asks before changing files or running commands`}
+			aria-disabled={!ready}
+			title={
+				ready
+					? `Work in a folder on ${thisComputer()}: Quill reads it freely and asks before changing files or running commands`
+					: `Connecting to ${thisComputer()}…`
+			}
 			onClick={add}
 			style={{
-				cursor: "pointer",
+				cursor: ready ? "pointer" : "progress",
+				opacity: ready ? 1 : 0.5,
 				flex: "none",
 				width: 36,
 				height: 36,
@@ -148,7 +171,7 @@ function OpenIn({ path }: { path: string }) {
 	const [open, setOpen] = useState(false);
 	const [apps, setApps] = useState<{ id: string; label: string }[]>([]);
 	const box = useRef<HTMLSpanElement>(null);
-	const d = desktop();
+	const d = macFolders();
 	useEffect(() => {
 		if (!open) return;
 		void d?.editors().then(setApps);
@@ -263,10 +286,11 @@ function OpenIn({ path }: { path: string }) {
 
 /** Slash commands for the chat's folders, and how to expand one. */
 export function useSlash(folders: string[], text: string) {
+	const ready = useFoldersReady();
 	const q = useQuery({
 		queryKey: ["folder-commands", folders],
 		queryFn: () => api.folderCommands(folders),
-		enabled: folders.length > 0 && !!desktop(),
+		enabled: folders.length > 0 && ready,
 		staleTime: 30_000,
 	});
 	const all = q.data?.commands ?? [];

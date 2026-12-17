@@ -19,6 +19,7 @@ mod db;
 mod error;
 mod files;
 mod folders;
+mod helper;
 mod limits;
 mod llm;
 mod providers;
@@ -49,6 +50,11 @@ async fn main() -> anyhow::Result<()> {
                 .unwrap_or_else(|_| EnvFilter::new("quill=info,tower_http=warn")),
         )
         .init();
+
+    // The desktop app's Mac helper for a home Quill (see helper.rs).
+    if std::env::args().nth(1).as_deref() == Some("helper") {
+        return helper::run().await;
+    }
 
     let cfg = Config::from_env()?;
     util::started();
