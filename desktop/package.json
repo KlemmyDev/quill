@@ -1,7 +1,7 @@
 {
   "name": "quill-desktop",
   "productName": "Quill",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Quill on your own computer: chats, Code mode on your folders, and MCP tools like Blender and Roblox Studio.",
   "main": "main.cjs",
