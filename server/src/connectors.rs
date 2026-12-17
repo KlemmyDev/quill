@@ -217,7 +217,7 @@ pub async fn call(http: &reqwest::Client, c: &Connector, tool: &str, args: &Valu
     let out = match c.kind.as_str() {
         "github" => github::call(http, &secret, tool, args).await,
         "proxmox" => proxmox::call(&config, &secret, tool, args).await,
-        "folders" => crate::folders::call(&config, tool, args).await,
+        "folders" => crate::folders::call_any(&config, tool, args).await,
         _ => {
             let r = mcp_call(http, &c.kind, &config, &secret, "tools/call", json!({ "name": tool, "arguments": args })).await?;
             let (text, failed) = mcp::result_text(&r);

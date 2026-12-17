@@ -4,6 +4,10 @@
 //! assistant in a terminal. Looking runs straight away; changing a file or
 //! running a command shows the person a card to approve first. Every path is
 //! checked to stay inside the chosen folders, symlinks included.
+//!
+//! The work runs where the folders are: in the desktop app's own Quill, here;
+//! for a home Quill, on the person's computer through the Mac helper
+//! (`helper.rs`), which runs `run` below.
 
 use std::{
     path::{Component, Path, PathBuf},
@@ -75,13 +79,14 @@ pub fn tools() -> Vec<ToolDef> {
 }
 
 /// The stand-in connector the chat tool loop runs folder tools through.
-pub fn connector(folders: &[PathBuf]) -> Connector {
+/// `remote`: the folders are on the person's computer, through the helper.
+pub fn connector(folders: &[PathBuf], user_id: &str, remote: bool, notes: &[(String, String)]) -> Connector {
     Connector {
         id: "folders".into(),
-        user_id: String::new(),
+        user_id: user_id.into(),
         kind: "folders".into(),
         name: "Folders".into(),
-        config: json!({ "folders": folders }).to_string(),
+        config: json!({ "folders": folders, "user": user_id, "remote": remote, "notes": notes }).to_string(),
         secret: None,
         tools: "[]".into(),
         policy: "{}".into(),
@@ -357,6 +362,73 @@ async fn run_command(roots: &[PathBuf], args: &Value) -> Result<String, String> 
     Ok(format!("exit code {code}\n{}", text.trim_end()))
 }
 
+/// Run one folder tool where the folders are.
+pub async fn call_any(config: &Value, tool: &str, args: &Value) -> Result<String, String> {
+    if config["remote"].as_bool() != Some(true) {
+        return call(config, tool, args).await;
+    }
+    let folders: Vec<String> = config["folders"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect();
+    let user = config["user"].as_str().unwrap_or_default();
+    let op = crate::helper::Op::Call { folders, tool: tool.into(), args: args.clone() };
+    let v = crate::helper::dispatch(user, op).await?;
+    Ok(v.as_str().unwrap_or_default().to_string())
+}
+
+/// Whether folders work for this person right now: the desktop app's own
+/// Quill, or a home Quill with their computer's helper connected.
+pub fn ready(desktop: bool, user_id: &str) -> bool {
+    desktop || crate::helper::online(user_id)
+}
+
+/// Do folder work where the folders are.
+pub async fn exec(desktop: bool, user_id: &str, op: crate::helper::Op) -> Result<Value, String> {
+    if desktop { run(op).await } else { crate::helper::dispatch(user_id, op).await }
+}
+
+fn paths(f: &[String]) -> Vec<PathBuf> {
+    f.iter().map(PathBuf::from).collect()
+}
+
+/// Do folder work on this computer (the desktop app's Quill, or the helper).
+pub async fn run(op: crate::helper::Op) -> Result<Value, String> {
+    use crate::helper::Op;
+    if let Some(bad) = outside_allowed(&op) {
+        return Err(format!("{bad} isn't a folder you've picked in the Quill app on this computer. Add it from the folder button there."));
+    }
+    let blocking = |f: Box<dyn FnOnce() -> Result<Value, String> + Send>| async move { tokio::task::spawn_blocking(f).await.map_err(|e| e.to_string())? };
+    match op {
+        Op::Clean { folders } => clean(&folders).map(|v| json!(v)),
+        Op::Call { folders, tool, args } => call(&json!({ "folders": folders }), &tool, &args).await.map(Value::String),
+        Op::Notes { folders } => blocking(Box::new(move || Ok(json!(notes(&paths(&folders)))))).await,
+        Op::Commands { folders } => blocking(Box::new(move || Ok(json!(commands(&paths(&folders)))))).await,
+        Op::Changes { folders } => blocking(Box::new(move || Ok(json!(changes(&paths(&folders)))))).await,
+        Op::Commit { folder, message } => blocking(Box::new(move || commit(Path::new(&folder), &message).map(Value::String))).await,
+        Op::Undo { folder, path } => blocking(Box::new(move || undo_file(Path::new(&folder), &path).map(|_| Value::Null))).await,
+    }
+}
+
+/// On the helper, the app lists the folders picked in it (QUILL_HELPER_ALLOW
+/// names that file): a home Quill can only reach those, and folders inside.
+fn outside_allowed(op: &crate::helper::Op) -> Option<String> {
+    use crate::helper::Op;
+    let file = std::env::var("QUILL_HELPER_ALLOW").ok()?;
+    let allowed: Vec<PathBuf> = std::fs::read_to_string(file)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Vec<String>>(&t).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|a| Path::new(&a).canonicalize().ok())
+        .collect();
+    let asked: Vec<&String> = match op {
+        Op::Clean { folders } | Op::Call { folders, .. } | Op::Notes { folders } | Op::Commands { folders } | Op::Changes { folders } => folders.iter().collect(),
+        Op::Commit { folder, .. } | Op::Undo { folder, .. } => vec![folder],
+    };
+    asked.into_iter().find(|a| {
+        let real = Path::new(a.as_str()).canonicalize().unwrap_or_else(|_| PathBuf::from(a.as_str()));
+        !allowed.iter().any(|root| real.starts_with(root))
+    }).cloned()
+}
+
 pub async fn call(config: &Value, tool: &str, args: &Value) -> Result<String, String> {
     let roots = roots(config);
     if tool == "run_command" {
@@ -570,11 +642,11 @@ pub fn undo_file(folder: &Path, path: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// What the model is told about the folders.
-pub fn hint(folders: &[PathBuf]) -> String {
+/// What the model is told about the folders, with their project notes.
+pub fn hint(folders: &[PathBuf], notes: &[(String, String)]) -> String {
     let list: Vec<String> = folders.iter().map(|f| f.display().to_string()).collect();
     let mut notes_text = String::new();
-    for (path, text) in notes(folders) {
+    for (path, text) in notes {
         notes_text.push_str(&format!("\n\nProject notes from {path} (follow them):\n{text}"));
     }
     format!(
@@ -636,7 +708,7 @@ mod tests {
         std::fs::create_dir_all(inside.join(".claude/commands")).unwrap();
         std::fs::write(inside.join(".claude/commands/ship.md"), "---\ndescription: Ship it\n---\nRun the build. $ARGUMENTS").unwrap();
         let roots = parse(&serde_json::to_string(&stored).unwrap());
-        assert!(hint(&roots).contains("Use tabs."));
+        assert!(hint(&roots, &notes(&roots)).contains("Use tabs."));
         let cmds = commands(&roots);
         let ship = cmds.iter().find(|c| c.name == "ship").unwrap();
         assert_eq!((ship.description.as_str(), ship.prompt.as_str()), ("Ship it", "Run the build. $ARGUMENTS"));

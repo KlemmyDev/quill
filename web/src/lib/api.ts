@@ -481,6 +481,8 @@ export const api = {
 			folders?: string[];
 		},
 	) => request<Chat>("PATCH", `/chats/${id}`, b),
+	/** Whether folders on this computer work here now (desktop app). */
+	helper: () => request<{ ready: boolean; local: boolean }>("GET", "/helper"),
 	folderCommands: (folders: string[]) =>
 		request<{ commands: FolderCommand[] }>("POST", "/folder-commands", {
 			folders,

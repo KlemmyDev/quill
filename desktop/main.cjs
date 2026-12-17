@@ -7,7 +7,7 @@
 //    127.0.0.1 only, with its data in the app's data folder). Code mode can
 //    work on folders here, and MCP tools like Blender and Roblox Studio run
 //    here.
-const { app, BrowserWindow, Menu, Notification, dialog, globalShortcut, ipcMain, screen, shell } = require("electron");
+const { app, BrowserWindow, Menu, Notification, dialog, globalShortcut, ipcMain, screen, session, shell } = require("electron");
 const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const net = require("node:net");
@@ -18,6 +18,7 @@ const http = require("node:http");
 const exe = process.platform === "win32" ? "quill.exe" : "quill";
 const CHOOSER = path.join(__dirname, "chooser.html");
 let server = null;
+let helper = null;
 let origin = null;
 let quitting = false;
 let win = null;
@@ -250,6 +251,102 @@ function stopServer() {
   server.kill();
   server = null;
 }
+
+// ---- The Mac helper (folders for a home Quill) ------------------------------
+//
+// Connected to a home Quill, the app runs the bundled server binary as
+// `quill helper`, signed in as the person using the app. It asks the home
+// Quill for folder work and does it here, only in folders picked in this app
+// (helper-folders.json). It runs while the app is open and signed in.
+
+const allowFile = () => path.join(app.getPath("userData"), "helper-folders.json");
+
+/** A folder picked or dropped in the app: the home Quill may use it. */
+function rememberFolder(p) {
+  let real;
+  try {
+    real = fs.realpathSync(p);
+  } catch {
+    return;
+  }
+  let list = [];
+  try {
+    list = JSON.parse(fs.readFileSync(allowFile(), "utf8"));
+  } catch {}
+  if (!Array.isArray(list)) list = [];
+  if (!list.includes(real)) fs.writeFileSync(allowFile(), JSON.stringify([real, ...list].slice(0, 200)));
+}
+
+let helperHome = null;
+let helperRetry = null;
+
+async function sessionCookie(home) {
+  try {
+    const [c] = await session.defaultSession.cookies.get({ url: home, name: "quill_session" });
+    return c?.value || null;
+  } catch {
+    return null;
+  }
+}
+
+async function startHelper(home) {
+  helperHome = home;
+  clearTimeout(helperRetry);
+  stopHelperProcess();
+  const cookie = await sessionCookie(home);
+  if (!cookie || helperHome !== home) return; // Not signed in yet: the cookie watcher starts it.
+  const { bin } = paths();
+  if (!fs.existsSync(bin)) return;
+  if (!fs.existsSync(allowFile())) fs.writeFileSync(allowFile(), "[]");
+  const log = fs.openSync(path.join(app.getPath("userData"), "helper.log"), "a");
+  const child = spawn(bin, ["helper"], {
+    env: {
+      ...process.env,
+      PATH: loginPath(),
+      QUILL_HELPER_URL: home,
+      QUILL_HELPER_COOKIE: `quill_session=${cookie}`,
+      QUILL_HELPER_ALLOW: allowFile(),
+    },
+    stdio: ["ignore", log, log],
+    windowsHide: true,
+  });
+  helper = child;
+  child.on("exit", (code) => {
+    if (helper === child) helper = null;
+    if (quitting || child.stopping || helperHome !== home) return;
+    // Signed out (3): wait for the next sign-in. Anything else: try again.
+    if (code !== 3) helperRetry = setTimeout(() => startHelper(home), 5000);
+  });
+}
+
+function stopHelperProcess() {
+  if (!helper) return;
+  helper.stopping = true;
+  helper.kill();
+  helper = null;
+}
+
+function stopHelper() {
+  helperHome = null;
+  clearTimeout(helperRetry);
+  stopHelperProcess();
+}
+
+// Signing in or out of the home Quill restarts or stops the helper.
+app.whenReady().then(() => {
+  session.defaultSession.cookies.on("changed", (_e, cookie, _cause, removed) => {
+    if (cookie.name !== "quill_session" || !helperHome) return;
+    let host;
+    try {
+      host = new URL(helperHome).hostname;
+    } catch {
+      return;
+    }
+    if (cookie.domain.replace(/^\./, "") !== host) return;
+    if (removed) stopHelperProcess();
+    else startHelper(helperHome);
+  });
+});
 
 // ---- The window ------------------------------------------------------------
 
@@ -484,6 +581,7 @@ function showChooser(note) {
 async function open(choice) {
   const w = ensureWindow();
   if (choice.mode === "local") {
+    stopHelper();
     try {
       origin = await startServer();
     } catch (e) {
@@ -498,35 +596,39 @@ async function open(choice) {
       return;
     }
     origin = choice.url;
+    startHelper(choice.url);
   }
   w.loadURL(origin);
 }
 
 // ---- What pages may ask of the app ------------------------------------------
 
-/** Quill on this computer: the folder picker and "Show in Finder". */
-function fromLocalQuill(e) {
-  return !!server && sameOrigin(e.senderFrame?.url ?? "");
-}
 function fromChooser(e) {
   return isChooser(e.senderFrame?.url ?? "");
 }
 
 ipcMain.handle("quill:pick-folder", async (e) => {
-  if (!fromLocalQuill(e)) return null;
+  if (!fromQuill(e)) return null;
   const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), {
-    title: "Choose a project folder",
+    title: "Choose a folder",
     properties: ["openDirectory", "createDirectory"],
   });
-  return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+  if (r.canceled || !r.filePaths[0]) return null;
+  rememberFolder(r.filePaths[0]);
+  return r.filePaths[0];
 });
 
 ipcMain.handle("quill:show-folder", async (e, p) => {
-  if (!fromLocalQuill(e) || typeof p !== "string" || !path.isAbsolute(p)) return;
+  if (!fromQuill(e) || typeof p !== "string" || !path.isAbsolute(p)) return;
   if (fs.existsSync(p) && fs.statSync(p).isDirectory()) await shell.openPath(p);
 });
 
-/** Any Quill page (home or this computer): notifications. */
+/** Whether the asking page is Quill on this computer (for the preload). */
+ipcMain.on("quill:is-local", (e) => {
+  e.returnValue = !!server && sameOrigin(e.senderFrame?.url ?? "");
+});
+
+/** Any Quill page (home or this computer): notifications and folders. */
 function fromQuill(e) {
   return sameOrigin(e.senderFrame?.url ?? "");
 }
@@ -555,10 +657,10 @@ function editors() {
   return [];
 }
 
-ipcMain.handle("quill:editors", (e) => (fromLocalQuill(e) ? editors().map(({ id, label }) => ({ id, label })) : []));
+ipcMain.handle("quill:editors", (e) => (fromQuill(e) ? editors().map(({ id, label }) => ({ id, label })) : []));
 
 ipcMain.handle("quill:open-in", (e, id, p) => {
-  if (!fromLocalQuill(e) || typeof p !== "string" || !path.isAbsolute(p)) return false;
+  if (!fromQuill(e) || typeof p !== "string" || !path.isAbsolute(p)) return false;
   if (!fs.existsSync(p) || !fs.statSync(p).isDirectory()) return false;
   if (id === "finder") return shell.openPath(p).then(() => true);
   const ed = editors().find((x) => x.id === id);
@@ -572,10 +674,13 @@ ipcMain.handle("quill:open-in", (e, id, p) => {
   return true;
 });
 
+// A folder dropped on the message box: the home Quill may use it.
 ipcMain.handle("quill:is-folder", (e, p) => {
-  if (!fromLocalQuill(e) || typeof p !== "string" || !path.isAbsolute(p)) return false;
+  if (!fromQuill(e) || typeof p !== "string" || !path.isAbsolute(p)) return false;
   try {
-    return fs.statSync(p).isDirectory();
+    const dir = fs.statSync(p).isDirectory();
+    if (dir) rememberFolder(p);
+    return dir;
   } catch {
     return false;
   }
@@ -693,4 +798,5 @@ app.on("will-quit", () => globalShortcut.unregisterAll());
 app.on("before-quit", () => {
   quitting = true;
   if (server) server.kill();
+  stopHelperProcess();
 });

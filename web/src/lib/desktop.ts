@@ -31,6 +31,16 @@ export function shellNotify(title: string, body: string, path: string) {
 	s?.notify({ title, body, path });
 }
 
+/**
+ * The folder tools in the desktop app, with any Quill (home or this
+ * computer's): the picker, "Open in", dropped folders' paths.
+ */
+export function macFolders(): QuillDesktop | undefined {
+	if (typeof window === "undefined") return undefined;
+	return (window as unknown as { quillFolders?: QuillDesktop }).quillFolders;
+}
+
+/** Quill running on this computer, in the desktop app (Code mode's folders). */
 export function desktop(): QuillDesktop | undefined {
 	if (typeof window === "undefined") return undefined;
 	return (window as unknown as { quillDesktop?: QuillDesktop }).quillDesktop;
@@ -38,7 +48,7 @@ export function desktop(): QuillDesktop | undefined {
 
 /** "this Mac", "this PC" or "this computer". */
 export function thisComputer() {
-	const p = desktop()?.platform;
+	const p = macFolders()?.platform;
 	return p === "darwin"
 		? "this Mac"
 		: p === "win32"

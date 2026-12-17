@@ -13,7 +13,7 @@ import {
 	fileSize,
 	isPicture,
 } from "#/lib/api";
-import { desktop } from "#/lib/desktop";
+import { macFolders } from "#/lib/desktop";
 import { useEscape, usePresence, useTween } from "#/lib/motion";
 import { useMe } from "#/lib/session";
 import { ConnectorPicker } from "./Connectors";
@@ -1255,7 +1255,7 @@ export function Composer({
 				e.preventDefault();
 				setDragging(false);
 				// In the desktop app, folders dropped here become the chat's folders.
-				const d = desktop();
+				const d = macFolders();
 				const files: File[] = [];
 				const dirs: string[] = [];
 				for (const item of Array.from(e.dataTransfer.items)) {

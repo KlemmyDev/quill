@@ -37,8 +37,14 @@ pub async fn live(s: &AppState, user: &User, chat_id: &str) -> Result<Vec<Live>,
     let on: Vec<String> = serde_json::from_str(&chat.tools).unwrap_or_default();
     let mut out = live_for(s, user, &on).await?;
     let folders = crate::folders::parse(&chat.folders);
-    if s.cfg.desktop && !folders.is_empty() && user.role != store::Role::Kid {
-        let c = crate::folders::connector(&folders);
+    if !folders.is_empty() && user.role != store::Role::Kid && crate::folders::ready(s.cfg.desktop, &user.id) {
+        let list: Vec<String> = folders.iter().map(|f| f.to_string_lossy().to_string()).collect();
+        let notes: Vec<(String, String)> = crate::folders::exec(s.cfg.desktop, &user.id, crate::helper::Op::Notes { folders: list })
+            .await
+            .ok()
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default();
+        let c = crate::folders::connector(&folders, &user.id, !s.cfg.desktop, &notes);
         let always: Vec<String> = serde_json::from_str(&chat.folder_allow).unwrap_or_default();
         for tool in crate::folders::tools() {
             let rule = if always.contains(&tool.name) { "allow" } else { crate::folders::rule(&tool.group) };
@@ -121,7 +127,8 @@ fn hint(live: &[Live]) -> String {
     names.dedup();
     let folders = live.iter().find(|l| l.connector.kind == "folders").map(|l| {
         let roots: Vec<std::path::PathBuf> = l.connector.config()["folders"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).map(Into::into).collect();
-        crate::folders::hint(&roots)
+        let notes: Vec<(String, String)> = serde_json::from_value(l.connector.config()["notes"].clone()).unwrap_or_default();
+        crate::folders::hint(&roots, &notes)
     });
     if names.is_empty() {
         return folders.unwrap_or_default();

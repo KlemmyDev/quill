@@ -12,7 +12,7 @@ import {
 import { ArtifactPanel } from "#/components/Artifacts";
 import { ChangesPanel } from "#/components/ChangesPanel";
 import { ContextViewer } from "#/components/ContextViewer";
-import { chatFolders, FolderIcon } from "#/components/Folders";
+import { chatFolders, FolderIcon, useFoldersReady } from "#/components/Folders";
 import { TalkBar } from "#/components/Kid";
 import {
 	AssistantMessage,
@@ -25,7 +25,6 @@ import {
 import { PhoneBar } from "#/components/PhoneBar";
 import { C, ChatHeader, Composer, Disclaimer, Icon } from "#/components/shell";
 import { ApiError, api, compactionOf } from "#/lib/api";
-import { desktop } from "#/lib/desktop";
 import { suggestFollowUps } from "#/lib/followups";
 import { names, useReads } from "#/lib/kids";
 import { usePresence } from "#/lib/motion";
@@ -77,8 +76,9 @@ function ChatPage() {
 		queryKey: ["chat", chatId],
 		queryFn: () => api.chat(chatId),
 	});
+	const foldersReady = useFoldersReady();
 	const hasFolders =
-		!!desktop() &&
+		foldersReady &&
 		me.role !== "kid" &&
 		chatFolders(data?.chat.folders).length > 0;
 	const { reply, context: liveContext } = useLiveReply(chatId);
