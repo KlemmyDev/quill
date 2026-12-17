@@ -25,8 +25,8 @@ export function DictateButton({ onText }: { onText: (t: string) => void }) {
 			}
 			style={{
 				flex: "none",
-				width: 36,
-				height: 36,
+				width: 30,
+				height: 30,
 				border: 0,
 				borderRadius: "50%",
 				display: "grid",
@@ -44,8 +44,8 @@ export function DictateButton({ onText }: { onText: (t: string) => void }) {
 				<span className="q-code-spin" style={{ width: 14, height: 14 }} />
 			) : (
 				<svg
-					width="18"
-					height="18"
+					width="16"
+					height="16"
 					viewBox="0 0 24 24"
 					fill="none"
 					stroke={

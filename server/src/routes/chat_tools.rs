@@ -47,7 +47,7 @@ pub async fn live(s: &AppState, user: &User, chat_id: &str) -> Result<Vec<Live>,
         let c = crate::folders::connector(&folders, &user.id, !s.cfg.desktop, &notes);
         let always: Vec<String> = serde_json::from_str(&chat.folder_allow).unwrap_or_default();
         for tool in crate::folders::tools() {
-            let rule = if always.contains(&tool.name) { "allow" } else { crate::folders::rule(&tool.group) };
+            let rule = if always.contains(&tool.name) { "allow" } else { crate::folders::mode_rule(&chat.folder_mode, &tool.group) };
             out.push(Live { llm_name: format!("files__{}", tool.name), connector: c.clone(), tool, rule });
         }
     }

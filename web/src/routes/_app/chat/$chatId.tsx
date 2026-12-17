@@ -12,7 +12,12 @@ import {
 import { ArtifactPanel } from "#/components/Artifacts";
 import { ChangesPanel } from "#/components/ChangesPanel";
 import { ContextViewer } from "#/components/ContextViewer";
-import { chatFolders, FolderIcon, useFoldersReady } from "#/components/Folders";
+import {
+	chatFolders,
+	FolderIcon,
+	folderMode,
+	useFoldersReady,
+} from "#/components/Folders";
 import { TalkBar } from "#/components/Kid";
 import {
 	AssistantMessage,
@@ -661,6 +666,20 @@ function ChatPage() {
 																	: d,
 														);
 														void api.updateChat(chatId, { folders: f });
+													},
+													mode: folderMode(data?.chat.folder_mode),
+													onMode: (m) => {
+														qc.setQueryData<typeof data>(
+															["chat", chatId],
+															(d) =>
+																d
+																	? {
+																			...d,
+																			chat: { ...d.chat, folder_mode: m },
+																		}
+																	: d,
+														);
+														void api.updateChat(chatId, { folder_mode: m });
 													},
 												}
 									}

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import type { FolderMode } from "#/components/Folders";
 import { KidHome } from "#/components/Kid";
 import { TimeRequests } from "#/components/KidTime";
 import { PhoneBar } from "#/components/PhoneBar";
@@ -110,6 +111,7 @@ function NewChat() {
 	const [draft, setDraft] = useState("");
 	const [tools, setTools] = useState<string[]>([]);
 	const [folders, setFolders] = useState<string[]>([]);
+	const [folderMode, setFolderMode] = useState<FolderMode>("ask");
 	// A new chat starts on the model picked last time.
 	const [model, setModelState] = useState(() =>
 		typeof localStorage === "undefined"
@@ -145,7 +147,7 @@ function NewChat() {
 				chat = await api.updateChat(chat.id, {
 					...(tools.length ? { tools } : {}),
 					...(model ? { model } : {}),
-					...(folders.length ? { folders } : {}),
+					...(folders.length ? { folders, folder_mode: folderMode } : {}),
 				});
 			qc.setQueryData(["chat", chat.id], {
 				chat,
@@ -216,7 +218,16 @@ function NewChat() {
 						<Composer
 							tools={{ on: tools, onChange: setTools }}
 							model={{ value: model, onChange: setModel }}
-							folders={kid ? undefined : { on: folders, onChange: setFolders }}
+							folders={
+								kid
+									? undefined
+									: {
+											on: folders,
+											onChange: setFolders,
+											mode: folderMode,
+											onMode: setFolderMode,
+										}
+							}
 							key={draft}
 							initialText={draft}
 							big

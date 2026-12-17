@@ -285,16 +285,16 @@ export function UsageChip({ value, busy }: { value: string; busy?: boolean }) {
 				style={{
 					display: "flex",
 					alignItems: "center",
-					gap: 7,
-					border: `1px solid ${open ? C.ink : C.line}`,
-					background: open ? C.wash : "var(--q-c-ffffff)",
+					gap: 6,
+					border: 0,
+					background: open ? C.wash : "transparent",
 					borderRadius: 999,
-					padding: "0 10px 0 6px",
-					minHeight: 36,
-					fontSize: 13,
+					padding: "0 8px 0 5px",
+					minHeight: 30,
+					fontSize: 12.5,
 					color: C.ink2,
 					cursor: "pointer",
-					font: "inherit",
+					fontFamily: "inherit",
 					whiteSpace: "nowrap",
 					flex: "none",
 					transition: "border-color .15s, background .15s",
@@ -303,7 +303,7 @@ export function UsageChip({ value, busy }: { value: string; busy?: boolean }) {
 				<span className="q-usage-src" style={{ display: "inline-flex" }}>
 					<SourceChip label={label} cloud={cloud} />
 				</span>
-				<span style={{ fontSize: 13, fontVariantNumeric: "tabular-nums" }}>
+				<span style={{ fontSize: 12.5, fontVariantNumeric: "tabular-nums" }}>
 					{text}
 				</span>
 			</button>

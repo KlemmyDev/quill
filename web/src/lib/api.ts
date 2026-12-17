@@ -55,6 +55,8 @@ export interface Chat {
 	model_ref?: string | null;
 	/** JSON list of folders on this computer the chat works in (desktop app). */
 	folders?: string;
+	/** What asks first in a folder chat: ask, edits or all. */
+	folder_mode?: string;
 }
 
 export interface Message {
@@ -479,6 +481,7 @@ export const api = {
 			tools?: string[];
 			model?: string;
 			folders?: string[];
+			folder_mode?: string;
 		},
 	) => request<Chat>("PATCH", `/chats/${id}`, b),
 	/** Whether folders on this computer work here now (desktop app). */

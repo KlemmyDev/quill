@@ -62,7 +62,7 @@ export function FolderButton({
 	return (
 		<button
 			type="button"
-			className="q-tap"
+			className="q-tap q-btn"
 			aria-label={`Work in a folder on ${thisComputer()}`}
 			aria-disabled={!ready}
 			title={
@@ -75,10 +75,10 @@ export function FolderButton({
 				cursor: ready ? "pointer" : "progress",
 				opacity: ready ? 1 : 0.5,
 				flex: "none",
-				width: 36,
-				height: 36,
-				border: `1px solid ${on.length ? C.ink : C.line}`,
-				background: "var(--q-c-ffffff)",
+				width: 30,
+				height: 30,
+				border: 0,
+				background: on.length ? C.wash : "transparent",
 				color: C.ink,
 				borderRadius: "50%",
 				display: "grid",
@@ -97,13 +97,183 @@ const base = (p: string) =>
 		.split(/[\\/]/)
 		.pop() || p;
 
-/** The chat's folders, shown above the controls, each removable. */
+/** What asks first in a folder chat, like a coding assistant's permission modes. */
+export type FolderMode = "ask" | "edits" | "all";
+
+const MODES: { id: FolderMode; short: string; label: string; about: string }[] =
+	[
+		{
+			id: "ask",
+			short: "Ask first",
+			label: "Ask first",
+			about: "A card before each edit, new file or command.",
+		},
+		{
+			id: "edits",
+			short: "Accept edits",
+			label: "Auto-accept edits",
+			about: "Edits and new files go ahead. Commands still ask.",
+		},
+		{
+			id: "all",
+			short: "Allow all",
+			label: "Allow everything",
+			about: "Nothing asks, commands included. Only for folders you trust.",
+		},
+	];
+
+export function folderMode(v: string | undefined): FolderMode {
+	return v === "edits" || v === "all" ? v : "ask";
+}
+
+const SHIELD = "M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z";
+
+/** The chat's approval mode, next to its folders. */
+function ModeButton({
+	mode,
+	onMode,
+}: {
+	mode: FolderMode;
+	onMode: (m: FolderMode) => void;
+}) {
+	const [open, setOpen] = useState(false);
+	const box = useRef<HTMLLIElement>(null);
+	useEffect(() => {
+		if (!open) return;
+		const away = (e: MouseEvent) => {
+			if (!box.current?.contains(e.target as Node)) setOpen(false);
+		};
+		const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+		document.addEventListener("mousedown", away);
+		document.addEventListener("keydown", esc);
+		return () => {
+			document.removeEventListener("mousedown", away);
+			document.removeEventListener("keydown", esc);
+		};
+	}, [open]);
+	const now = MODES.find((m) => m.id === mode) ?? MODES[0];
+	const loud = mode === "all";
+	const tint = loud ? "var(--q-c-b25b14)" : mode === "edits" ? C.ink : C.quiet;
+	return (
+		<li ref={box} style={{ position: "relative", display: "inline-flex" }}>
+			<button
+				type="button"
+				aria-haspopup="menu"
+				aria-expanded={open}
+				aria-label={`Approvals: ${now.label}. Change`}
+				title={now.about}
+				onClick={() => setOpen((o) => !o)}
+				className="q-btn"
+				style={{
+					display: "inline-flex",
+					alignItems: "center",
+					gap: 5,
+					border: loud ? "1px solid var(--q-c-b25b14)" : 0,
+					background: loud ? "var(--q-c-fdf0e3)" : "transparent",
+					borderRadius: 999,
+					padding: "4px 9px 4px 7px",
+					fontFamily: "inherit",
+					fontSize: 12.5,
+					fontWeight: 600,
+					color: tint,
+					cursor: "pointer",
+				}}
+			>
+				<svg
+					width="13"
+					height="13"
+					viewBox="0 0 24 24"
+					fill={mode === "ask" ? "none" : "currentColor"}
+					fillOpacity={mode === "ask" ? 1 : 0.2}
+					stroke="currentColor"
+					strokeWidth={2}
+					strokeLinejoin="round"
+					aria-hidden="true"
+				>
+					<path d={SHIELD} />
+				</svg>
+				{now.short}
+			</button>
+			{open && (
+				<div
+					role="menu"
+					aria-label="What asks first in this chat"
+					style={{
+						position: "absolute",
+						bottom: "calc(100% + 8px)",
+						left: -6,
+						zIndex: 40,
+						width: 280,
+						padding: 6,
+						borderRadius: 14,
+						background: C.surface,
+						border: `1px solid ${C.line}`,
+						boxShadow: "0 12px 32px rgba(0,0,0,.18)",
+					}}
+				>
+					{MODES.map((m) => (
+						<button
+							key={m.id}
+							type="button"
+							role="menuitemradio"
+							aria-checked={m.id === mode}
+							className="q-menu-item"
+							onClick={() => {
+								setOpen(false);
+								onMode(m.id);
+							}}
+							style={{
+								display: "block",
+								width: "100%",
+								textAlign: "left",
+								border: 0,
+								borderRadius: 10,
+								padding: "8px 10px",
+								background: m.id === mode ? C.wash : "none",
+								fontFamily: "inherit",
+								cursor: "pointer",
+								color: C.ink,
+							}}
+						>
+							<span
+								style={{
+									display: "block",
+									fontSize: 13.5,
+									fontWeight: 600,
+									color: m.id === "all" ? "var(--q-c-b25b14)" : C.ink,
+								}}
+							>
+								{m.label}
+							</span>
+							<span
+								style={{
+									display: "block",
+									marginTop: 2,
+									fontSize: 12.5,
+									color: C.quiet,
+								}}
+							>
+								{m.about}
+							</span>
+						</button>
+					))}
+				</div>
+			)}
+		</li>
+	);
+}
+
+/** The chat's folders, shown above the controls, each removable, with the approval mode. */
 export function FolderChips({
 	on,
 	onChange,
+	mode,
+	onMode,
 }: {
 	on: string[];
 	onChange: (f: string[]) => void;
+	mode?: FolderMode;
+	onMode?: (m: FolderMode) => void;
 }) {
 	return (
 		<ul
@@ -153,6 +323,7 @@ export function FolderChips({
 					</button>
 				</li>
 			))}
+			{onMode && <ModeButton mode={mode ?? "ask"} onMode={onMode} />}
 		</ul>
 	);
 }

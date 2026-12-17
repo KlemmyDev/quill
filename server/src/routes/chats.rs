@@ -153,6 +153,8 @@ pub struct UpdateChat {
     model: Option<String>,
     /// Folders on this computer the chat may work in (desktop app only).
     folders: Option<Vec<String>>,
+    /// What asks first in a folder chat: ask, edits or all.
+    folder_mode: Option<String>,
 }
 
 pub async fn update(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id): Path<String>, Json(b): Json<UpdateChat>) -> AppResult<Json<Chat>> {
@@ -178,6 +180,15 @@ pub async fn update(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(i
             serde_json::from_value(v).unwrap_or_default()
         };
         sqlx::query("UPDATE chats SET folders = ? WHERE id = ?").bind(serde_json::to_string(&keep).unwrap()).bind(&chat.id).execute(&s.db).await?;
+    }
+    if let Some(mode) = b.folder_mode.as_deref() {
+        if !crate::folders::MODES.contains(&mode) {
+            return Err(AppError::bad("folder_mode", "Pick ask, edits or all."));
+        }
+        if mode != "ask" && who.user.role == crate::store::Role::Kid {
+            return Err(AppError::forbidden("Ask a parent."));
+        }
+        sqlx::query("UPDATE chats SET folder_mode = ? WHERE id = ?").bind(mode).bind(&chat.id).execute(&s.db).await?;
     }
     if let Some(r) = b.model.as_deref().map(str::trim) {
         if !r.is_empty() {

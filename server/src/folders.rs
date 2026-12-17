@@ -105,6 +105,18 @@ pub fn rule(group: &str) -> &'static str {
     if group == "look" { "allow" } else { "ask" }
 }
 
+/// The chat's approval mode, like a coding assistant's permission modes:
+/// "ask" (each change and command shows a card), "edits" (edits and new
+/// files go ahead; commands still ask) or "all" (nothing asks).
+pub fn mode_rule(mode: &str, group: &str) -> &'static str {
+    match (mode, group) {
+        ("all", _) | ("edits", "change") => "allow",
+        _ => rule(group),
+    }
+}
+
+pub const MODES: &[&str] = &["ask", "edits", "all"];
+
 fn roots(config: &Value) -> Vec<PathBuf> {
     config["folders"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).map(PathBuf::from).collect()
 }
@@ -662,6 +674,16 @@ pub fn hint(folders: &[PathBuf], notes: &[(String, String)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn approval_modes() {
+        // Looking never asks; "edits" lets changes through; "all" lets everything through.
+        for (mode, look, change, danger) in [("ask", "allow", "ask", "ask"), ("edits", "allow", "allow", "ask"), ("all", "allow", "allow", "allow"), ("nonsense", "allow", "ask", "ask")] {
+            assert_eq!(mode_rule(mode, "look"), look, "{mode} look");
+            assert_eq!(mode_rule(mode, "change"), change, "{mode} change");
+            assert_eq!(mode_rule(mode, "danger"), danger, "{mode} danger");
+        }
+    }
 
     #[tokio::test]
     async fn stays_inside_the_folders() {
