@@ -401,6 +401,8 @@ pub struct Chat {
     pub folders: String,
     /// JSON list of folder tools always allowed in this chat.
     pub folder_allow: String,
+    /// What asks first in a folder chat: ask, edits or all (see folders::mode_rule).
+    pub folder_mode: String,
 }
 
 #[derive(Debug, Clone, FromRow, Serialize)]

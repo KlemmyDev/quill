@@ -258,7 +258,7 @@ export function ModelPicker({
 	return (
 		<span
 			ref={box}
-			style={{ position: "relative", display: "inline-flex", minWidth: 0 }}
+			style={{ position: "relative", display: "inline-flex", minWidth: 30 }}
 		>
 			<button
 				type="button"
@@ -274,20 +274,20 @@ export function ModelPicker({
 				style={{
 					display: "flex",
 					alignItems: "center",
-					gap: 7,
-					border: `1px solid ${open ? C.ink : C.line}`,
-					background: open ? C.wash : "var(--q-c-ffffff)",
+					gap: 6,
+					border: 0,
+					background: open ? C.wash : "transparent",
 					borderRadius: 999,
-					padding: "0 11px 0 10px",
-					minWidth: 36,
-					maxWidth: 220,
+					padding: "0 9px 0 8px",
+					minWidth: 30,
+					maxWidth: 200,
 					width: "100%",
 					justifyContent: "center",
-					minHeight: 36,
-					fontSize: 14,
+					minHeight: 30,
+					fontSize: 13,
 					color: C.ink,
 					cursor: "pointer",
-					font: "inherit",
+					fontFamily: "inherit",
 					transition: "border-color .15s, background .15s",
 				}}
 			>

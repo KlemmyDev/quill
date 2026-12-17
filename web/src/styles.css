@@ -908,3 +908,5 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 /* The usage chip drops its "OpenCode"/"Local" label when the message box is narrow. */
 .q-composer-row { container: q-tools / inline-size; }
 @container q-tools (max-width: 520px) { .q-usage-src { display: none !important; } }
+/* A narrow message box (a side panel open): the thinking button keeps its meter only. */
+@container q-tools (max-width: 460px) { .q-narrow-hide { display: none !important; } }

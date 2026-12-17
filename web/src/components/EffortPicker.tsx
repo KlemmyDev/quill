@@ -208,25 +208,25 @@ export function EffortPicker() {
 				style={{
 					display: "flex",
 					alignItems: "center",
-					gap: 7,
-					border: `1px solid ${open ? C.ink : C.line}`,
-					background: open ? C.wash : "var(--q-c-ffffff)",
+					gap: 6,
+					border: 0,
+					background: open ? C.wash : "transparent",
 					borderRadius: 999,
-					padding: "0 11px 0 10px",
-					minWidth: 36,
+					padding: "0 9px 0 8px",
+					minWidth: 30,
 					justifyContent: "center",
-					minHeight: 36,
-					fontSize: 14,
-					color: C.ink,
+					minHeight: 30,
+					fontFamily: "inherit",
+					fontSize: 13,
+					color: C.ink2,
 					cursor: "pointer",
-					font: "inherit",
 					transition: "border-color .15s, background .15s",
 				}}
 			>
 				<Meter bars={current.bars} small />
-				<span className="q-hide-phone">{current.label}</span>
+				<span className="q-hide-phone q-narrow-hide">{current.label}</span>
 				<svg
-					className="q-hide-phone"
+					className="q-hide-phone q-narrow-hide"
 					width="12"
 					height="12"
 					viewBox="0 0 24 24"

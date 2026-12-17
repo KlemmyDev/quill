@@ -19,7 +19,13 @@ import { useMe } from "#/lib/session";
 import { ConnectorPicker } from "./Connectors";
 import { DictateButton } from "./Dictate";
 import { EffortPicker } from "./EffortPicker";
-import { FolderButton, FolderChips, SlashMenu, useSlash } from "./Folders";
+import {
+	FolderButton,
+	FolderChips,
+	type FolderMode,
+	SlashMenu,
+	useSlash,
+} from "./Folders";
 import { ModelPicker } from "./ModelPicker";
 import { UsageChip } from "./UsageChip";
 
@@ -1132,7 +1138,13 @@ export function Composer({
 	folders,
 }: {
 	/** Folders on this computer the chat works in (desktop app). */
-	folders?: { on: string[]; onChange: (f: string[]) => void };
+	folders?: {
+		on: string[];
+		onChange: (f: string[]) => void;
+		/** What asks first in this chat's folders. */
+		mode?: FolderMode;
+		onMode?: (m: FolderMode) => void;
+	};
 	/** Connectors switched on for this chat, and how to change them. */
 	tools?: { on: string[]; onChange: (ids: string[]) => void };
 	/** The chat's model ("" = home server), and how to change it. */
@@ -1382,14 +1394,19 @@ export function Composer({
 				}}
 			/>
 			{folders && folders.on.length > 0 && (
-				<FolderChips on={folders.on} onChange={folders.onChange} />
+				<FolderChips
+					on={folders.on}
+					onChange={folders.onChange}
+					mode={folders.mode}
+					onMode={folders.onMode}
+				/>
 			)}
 			<div
 				className="q-composer-row"
 				style={{
 					display: "flex",
 					alignItems: "center",
-					gap: 6,
+					gap: 2,
 					marginTop: big ? 8 : 6,
 				}}
 			>
@@ -1407,16 +1424,17 @@ export function Composer({
 				<button
 					type="button"
 					aria-label="Attach a file or picture"
-					className="q-tap"
+					className="q-tap q-btn"
 					title="Attach a picture, PDF, Word document or text file"
 					onClick={() => picker.current?.click()}
 					style={{
 						cursor: "pointer",
 						flex: "none",
-						width: 36,
-						height: 36,
-						border: `1px solid ${C.line}`,
-						background: "var(--q-c-ffffff)",
+						width: 30,
+						height: 30,
+						border: 0,
+						background: "transparent",
+						color: C.ink2,
 						borderRadius: "50%",
 						display: "grid",
 						placeItems: "center",
@@ -1450,10 +1468,10 @@ export function Composer({
 									border: 0,
 									background: contextOpen ? C.wash : "none",
 									borderRadius: 999,
-									padding: "0 10px",
-									minHeight: 36,
+									padding: "0 8px",
+									minHeight: 30,
 									font: "inherit",
-									fontSize: 13,
+									fontSize: 12.5,
 									fontWeight: 600,
 									color: C.quiet,
 									cursor: "pointer",
@@ -1477,8 +1495,9 @@ export function Composer({
 						className="q-send q-send-btn"
 						style={{
 							flex: "none",
-							width: 36,
-							height: 36,
+							marginLeft: 4,
+							width: 30,
+							height: 30,
 							border: 0,
 							background: C.ink,
 							borderRadius: "50%",
@@ -1511,8 +1530,9 @@ export function Composer({
 						className="q-send q-send-btn"
 						style={{
 							flex: "none",
-							width: 36,
-							height: 36,
+							marginLeft: 4,
+							width: 30,
+							height: 30,
 							border: 0,
 							background: canSend ? C.ink : C.line2,
 							borderRadius: "50%",
@@ -1521,7 +1541,7 @@ export function Composer({
 							padding: 0,
 						}}
 					>
-						{Icon.send({ size: 16, color: "var(--q-c-ffffff)", width: 2.6 })}
+						{Icon.send({ size: 14, color: "var(--q-c-ffffff)", width: 2.6 })}
 					</button>
 				)}
 			</div>
@@ -1550,8 +1570,8 @@ function ContextRing({
 		<>
 			<svg
 				className="q-ring"
-				width="18"
-				height="18"
+				width="16"
+				height="16"
 				viewBox="0 0 22 22"
 				aria-hidden="true"
 				style={{ flex: "none", transform: "rotate(-90deg)" }}
@@ -1591,10 +1611,6 @@ function ContextRing({
 				>
 					{label}%
 				</span>
-				<span className="q-hide-phone" style={{ fontWeight: 450 }}>
-					{" "}
-					full
-				</span>
 			</span>
 		</>
 	);
@@ -1603,8 +1619,8 @@ function ContextRing({
 		alignItems: "center",
 		gap: 5,
 		borderRadius: 999,
-		padding: "0 10px 0 7px",
-		minHeight: 36,
+		padding: "0 8px 0 6px",
+		minHeight: 30,
 		fontSize: 12,
 		fontWeight: 450,
 		color: warn ? "var(--q-c-b45309)" : C.faint,
