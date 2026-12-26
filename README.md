@@ -28,6 +28,8 @@ and the screens are built to match it.
 | `web/` | The web app, built with TanStack Start in single-page mode, React 19 and TanStack Query. |
 | `desktop/` | The desktop app for macOS (and Windows), built with Electron. See [The desktop app](#the-desktop-app). |
 | `ops/` | An example nginx site and an example settings file. |
+| `scripts/install-worker.sh` | Sets up the separate container Quill works on apps in. |
+| `scripts/fake-github.py` | A stand-in for GitHub, for testing saving and pull requests. |
 | `scripts/fake-llama.py` | A stand-in for llama.cpp, so you can build and test without loading a model. |
 
 ## Installing
@@ -246,9 +248,69 @@ notes in **Settings → What Quill remembers**.
   account number is rejected before it's saved. Quill doesn't rewrite a note
   that a person wrote or edited. Anyone can turn learning off for themselves.
 
+## How Build works
+
+Build is for everyone: say what you want to make, and watch it appear beside
+the chat. It's the ordinary chat, model picker included, with a project next
+to it.
+
+**Websites** (anyone; kids need "making things" on):
+
+- Files are a git repository in the owner's folder
+  (`users/<name>/builds/<id>/site`). Quill edits them with file tools only. It
+  never runs a command for a website, so nothing a model writes runs on the
+  home server.
+- The preview runs in a sandboxed frame that can load the site's own files and
+  nothing else: no internet, no sign-in, no Quill pages. Anything a page saves
+  lasts until it's closed.
+- Each reply that changes something is one step. **Undo** goes back a step at a
+  time, as a new commit, so nothing is ever lost or force-pushed.
+- **Share** shows it to the family. A kid's site waits for a grown-up's yes. A
+  shared site's link opens without signing in for anyone who can reach Quill;
+  stopping sharing changes the link.
+
+**Apps** (admins only) are existing GitHub repositories, Quill's own included.
+Each project works on a `quill/…` branch in the coding container, where Quill can
+run the app's installs, builds and tests. **Open PR** sends it to GitHub, and you
+merge it there. Quill can't merge or push to the main branch, and GitHub refuses
+changes to workflow files. A repository's `AGENTS.md` (or `QUILL.md`,
+`CLAUDE.md`) is given to the model.
+
+### Connecting GitHub
+
+Settings, GitHub and coding, **Connect on GitHub** makes a private GitHub App on
+your family's organisation (a free one works) and saves its key encrypted. From
+then on each website is saved to a private repository of its own. Kids' commit
+messages don't quote what they typed.
+
+The App can read and write code, open pull requests and make repositories.
+GitHub's permission for making them ("Administration") also covers deleting
+them; Quill asks for it only in the one-hour token that makes a repository, and
+every other token is limited to one repository. Models never see a token. To
+work on Quill itself, connect the account that owns it and pick the repository.
+
+### The coding container
+
+Make a new Debian container (the same Debian version as your home Quill or
+newer), press **Set it up** on the same page, and run the command it shows. That
+runs `scripts/install-worker.sh`, which installs the usual build tools and a
+service that asks your Quill for work.
+
+- Commands run as the user `coder`, who can reach the internet but nothing on
+  your home network, and can't read the container's key.
+- GitHub keys never go there. Quill hands over code as a git bundle, takes the
+  finished branch back the same way, and does the pushing itself.
+- Commands stop after 15 minutes and a reply after 40 rounds of steps. Tool use
+  is in the audit log. **Turn off** in Settings stops it all.
+
+To develop this without GitHub or a container, see `scripts/fake-github.py`; run
+`quill worker` with `QUILL_WORKER_URL` and `QUILL_WORKER_KEY` set (Linux; commands
+need `timeout`).
+
 ## How Code mode works
 
-Code mode is for parents and admins. Each project is a git repository in its
+Build has taken Code mode's place in the menu. Older Code projects are still
+there for parents and admins, linked from the bottom of Build. Each project is a git repository in its
 owner's folder (`users/<name>/code/<project>/repo`).
 
 - **Each task works on a copy.** Quill makes a git worktree on a `quill/<task>`
@@ -262,8 +324,9 @@ owner's folder (`users/<name>/code/<project>/repo`).
 - **Commands ask first** unless they're on the project's "Run without asking"
   list. "Never run" entries and a built-in list (`rm -rf /`, `shutdown`, …) are
   always blocked, and private files (`.env`, `.ssh/`, `*.key` by default) can't
-  be opened. Commands run as the Quill user inside the container, with a
-  3-minute limit. They are not network-isolated: the container is the sandbox.
+  be opened. Commands only run in the desktop app, on your own computer. On the
+  home server they'd run beside the family's data, so they're refused there;
+  use an app in Build instead.
 - **Connectors work in tasks too.** Switch them on per project under the
   project's rules. Each tool keeps its Allow / Ask / Off setting: Ask tools
   stop the task with a "Quill wants to use …" card, and while planning only

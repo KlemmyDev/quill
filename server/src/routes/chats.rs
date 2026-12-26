@@ -104,7 +104,7 @@ pub async fn context(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(
     let (other, per_slot) = chat_model(&s, &chat.id).await?;
     let serving = serving_of(&s, &other, per_slot).await;
     let reply_room = other.as_ref().map_or(REPLY_ROOM, |t| t.reply_room());
-    let Prompt { mut parts, .. } = build_prompt(&s, &who.user, &history, per_slot, reply_room, false, Mesh::Off, &serving).await?;
+    let Prompt { mut parts, .. } = build_prompt(&s, &who.user, &history, per_slot, reply_room, false, chat.build_id.is_some(), Mesh::Off, &serving).await?;
 
     // The estimate is rough (characters / 3). When the model has counted the
     // last reply itself, scale every part so the total matches its count.
@@ -467,7 +467,7 @@ fn add_turn_note(msgs: &mut [ChatMessage], note: &str) {
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: Option<usize>, reply_room: usize, force_artifact: bool, mesh: Mesh, serving: &prompts::Serving) -> Result<Prompt, AppError> {
+async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: Option<usize>, reply_room: usize, force_artifact: bool, building: bool, mesh: Mesh, serving: &prompts::Serving) -> Result<Prompt, AppError> {
     // A file can use up to half of what fits in one chat.
     let file_chars = per_slot.map(|t| t * CHARS_PER_TOKEN / 2).unwrap_or(60_000).max(4_000);
     let mut msgs: Vec<ChatMessage> = vec![];
@@ -645,7 +645,7 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
     // Design and writing skills, only when an artifact is on its way.
     let chat_has_artifact = history.iter().any(|m| m.role == "assistant" && m.content.contains("[[artifact:"));
     let mut skill_titles = vec![];
-    if mesh == Mesh::Off && (force_artifact || crate::skills::wants_artifact(&latest, chat_has_artifact)) {
+    if mesh == Mesh::Off && !building && (force_artifact || crate::skills::wants_artifact(&latest, chat_has_artifact)) {
         // The artifact being changed (its title and start) helps pick the topic.
         let context: String = msgs.iter().rev().skip(1).find(|m| m.role == "assistant").map(|m| m.content.chars().take(3000).collect()).unwrap_or_default();
         let all = crate::skills::active(&s.db).await;
@@ -696,6 +696,15 @@ async fn build_prompt(s: &AppState, user: &User, history: &[Message], per_slot: 
 /// reply, or None if the page gave up while waiting for a slot.
 async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Event>, opts: Opts) -> Result<Option<Message>, AppError> {
     let effort = opts.effort;
+    // Building a website or app: nothing else may change its files meanwhile.
+    let build = crate::builds::of_chat(&s.db, chat_id).await?;
+    let _busy = match &build {
+        Some(b) => {
+            crate::builds::check_allowed(s, user, &b.kind).await?;
+            Some(crate::builds::begin(&b.id)?)
+        }
+        None => None,
+    };
     let model = store::model_settings(&s.db, &s.cfg).await?;
     // A chat can use another API (Settings → Other models) in place of the home server.
     let (other, per_slot) = chat_model(s, chat_id).await?;
@@ -720,7 +729,7 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
 
     let history = store::messages(&s.db, chat_id).await?;
     let reply_room = other.as_ref().map_or(REPLY_ROOM, |t| t.reply_room());
-    let Prompt { mut msgs, used, full_tokens, parts, skills } = build_prompt(s, user, &history, per_slot, reply_room, opts.artifact, opts.mesh, &serving).await?;
+    let Prompt { mut msgs, used, full_tokens, parts, skills } = build_prompt(s, user, &history, per_slot, reply_room, opts.artifact, build.is_some(), opts.mesh, &serving).await?;
     if let Some(n) = effort.nudge() {
         add_turn_note(&mut msgs, n);
     }
@@ -797,7 +806,7 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     let mut stopped = false;
     let mut steps_json: Option<String> = None;
     let result: Result<(), AppError> = if !live.is_empty() {
-        match super::chat_tools::run(s, user, chat_id, &endpoint, &msgs, &live, tx).await {
+        match super::chat_tools::run(s, user, chat_id, &endpoint, &msgs, &live, per_slot, tx).await {
             Ok(o) => {
                 if !o.steps.is_empty() {
                     steps_json = Some(Value::Array(o.steps).to_string());
@@ -855,6 +864,11 @@ async fn generate(s: &AppState, user: &User, chat_id: &str, tx: &mpsc::Sender<Ev
     drop(drx); // ends the upstream request if we stopped early
     upstream.await.map_err(anyhow::Error::from)?
     };
+
+    // Keep what the reply changed, even if it was stopped or failed part way.
+    if let Some(b) = &build {
+        crate::builds::after_reply(s, user, b, &latest).await;
+    }
 
     // Count what another API used (an estimate when it didn't say).
     if let Some(t) = &other {
@@ -975,6 +989,10 @@ pub async fn summarize(State(s): State<AppState>, ReadyUser(who): ReadyUser, Pat
     }
     let title: String = format!("{} (continued)", chat.title.trim_end_matches(" (continued)")).chars().take(120).collect();
     let new_chat = store::create_chat(&s.db, &who.user.id, &title).await?;
+    // A project carries on in the new chat, with the same model.
+    if chat.build_id.is_some() {
+        sqlx::query("UPDATE chats SET build_id = ?, model_ref = ? WHERE id = ?").bind(&chat.build_id).bind(&chat.model_ref).bind(&new_chat.id).execute(&s.db).await?;
+    }
     store::add_message(&s.db, NewMessage {
         chat_id: &new_chat.id, role: "system", content: &summary, reasoning: None, status: "done", tokens: None, memories: None,
         attachments: Some(&json!({ "from": chat.id, "title": chat.title }).to_string()),

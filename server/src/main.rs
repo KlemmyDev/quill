@@ -7,6 +7,7 @@
 mod artifacts;
 mod backup;
 mod bench;
+mod builds;
 mod code;
 mod connectors;
 mod mcp;
@@ -19,6 +20,7 @@ mod db;
 mod error;
 mod files;
 mod folders;
+mod github_app;
 mod helper;
 mod limits;
 mod llm;
@@ -36,6 +38,7 @@ mod store;
 mod updates;
 mod util;
 mod web;
+mod worker;
 
 use anyhow::Context;
 use tracing_subscriber::EnvFilter;
@@ -54,6 +57,13 @@ async fn main() -> anyhow::Result<()> {
     // The desktop app's Mac helper for a home Quill (see helper.rs).
     if std::env::args().nth(1).as_deref() == Some("helper") {
         return helper::run().await;
+    }
+
+    // The separate coding container (see worker.rs).
+    match std::env::args().nth(1).as_deref() {
+        Some("worker") => return worker::run().await,
+        Some("worker-task") => return worker::task().await,
+        _ => {}
     }
 
     let cfg = Config::from_env()?;

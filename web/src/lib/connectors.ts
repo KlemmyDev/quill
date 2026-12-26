@@ -1,6 +1,12 @@
 import { request } from "./api";
 
-export type Kind = "mcp_http" | "mcp_stdio" | "github" | "proxmox" | "folders";
+export type Kind =
+	| "mcp_http"
+	| "mcp_stdio"
+	| "github"
+	| "proxmox"
+	| "folders"
+	| "build";
 export type Rule = "allow" | "ask" | "off";
 
 export interface ConnCard {

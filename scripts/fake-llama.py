@@ -49,6 +49,47 @@ show();
 TEXT_TOOLS = False
 
 
+SITE_HTML = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Star catcher</title><link rel="stylesheet" href="style.css"></head>
+<body><h1>Star catcher</h1><p>Tap the star!</p><button id="star">&#11088;</button><p>Stars: <b id="n">0</b></p>
+<p><a href="about.html">About</a></p><script src="game.js"></script></body></html>
+"""
+SITE_CSS = "body{font-family:system-ui;text-align:center;background:#14213d;color:#fff;padding:40px}a{color:#fca311}button{font-size:64px;background:none;border:0;cursor:pointer}\n"
+SITE_JS = """let n = Number(localStorage.getItem('n') || 0);
+const show = () => { document.getElementById('n').textContent = n; };
+document.getElementById('star').onclick = () => { n++; localStorage.setItem('n', n); show(); };
+show();
+"""
+
+
+def build_step(msgs, last_user, done, called, names, call, usage):
+    """Build: make a small site, then a small change each time after that.
+    With run_command (an app), change a file and run something."""
+    if "run_command" in names:
+        plan = [
+            ("list_files", {}),
+            ("write_file", {"path": "hello.txt", "content": f"Hello {len(msgs)}\n"}),
+            ("run_command", {"command": "cat hello.txt; id -un; env | cut -d= -f1 | sort | tr '\\n' ' '"}),
+        ]
+    elif any(m["role"] == "assistant" for m in msgs[:last_user]):
+        plan = [("edit_file", {"path": "style.css", "old_text": "#14213d", "new_text": "#5a189a"})]
+    else:
+        plan = [
+            ("write_file", {"path": "style.css", "content": SITE_CSS}),
+            ("write_file", {"path": "game.js", "content": SITE_JS}),
+            ("write_file", {"path": "about.html", "content": SITE_HTML.replace("Star catcher</h1>", "About</h1>")}),
+            ("write_file", {"path": "index.html", "content": SITE_HTML}),
+        ]
+    if len(done) < len(plan):
+        time.sleep(0.4)
+        return call(plan[len(done)][0], **plan[len(done)][1])
+    text = "All done! Have a look, and tell me what to change next."
+    if "run_command" in names:
+        text += " The command said: " + (done[-1].get("content") or "")[:300]
+    return {"choices": [{"message": {"role": "assistant", "content": text}}], "usage": usage}
+
+
 def connector_step(req):
     """Chats with connectors on: look first, then ask to change something."""
     msgs = req.get("messages", [])
@@ -61,6 +102,8 @@ def connector_step(req):
     def call(name, **args):
         return {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [
             {"id": f"t{len(msgs)}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}}], "usage": usage}
+    if "write_file" in names:
+        return build_step(msgs, last_user, done, called, names, call, usage)
     if "files__list_files" in names:
         # Folders on the chat: look around, read, search, edit, then test.
         plan = [
@@ -193,7 +236,7 @@ def handler(args):
             if req.get("chat_template_kwargs") or req.get("reasoning_effort"):
                 print("thinking:", req.get("chat_template_kwargs"), req.get("reasoning_effort"), "| model:", req.get("model"), "| temperature:", req.get("temperature"), flush=True)
             if req.get("tools"):
-                if any("__" in t["function"]["name"] for t in req["tools"]):
+                if any("__" in t["function"]["name"] for t in req["tools"]) or not any(t["function"]["name"] == "finish" for t in req["tools"]):
                     return self._json(connector_step(req))
                 return self._json(code_step(req))
             if req.get("stream") and FAILS["left"] > 0:

@@ -34,6 +34,10 @@ pub struct Live {
 /// The connectors switched on in this chat that this person may use.
 pub async fn live(s: &AppState, user: &User, chat_id: &str) -> Result<Vec<Live>, AppError> {
     let chat = store::own_chat(&s.db, &user.id, chat_id).await?;
+    // A build chat has its project's tools and nothing else.
+    if let Some(b) = crate::builds::of_chat(&s.db, chat_id).await? {
+        return crate::builds::live(s, user, &b).await;
+    }
     let on: Vec<String> = serde_json::from_str(&chat.tools).unwrap_or_default();
     let mut out = live_for(s, user, &on).await?;
     let folders = crate::folders::parse(&chat.folders);
@@ -123,6 +127,9 @@ pub fn tool_specs(live: &[Live]) -> Value {
 }
 
 fn hint(live: &[Live]) -> String {
+    if let Some(b) = live.iter().find(|l| l.connector.kind == "build") {
+        return b.connector.config()["hint"].as_str().unwrap_or("").to_string();
+    }
     let mut names: Vec<String> = live.iter().filter(|l| l.connector.kind != "folders").map(|l| l.connector.name.clone()).collect();
     names.dedup();
     let folders = live.iter().find(|l| l.connector.kind == "folders").map(|l| {
@@ -146,7 +153,8 @@ fn hint(live: &[Live]) -> String {
     }
 }
 
-pub async fn run(s: &AppState, user: &User, chat_id: &str, ep: &llm::Endpoint, msgs: &[ChatMessage], live: &[Live], tx: &mpsc::Sender<Event>) -> Result<Outcome, AppError> {
+pub async fn run(s: &AppState, user: &User, chat_id: &str, ep: &llm::Endpoint, msgs: &[ChatMessage], live: &[Live], ctx: Option<usize>, tx: &mpsc::Sender<Event>) -> Result<Outcome, AppError> {
+    let building = live.iter().any(|l| l.connector.kind == "build");
     let mut convo: Vec<Value> = msgs.iter().map(|m| serde_json::to_value(m).unwrap_or_default()).collect();
     if let Some(sys) = convo.first_mut().filter(|m| m["role"] == "system") {
         sys["content"] = json!(format!("{}\n\n{}", sys["content"].as_str().unwrap_or(""), hint(live)));
@@ -155,11 +163,14 @@ pub async fn run(s: &AppState, user: &User, chat_id: &str, ep: &llm::Endpoint, m
     let mut steps: Vec<Value> = vec![];
     let mut out = Outcome { text: String::new(), reasoning: String::new(), prompt_tokens: None, spend: None, steps: vec![], stopped: false };
     // Work in folders takes many small steps (look, read, edit, test).
-    let max_rounds = if live.iter().any(|l| l.connector.kind == "folders") { MAX_FOLDER_ROUNDS } else { MAX_ROUNDS };
+    let max_rounds = if building || live.iter().any(|l| l.connector.kind == "folders") { MAX_FOLDER_ROUNDS } else { MAX_ROUNDS };
 
     for round in 0..=max_rounds {
         if round == max_rounds {
             convo.push(json!({ "role": "system", "content": "That's enough tool use. Answer now with what you have." }));
+        }
+        if let (true, Some(n)) = (building, ctx) {
+            crate::builds::trim(&mut convo, n);
         }
         let turn = llm::chat_tools(&s.http, ep, &convo, &specs).await?;
         out.prompt_tokens = turn.prompt_tokens.or(out.prompt_tokens);
@@ -194,7 +205,7 @@ pub async fn run(s: &AppState, user: &User, chat_id: &str, ep: &llm::Endpoint, m
                 convo.push(json!({ "role": "tool", "tool_call_id": call.id, "name": call.name, "content": "There's no tool with that name." }));
                 continue;
             };
-            let summary = connectors::summary(&l.tool.name, &call.args);
+            let summary = if building { crate::builds::label(&l.tool.name, &call.args) } else { connectors::summary(&l.tool.name, &call.args) };
             let mut step = json!({
                 "id": step_id, "connector": l.connector.name, "kind": l.connector.kind,
                 "tool": l.tool.name, "summary": summary, "state": "running",
@@ -243,7 +254,12 @@ pub async fn run(s: &AppState, user: &User, chat_id: &str, ep: &llm::Endpoint, m
                 connectors::log(&s.db, &l.connector, &user.id, &l.tool.name, &summary, "denied", Some(chat_id)).await;
                 "The person said no, so this wasn't run.".to_string()
             } else {
-                match connectors::call(&s.http, &l.connector, &l.tool.name, &call.args).await {
+                let ran = if building {
+                    crate::builds::call(s, user, chat_id, &l.tool.name, &call.args).await
+                } else {
+                    connectors::call(&s.http, &l.connector, &l.tool.name, &call.args).await
+                };
+                match ran {
                     Ok(text) => {
                         step["state"] = json!("done");
                         step["preview"] = json!(text.chars().take(600).collect::<String>());

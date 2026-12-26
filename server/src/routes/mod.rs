@@ -11,6 +11,7 @@ mod desktop;
 mod helper;
 mod artifacts;
 mod auth;
+mod builds;
 pub mod chat_tools;
 mod chats;
 mod files;
@@ -28,6 +29,7 @@ mod sharing;
 mod code;
 mod connectors;
 mod find;
+mod github;
 mod voice;
 mod kids;
 mod updates;
@@ -151,6 +153,26 @@ pub fn router(state: AppState) -> Router {
         .route("/connectors/{id}", get(connectors::get).patch(connectors::update).delete(connectors::delete))
         .route("/connectors/{id}/test", post(connectors::test))
         .route("/connectors/{id}/auto", put(connectors::set_auto_on))
+        // websites and apps, by chatting
+        .route("/builds", get(builds::list).post(builds::create))
+        .route("/builds/{id}", get(builds::get).patch(builds::rename).delete(builds::delete))
+        .route("/builds/{id}/undo", post(builds::undo))
+        .route("/builds/{id}/share", post(builds::share).delete(builds::unshare))
+        .route("/builds/{id}/share/approve", post(builds::approve))
+        .route("/builds/{id}/changes", get(builds::changes))
+        .route("/builds/{id}/review", post(builds::review))
+        .route("/builds/{id}/again", post(builds::again))
+        .route("/github", get(github::status))
+        .route("/github/connect", post(github::connect))
+        .route("/github/callback", get(github::callback))
+        .route("/github/repos", get(github::repos))
+        .route("/github/accounts/{id}", axum::routing::delete(github::disconnect))
+        // the coding container
+        .route("/worker", post(github::worker_setup).delete(github::worker_remove))
+        .route("/worker/next", get(github::worker_next))
+        .route("/worker/done", post(github::worker_done).layer(DefaultBodyLimit::max(crate::worker::MAX_BUNDLE * 3 / 2)))
+        .route("/worker/source/{id}", get(github::worker_source))
+        .route("/worker/binary", get(github::worker_binary))
         .route("/code/projects", get(code::projects).post(code::create_project))
         .route("/code/projects/{id}", get(code::get_project).patch(code::edit_project).delete(code::delete_project))
         .route("/code/projects/{id}/tasks", post(code::create_task))
@@ -180,6 +202,9 @@ pub fn router(state: AppState) -> Router {
 
     Router::new()
         .nest("/api", api)
+        .route("/preview/{key}", get(builds::preview_root))
+        .route("/preview/{key}/", get(builds::preview_index))
+        .route("/preview/{key}/{*path}", get(builds::preview))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
