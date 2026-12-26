@@ -910,6 +910,15 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 @container q-tools (max-width: 520px) { .q-usage-src { display: none !important; } }
 /* A narrow message box (a side panel open): the thinking button keeps its meter only. */
 @container q-tools (max-width: 460px) { .q-narrow-hide { display: none !important; } }
+/* Several connectors on: one icon and a "+N" count, so the button stays compact. */
+.q-conn-many { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.q-conn-count {
+  min-width: 17px; height: 17px; padding: 0 4px; box-sizing: border-box;
+  display: inline-grid; place-items: center; border-radius: 999px;
+  background: var(--q-c-e4e4df); color: var(--q-c-33332f);
+  font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums;
+  line-height: 1; letter-spacing: 0;
+}
 
 /* Build: the project's own bar stands where the chat's floating buttons are. */
 @media (max-width: 640px) {
