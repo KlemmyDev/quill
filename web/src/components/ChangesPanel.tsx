@@ -260,9 +260,7 @@ function FileDiff({
 	file: File;
 }) {
 	const qc = useQueryClient();
-	const [open, setOpen] = useState(true);
 	const [err, setErr] = useState<string | null>(null);
-	const s = STATUS[file.status];
 	async function undo() {
 		if (!window.confirm(`Put ${file.path} back as it was at the last commit?`))
 			return;
@@ -274,7 +272,42 @@ function FileDiff({
 			setErr(e instanceof ApiError ? e.message : "That didn't work.");
 		}
 	}
-	const lines = file.diff.split("\n");
+	return (
+		<DiffCard
+			path={file.path}
+			status={file.status}
+			added={file.added}
+			removed={file.removed}
+			diff={file.diff}
+			onUndo={file.status === "untracked" ? undefined : undo}
+			error={err}
+		/>
+	);
+}
+
+/** One changed file: its name, how much changed, and the lines. */
+export function DiffCard({
+	path,
+	status,
+	added,
+	removed,
+	diff,
+	onUndo,
+	error,
+	startOpen = true,
+}: {
+	path: string;
+	status?: File["status"];
+	added: number;
+	removed: number;
+	diff: string;
+	onUndo?: () => void;
+	error?: string | null;
+	startOpen?: boolean;
+}) {
+	const [open, setOpen] = useState(startOpen);
+	const s = status && STATUS[status];
+	const lines = diff.split("\n");
 	return (
 		<div
 			style={{
@@ -313,17 +346,19 @@ function FileDiff({
 						textAlign: "left",
 					}}
 				>
-					<span
-						title={file.status}
-						style={{
-							fontFamily: C.mono,
-							fontWeight: 700,
-							color: s.color,
-							width: 12,
-						}}
-					>
-						{s.label}
-					</span>
+					{s && (
+						<span
+							title={status}
+							style={{
+								fontFamily: C.mono,
+								fontWeight: 700,
+								color: s.color,
+								width: 12,
+							}}
+						>
+							{s.label}
+						</span>
+					)}
 					<span
 						style={{
 							fontFamily: C.mono,
@@ -332,17 +367,17 @@ function FileDiff({
 							whiteSpace: "nowrap",
 						}}
 					>
-						{file.path}
+						{path}
 					</span>
 				</button>
 				<span style={{ fontFamily: C.mono, fontSize: 12.5 }}>
-					<span style={{ color: "var(--q-c-1e7a46)" }}>+{file.added}</span>{" "}
-					<span style={{ color: "var(--q-c-b42318)" }}>−{file.removed}</span>
+					<span style={{ color: "var(--q-c-1e7a46)" }}>+{added}</span>{" "}
+					<span style={{ color: "var(--q-c-b42318)" }}>−{removed}</span>
 				</span>
-				{file.status !== "untracked" && (
+				{onUndo && (
 					<button
 						type="button"
-						onClick={undo}
+						onClick={onUndo}
 						title="Put this file back as it was at the last commit"
 						style={{
 							border: 0,
@@ -358,8 +393,8 @@ function FileDiff({
 					</button>
 				)}
 			</div>
-			{err && <Quiet>{err}</Quiet>}
-			{open && file.diff && (
+			{error && <Quiet>{error}</Quiet>}
+			{open && diff && (
 				<pre
 					style={{
 						margin: 0,

@@ -19,7 +19,7 @@ pub const PREFIX: &str = "quill-backup-";
 /// Files beside the database that belong in a backup.
 const KEYS: &[&str] = &["secret.key", "push-key"];
 /// Folders not worth copying (rebuildable, often huge).
-const SKIP_DIRS: &[&str] = &["node_modules", "target", ".venv", "__pycache__", ".cache"];
+const SKIP_DIRS: &[&str] = &["node_modules", "target", ".venv", "__pycache__", ".cache", "mirror.git"];
 const RESTORE: &str = "restore.zip";
 
 static RUNNING: AtomicBool = AtomicBool::new(false);

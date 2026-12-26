@@ -910,3 +910,10 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 @container q-tools (max-width: 520px) { .q-usage-src { display: none !important; } }
 /* A narrow message box (a side panel open): the thinking button keeps its meter only. */
 @container q-tools (max-width: 460px) { .q-narrow-hide { display: none !important; } }
+
+/* Build: the project's own bar stands where the chat's floating buttons are. */
+@media (max-width: 640px) {
+	.q-buildbar { padding-top: var(--q-safe-top); }
+	.q-buildbar ~ .q-thread { padding-top: 12px !important; }
+	.q-build-home { padding: calc(var(--q-safe-top) + 32px) 20px 40px !important; }
+}

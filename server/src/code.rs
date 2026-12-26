@@ -471,6 +471,10 @@ pub fn judge(cmd: &str, allow: &[String], deny: &[String]) -> Verdict {
     }
 }
 
+/// Only on someone's own computer. On the home server a command would run
+/// beside the family's data, so there it's refused (see worker.rs).
+pub const NO_COMMANDS: &str = "Commands don't run on the home server. Finish without them, and say what you couldn't check.";
+
 async fn run_command(root: &Path, cmd: &str) -> (bool, String) {
     let child = Command::new("bash")
         .arg("-c")
@@ -695,7 +699,7 @@ async fn run(s: &AppState, task_id: &str, user: &store::User, resume: Resume) ->
                             .execute(&s.db)
                             .await?;
                     }
-                    let (ok, out) = run_command(&wt, &cmd).await;
+                    let (ok, out) = if s.cfg.desktop { run_command(&wt, &cmd).await } else { (false, NO_COMMANDS.to_string()) };
                     event(&s.db, task_id, "tool", json!({ "name": "run_command", "args": { "command": cmd }, "ok": ok, "output": cap(&out, 4000), "approved": true })).await;
                     out
                 } else {
@@ -708,6 +712,9 @@ async fn run(s: &AppState, task_id: &str, user: &store::User, resume: Resume) ->
     }
 
     let mut tools_v = tools(planning);
+    if let (false, Some(list)) = (s.cfg.desktop, tools_v.as_array_mut()) {
+        list.retain(|t| t["function"]["name"] != "run_command");
+    }
     if let (Some(list), Value::Array(extra)) = (tools_v.as_array_mut(), crate::routes::chat_tools::tool_specs_ref(&live)) {
         list.extend(extra);
     }
@@ -853,6 +860,7 @@ async fn run(s: &AppState, task_id: &str, user: &store::User, resume: Resume) ->
                 "run_command" if !planning => {
                     let cmd = a["command"].as_str().unwrap_or("").trim().to_string();
                     match judge(&cmd, &allow, &deny) {
+                        _ if !s.cfg.desktop => (false, NO_COMMANDS.to_string()),
                         Verdict::Blocked(rule) => (false, format!("Blocked by the project rules (\"{rule}\"). Don't try to get around it.")),
                         Verdict::Run => run_command(&wt, &cmd).await,
                         Verdict::Ask => {

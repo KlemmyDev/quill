@@ -242,6 +242,7 @@ export function PromptDialog({
 	title,
 	label,
 	initial,
+	save: saveLabel = "Save",
 }: {
 	open: boolean;
 	onClose: () => void;
@@ -249,6 +250,8 @@ export function PromptDialog({
 	title: string;
 	label: string;
 	initial: string;
+	/** What the button says. */
+	save?: string;
 }) {
 	const [value, setValue] = useState(initial);
 	useEffect(() => {
@@ -275,7 +278,7 @@ export function PromptDialog({
 						disabled={!value.trim()}
 						style={dialogBtn.dark}
 					>
-						Save
+						{saveLabel}
 					</button>
 				</>
 			}

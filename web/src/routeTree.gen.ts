@@ -19,6 +19,8 @@ import { Route as AppChatRouteImport } from './routes/_app/chat'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppArtifactsIndexRouteImport } from './routes/_app/artifacts/index'
 import { Route as AppArtifactsArtifactIdRouteImport } from './routes/_app/artifacts/$artifactId'
+import { Route as AppBuildIndexRouteImport } from './routes/_app/build/index'
+import { Route as AppBuildBuildIdRouteImport } from './routes/_app/build/$buildId'
 import { Route as AppChatIndexRouteImport } from './routes/_app/chat/index'
 import { Route as AppChatChatIdRouteImport } from './routes/_app/chat/$chatId'
 import { Route as AppCodeIndexRouteImport } from './routes/_app/code/index'
@@ -26,6 +28,7 @@ import { Route as AppCodeHistoryRouteImport } from './routes/_app/code/history'
 import { Route as AppSettingsAccountRouteImport } from './routes/_app/settings/account'
 import { Route as AppSettingsDesktopRouteImport } from './routes/_app/settings/desktop'
 import { Route as AppSettingsFamilyRouteImport } from './routes/_app/settings/family'
+import { Route as AppSettingsGithubRouteImport } from './routes/_app/settings/github'
 import { Route as AppSettingsMemoryRouteImport } from './routes/_app/settings/memory'
 import { Route as AppSettingsMeshRouteImport } from './routes/_app/settings/mesh'
 import { Route as AppSettingsModelRouteImport } from './routes/_app/settings/model'
@@ -97,6 +100,16 @@ const AppArtifactsArtifactIdRoute = AppArtifactsArtifactIdRouteImport.update({
   path: '/artifacts/$artifactId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppBuildIndexRoute = AppBuildIndexRouteImport.update({
+  id: '/build/',
+  path: '/build/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBuildBuildIdRoute = AppBuildBuildIdRouteImport.update({
+  id: '/build/$buildId',
+  path: '/build/$buildId',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppChatIndexRoute = AppChatIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -130,6 +143,11 @@ const AppSettingsDesktopRoute = AppSettingsDesktopRouteImport.update({
 const AppSettingsFamilyRoute = AppSettingsFamilyRouteImport.update({
   id: '/family',
   path: '/family',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsGithubRoute = AppSettingsGithubRouteImport.update({
+  id: '/github',
+  path: '/github',
   getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppSettingsMemoryRoute = AppSettingsMemoryRouteImport.update({
@@ -251,11 +269,13 @@ export interface FileRoutesByFullPath {
   '/chat': typeof AppChatRouteWithChildren
   '/settings': typeof AppSettingsRouteWithChildren
   '/artifacts/$artifactId': typeof AppArtifactsArtifactIdRoute
+  '/build/$buildId': typeof AppBuildBuildIdRoute
   '/chat/$chatId': typeof AppChatChatIdRoute
   '/code/history': typeof AppCodeHistoryRoute
   '/settings/account': typeof AppSettingsAccountRoute
   '/settings/desktop': typeof AppSettingsDesktopRoute
   '/settings/family': typeof AppSettingsFamilyRoute
+  '/settings/github': typeof AppSettingsGithubRoute
   '/settings/memory': typeof AppSettingsMemoryRoute
   '/settings/mesh': typeof AppSettingsMeshRoute
   '/settings/model': typeof AppSettingsModelRoute
@@ -264,6 +284,7 @@ export interface FileRoutesByFullPath {
   '/settings/updates': typeof AppSettingsUpdatesRoute
   '/shelf/$artifactId': typeof AppShelfArtifactIdRoute
   '/artifacts/': typeof AppArtifactsIndexRoute
+  '/build/': typeof AppBuildIndexRoute
   '/chat/': typeof AppChatIndexRoute
   '/code/': typeof AppCodeIndexRoute
   '/code/$projectId/rules': typeof AppCodeProjectIdRulesRoute
@@ -289,11 +310,13 @@ export interface FileRoutesByTo {
   '/welcome': typeof WelcomeRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/artifacts/$artifactId': typeof AppArtifactsArtifactIdRoute
+  '/build/$buildId': typeof AppBuildBuildIdRoute
   '/chat/$chatId': typeof AppChatChatIdRoute
   '/code/history': typeof AppCodeHistoryRoute
   '/settings/account': typeof AppSettingsAccountRoute
   '/settings/desktop': typeof AppSettingsDesktopRoute
   '/settings/family': typeof AppSettingsFamilyRoute
+  '/settings/github': typeof AppSettingsGithubRoute
   '/settings/memory': typeof AppSettingsMemoryRoute
   '/settings/mesh': typeof AppSettingsMeshRoute
   '/settings/model': typeof AppSettingsModelRoute
@@ -302,6 +325,7 @@ export interface FileRoutesByTo {
   '/settings/updates': typeof AppSettingsUpdatesRoute
   '/shelf/$artifactId': typeof AppShelfArtifactIdRoute
   '/artifacts': typeof AppArtifactsIndexRoute
+  '/build': typeof AppBuildIndexRoute
   '/chat': typeof AppChatIndexRoute
   '/code': typeof AppCodeIndexRoute
   '/code/$projectId/rules': typeof AppCodeProjectIdRulesRoute
@@ -330,11 +354,13 @@ export interface FileRoutesById {
   '/_app/chat': typeof AppChatRouteWithChildren
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/artifacts/$artifactId': typeof AppArtifactsArtifactIdRoute
+  '/_app/build/$buildId': typeof AppBuildBuildIdRoute
   '/_app/chat/$chatId': typeof AppChatChatIdRoute
   '/_app/code/history': typeof AppCodeHistoryRoute
   '/_app/settings/account': typeof AppSettingsAccountRoute
   '/_app/settings/desktop': typeof AppSettingsDesktopRoute
   '/_app/settings/family': typeof AppSettingsFamilyRoute
+  '/_app/settings/github': typeof AppSettingsGithubRoute
   '/_app/settings/memory': typeof AppSettingsMemoryRoute
   '/_app/settings/mesh': typeof AppSettingsMeshRoute
   '/_app/settings/model': typeof AppSettingsModelRoute
@@ -343,6 +369,7 @@ export interface FileRoutesById {
   '/_app/settings/updates': typeof AppSettingsUpdatesRoute
   '/_app/shelf/$artifactId': typeof AppShelfArtifactIdRoute
   '/_app/artifacts/': typeof AppArtifactsIndexRoute
+  '/_app/build/': typeof AppBuildIndexRoute
   '/_app/chat/': typeof AppChatIndexRoute
   '/_app/code/': typeof AppCodeIndexRoute
   '/_app/code/$projectId/rules': typeof AppCodeProjectIdRulesRoute
@@ -371,11 +398,13 @@ export interface FileRouteTypes {
     | '/chat'
     | '/settings'
     | '/artifacts/$artifactId'
+    | '/build/$buildId'
     | '/chat/$chatId'
     | '/code/history'
     | '/settings/account'
     | '/settings/desktop'
     | '/settings/family'
+    | '/settings/github'
     | '/settings/memory'
     | '/settings/mesh'
     | '/settings/model'
@@ -384,6 +413,7 @@ export interface FileRouteTypes {
     | '/settings/updates'
     | '/shelf/$artifactId'
     | '/artifacts/'
+    | '/build/'
     | '/chat/'
     | '/code/'
     | '/code/$projectId/rules'
@@ -409,11 +439,13 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/settings'
     | '/artifacts/$artifactId'
+    | '/build/$buildId'
     | '/chat/$chatId'
     | '/code/history'
     | '/settings/account'
     | '/settings/desktop'
     | '/settings/family'
+    | '/settings/github'
     | '/settings/memory'
     | '/settings/mesh'
     | '/settings/model'
@@ -422,6 +454,7 @@ export interface FileRouteTypes {
     | '/settings/updates'
     | '/shelf/$artifactId'
     | '/artifacts'
+    | '/build'
     | '/chat'
     | '/code'
     | '/code/$projectId/rules'
@@ -449,11 +482,13 @@ export interface FileRouteTypes {
     | '/_app/chat'
     | '/_app/settings'
     | '/_app/artifacts/$artifactId'
+    | '/_app/build/$buildId'
     | '/_app/chat/$chatId'
     | '/_app/code/history'
     | '/_app/settings/account'
     | '/_app/settings/desktop'
     | '/_app/settings/family'
+    | '/_app/settings/github'
     | '/_app/settings/memory'
     | '/_app/settings/mesh'
     | '/_app/settings/model'
@@ -462,6 +497,7 @@ export interface FileRouteTypes {
     | '/_app/settings/updates'
     | '/_app/shelf/$artifactId'
     | '/_app/artifacts/'
+    | '/_app/build/'
     | '/_app/chat/'
     | '/_app/code/'
     | '/_app/code/$projectId/rules'
@@ -561,6 +597,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppArtifactsArtifactIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/build/': {
+      id: '/_app/build/'
+      path: '/build'
+      fullPath: '/build/'
+      preLoaderRoute: typeof AppBuildIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/build/$buildId': {
+      id: '/_app/build/$buildId'
+      path: '/build/$buildId'
+      fullPath: '/build/$buildId'
+      preLoaderRoute: typeof AppBuildBuildIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/chat/': {
       id: '/_app/chat/'
       path: '/'
@@ -608,6 +658,13 @@ declare module '@tanstack/react-router' {
       path: '/family'
       fullPath: '/settings/family'
       preLoaderRoute: typeof AppSettingsFamilyRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/github': {
+      id: '/_app/settings/github'
+      path: '/github'
+      fullPath: '/settings/github'
+      preLoaderRoute: typeof AppSettingsGithubRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/settings/memory': {
@@ -777,6 +834,7 @@ interface AppSettingsRouteChildren {
   AppSettingsAccountRoute: typeof AppSettingsAccountRoute
   AppSettingsDesktopRoute: typeof AppSettingsDesktopRoute
   AppSettingsFamilyRoute: typeof AppSettingsFamilyRoute
+  AppSettingsGithubRoute: typeof AppSettingsGithubRoute
   AppSettingsMemoryRoute: typeof AppSettingsMemoryRoute
   AppSettingsMeshRoute: typeof AppSettingsMeshRoute
   AppSettingsModelRoute: typeof AppSettingsModelRoute
@@ -800,6 +858,7 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsAccountRoute: AppSettingsAccountRoute,
   AppSettingsDesktopRoute: AppSettingsDesktopRoute,
   AppSettingsFamilyRoute: AppSettingsFamilyRoute,
+  AppSettingsGithubRoute: AppSettingsGithubRoute,
   AppSettingsMemoryRoute: AppSettingsMemoryRoute,
   AppSettingsMeshRoute: AppSettingsMeshRoute,
   AppSettingsModelRoute: AppSettingsModelRoute,
@@ -827,9 +886,11 @@ interface AppRouteChildren {
   AppChatRoute: typeof AppChatRouteWithChildren
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppArtifactsArtifactIdRoute: typeof AppArtifactsArtifactIdRoute
+  AppBuildBuildIdRoute: typeof AppBuildBuildIdRoute
   AppCodeHistoryRoute: typeof AppCodeHistoryRoute
   AppShelfArtifactIdRoute: typeof AppShelfArtifactIdRoute
   AppArtifactsIndexRoute: typeof AppArtifactsIndexRoute
+  AppBuildIndexRoute: typeof AppBuildIndexRoute
   AppCodeIndexRoute: typeof AppCodeIndexRoute
   AppCodeProjectIdRulesRoute: typeof AppCodeProjectIdRulesRoute
   AppCodeTaskTaskIdRoute: typeof AppCodeTaskTaskIdRoute
@@ -840,9 +901,11 @@ const AppRouteChildren: AppRouteChildren = {
   AppChatRoute: AppChatRouteWithChildren,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppArtifactsArtifactIdRoute: AppArtifactsArtifactIdRoute,
+  AppBuildBuildIdRoute: AppBuildBuildIdRoute,
   AppCodeHistoryRoute: AppCodeHistoryRoute,
   AppShelfArtifactIdRoute: AppShelfArtifactIdRoute,
   AppArtifactsIndexRoute: AppArtifactsIndexRoute,
+  AppBuildIndexRoute: AppBuildIndexRoute,
   AppCodeIndexRoute: AppCodeIndexRoute,
   AppCodeProjectIdRulesRoute: AppCodeProjectIdRulesRoute,
   AppCodeTaskTaskIdRoute: AppCodeTaskTaskIdRoute,

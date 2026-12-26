@@ -57,6 +57,8 @@ export interface Chat {
 	folders?: string;
 	/** What asks first in a folder chat: ask, edits or all. */
 	folder_mode?: string;
+	/** The website or app this chat builds. */
+	build_id?: string | null;
 }
 
 export interface Message {

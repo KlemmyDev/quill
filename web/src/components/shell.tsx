@@ -282,11 +282,12 @@ const railIcon: CSSProperties = {
 export function Rail({
 	active,
 	user,
-	showCode,
+	grownUp,
 }: {
-	active: "chats" | "artifacts" | "code" | "settings";
+	active: "chats" | "artifacts" | "build" | "settings";
 	user: { display_name: string; color: string };
-	showCode: boolean;
+	/** Kids' things are called "My stuff". */
+	grownUp: boolean;
 }) {
 	const item = (on: boolean) => ({
 		...railItem,
@@ -345,23 +346,21 @@ export function Rail({
 						color: active === "artifacts" ? "var(--q-c-ffffff)" : C.faint,
 					})}
 				</span>
-				{showCode ? "Artifacts" : "My stuff"}
+				{grownUp ? "Artifacts" : "My stuff"}
 			</Link>
-			{showCode && (
-				<Link
-					to="/code"
-					aria-current={active === "code" ? "page" : undefined}
-					className={cls}
-					style={item(active === "code")}
-				>
-					<span style={box(active === "code")}>
-						{Icon.code({
-							color: active === "code" ? "var(--q-c-ffffff)" : C.faint,
-						})}
-					</span>
-					Code
-				</Link>
-			)}
+			<Link
+				to="/build"
+				aria-current={active === "build" ? "page" : undefined}
+				className={cls}
+				style={item(active === "build")}
+			>
+				<span style={box(active === "build")}>
+					{Icon.code({
+						color: active === "build" ? "var(--q-c-ffffff)" : C.faint,
+					})}
+				</span>
+				Build
+			</Link>
 			<span style={{ flex: 1 }} />
 			<Link
 				to="/settings"
@@ -753,22 +752,21 @@ export function ChatHeader({
 /** Phones: the rail's places as a bar along the bottom of the screen. */
 export function PhoneTabs({
 	active,
-	showCode,
+	grownUp,
 }: {
-	active: "chats" | "artifacts" | "code" | "settings";
-	showCode: boolean;
+	active: "chats" | "artifacts" | "build" | "settings";
+	/** Kids' things are called "My stuff". */
+	grownUp: boolean;
 }) {
 	const tabs = [
 		{ key: "chats", to: "/chat", label: "Chats", icon: Icon.chat },
 		{
 			key: "artifacts",
 			to: "/artifacts",
-			label: showCode ? "Artifacts" : "My stuff",
+			label: grownUp ? "Artifacts" : "My stuff",
 			icon: Icon.grid,
 		},
-		...(showCode
-			? [{ key: "code", to: "/code", label: "Code", icon: Icon.code }]
-			: []),
+		{ key: "build", to: "/build", label: "Build", icon: Icon.code },
 		{ key: "settings", to: "/settings", label: "Settings", icon: Icon.cog },
 	] as const;
 	return (

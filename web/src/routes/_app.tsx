@@ -34,8 +34,8 @@ function AppShell() {
 		? "settings"
 		: pathname.startsWith("/artifacts") || pathname.startsWith("/shelf")
 			? "artifacts"
-			: pathname.startsWith("/code")
-				? "code"
+			: pathname.startsWith("/build") || pathname.startsWith("/code")
+				? "build"
 				: "chats";
 	const quick = isQuick();
 	if (kid && time && !time.open)
@@ -53,14 +53,14 @@ function AppShell() {
 				position: "relative",
 			}}
 		>
-			{!quick && <Rail active={place} user={me} showCode={me.role !== "kid"} />}
+			{!quick && <Rail active={place} user={me} grownUp={!kid} />}
 			<div
 				className="q-main"
 				style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex" }}
 			>
 				<Outlet />
 			</div>
-			{!quick && <PhoneTabs active={place} showCode={me.role !== "kid"} />}
+			{!quick && <PhoneTabs active={place} grownUp={!kid} />}
 			{!quick && <InstallTip />}
 			{/* Phones: a solid strip behind the status bar. Without something solid
 			    at the top edge, iOS 26 paints a blurred white haze there. */}

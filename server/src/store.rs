@@ -403,6 +403,8 @@ pub struct Chat {
     pub folder_allow: String,
     /// What asks first in a folder chat: ask, edits or all (see folders::mode_rule).
     pub folder_mode: String,
+    /// The website or app this chat builds (see builds.rs).
+    pub build_id: Option<String>,
 }
 
 #[derive(Debug, Clone, FromRow, Serialize)]
@@ -432,7 +434,7 @@ pub struct Message {
 pub async fn list_chats(db: &SqlitePool, user_id: &str, q: Option<&str>) -> sqlx::Result<Vec<Chat>> {
     match q.map(str::trim).filter(|s| !s.is_empty()) {
         None => {
-            sqlx::query_as("SELECT * FROM chats WHERE user_id = ? ORDER BY pinned DESC, updated_at DESC LIMIT 500")
+            sqlx::query_as("SELECT * FROM chats WHERE user_id = ? AND build_id IS NULL ORDER BY pinned DESC, updated_at DESC LIMIT 500")
                 .bind(user_id)
                 .fetch_all(db)
                 .await

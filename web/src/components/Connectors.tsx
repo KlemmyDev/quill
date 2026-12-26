@@ -25,31 +25,35 @@ export function ConnIcon({
 	const home = /home assistant/i.test(name ?? "");
 	const hub = /home hub/i.test(name ?? "");
 	const path =
-		kind === "folders"
-			? "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
-			: kind === "proxmox"
-				? "M4 5h16v5H4zM4 14h16v5H4zM8 7.5h.01M8 16.5h.01"
-				: kind === "github"
-					? "M8 6l-6 6 6 6M16 6l6 6-6 6"
-					: hub
-						? "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h3M8 17h6"
-						: home
-							? "M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5"
-							: kind === "mcp_stdio"
-								? "M4 17l6-5-6-5M12 19h8"
-								: "M9 7V3M15 7V3M7 7h10v4a5 5 0 01-10 0zM12 16v5";
+		kind === "build"
+			? "M8 7l-5 5 5 5M16 7l5 5-5 5"
+			: kind === "folders"
+				? "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+				: kind === "proxmox"
+					? "M4 5h16v5H4zM4 14h16v5H4zM8 7.5h.01M8 16.5h.01"
+					: kind === "github"
+						? "M8 6l-6 6 6 6M16 6l6 6-6 6"
+						: hub
+							? "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h3M8 17h6"
+							: home
+								? "M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5"
+								: kind === "mcp_stdio"
+									? "M4 17l6-5-6-5M12 19h8"
+									: "M9 7V3M15 7V3M7 7h10v4a5 5 0 01-10 0zM12 16v5";
 	const bg =
-		kind === "folders"
-			? "var(--q-c-c9851a)"
-			: kind === "proxmox"
-				? "var(--q-c-e7612a)"
-				: kind === "github"
-					? C.rail
-					: hub
-						? "var(--q-c-2f9e63)"
-						: home
-							? "var(--q-c-1f8fd6)"
-							: "var(--q-c-5b5bd6)";
+		kind === "build"
+			? C.accent
+			: kind === "folders"
+				? "var(--q-c-c9851a)"
+				: kind === "proxmox"
+					? "var(--q-c-e7612a)"
+					: kind === "github"
+						? C.rail
+						: hub
+							? "var(--q-c-2f9e63)"
+							: home
+								? "var(--q-c-1f8fd6)"
+								: "var(--q-c-5b5bd6)";
 	return (
 		<span
 			aria-hidden="true"
@@ -161,8 +165,12 @@ export function ToolSteps({
 	const working = steps.some(
 		(s) => s.state === "running" || s.state === "waiting",
 	);
-	const title =
-		live && working
+	const building = steps[0].kind === "build";
+	const title = building
+		? live
+			? "Building"
+			: "What Quill did"
+		: live && working
 			? `Checking ${names.join(" and ")}`
 			: `Used ${names.join(" and ")}`;
 	return (
@@ -236,10 +244,18 @@ export function ToolSteps({
 								<span
 									style={{ flex: 1, minWidth: 0, fontSize: 14, color: C.ink2 }}
 								>
-									<span style={{ color: C.quiet }}>{s.connector} · </span>
-									<code style={{ fontFamily: C.mono, fontSize: 13 }}>
-										{s.summary}
-									</code>
+									{s.kind === "build" && s.tool !== "run_command" ? (
+										s.summary
+									) : (
+										<>
+											{s.kind !== "build" && (
+												<span style={{ color: C.quiet }}>{s.connector} · </span>
+											)}
+											<code style={{ fontFamily: C.mono, fontSize: 13 }}>
+												{s.summary}
+											</code>
+										</>
+									)}
 								</span>
 								{stateOf(s.state).label && (
 									<span

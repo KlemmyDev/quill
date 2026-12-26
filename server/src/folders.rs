@@ -290,7 +290,7 @@ fn search(roots: &[PathBuf], args: &Value) -> Result<String, String> {
 }
 
 fn refuse_git(p: &Path) -> Result<(), String> {
-    if p.components().any(|c| c.as_os_str() == ".git") {
+    if p.components().any(|c| c.as_os_str().eq_ignore_ascii_case(".git")) {
         return Err("Quill doesn't change files inside .git.".into());
     }
     Ok(())
@@ -345,14 +345,25 @@ async fn run_command(roots: &[PathBuf], args: &Value) -> Result<String, String> 
         c.args(["/C", command]);
         c
     };
+    // The coding container (worker.rs) gives commands longer, and has them run
+    // under `timeout` so everything a command started stops with it.
+    let longer: Option<u64> = std::env::var("QUILL_COMMAND_SECS").ok().and_then(|v| v.parse().ok());
+    let time = longer.map_or(COMMAND_TIME, |n| Duration::from_secs(n + 15));
     #[cfg(not(windows))]
-    let mut cmd = {
-        let mut c = tokio::process::Command::new("/bin/sh");
-        c.args(["-c", command]);
-        c
+    let mut cmd = match longer {
+        Some(n) => {
+            let mut c = tokio::process::Command::new("timeout");
+            c.args(["-k", "5", &n.to_string(), "/bin/sh", "-c", command]);
+            c
+        }
+        None => {
+            let mut c = tokio::process::Command::new("/bin/sh");
+            c.args(["-c", command]);
+            c
+        }
     };
     cmd.current_dir(&cwd).stdin(std::process::Stdio::null()).kill_on_drop(true);
-    let out = tokio::time::timeout(COMMAND_TIME, cmd.output()).await.map_err(|_| "It ran for 2 minutes without finishing, so Quill stopped it.".to_string())?.map_err(|e| e.to_string())?;
+    let out = tokio::time::timeout(time, cmd.output()).await.map_err(|_| format!("It ran for {} minutes without finishing, so Quill stopped it.", time.as_secs() / 60))?.map_err(|e| e.to_string())?;
     let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
     let err = String::from_utf8_lossy(&out.stderr);
     if !err.trim().is_empty() {

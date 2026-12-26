@@ -150,6 +150,13 @@ function SettingsLayout() {
 						group: "Home server",
 					},
 					{
+						to: "/settings/github" as To,
+						label: "GitHub and coding",
+						hint: "Save websites, work on your apps",
+						icon: "code" as const,
+						group: "Home server",
+					},
+					{
 						to: "/settings/mesh" as To,
 						label: "Mesh radio",
 						hint: "MeshChats radio, limits, links",
@@ -319,6 +326,7 @@ type SettingLink = {
 };
 
 const ICONS = {
+	code: <path d="M8 7l-5 5 5 5M16 7l5 5-5 5" />,
 	kids: (
 		<>
 			<circle cx="8" cy="7" r="2.6" />
