@@ -663,6 +663,7 @@ export function ConnectorPicker({
 					borderRadius: 999,
 					padding: active.length ? "0 9px 0 5px" : 0,
 					width: active.length ? undefined : 30,
+					whiteSpace: "nowrap",
 					justifyContent: "center",
 					minHeight: 30,
 					fontSize: 13,
@@ -674,24 +675,30 @@ export function ConnectorPicker({
 			>
 				{active.length ? (
 					<>
-						<span style={{ display: "flex" }}>
-							{active.slice(0, 3).map((c, i) => (
-								<span
-									key={c.id}
-									style={{
-										marginLeft: i ? -6 : 0,
-										borderRadius: 8,
-										boxShadow: "0 0 0 2px var(--q-c-ffffff)",
-										display: "flex",
-									}}
-								>
-									<ConnIcon kind={c.kind} name={c.name} size={22} />
+						{active.length === 1 ? (
+							<span style={{ display: "flex" }}>
+								<ConnIcon
+									kind={active[0].kind}
+									name={active[0].name}
+									size={22}
+								/>
+							</span>
+						) : (
+							/* Several on: one icon and a count, so the button stays small. */
+							<span className="q-conn-many">
+								<span style={{ display: "flex" }}>
+									<ConnIcon
+										kind={active[0].kind}
+										name={active[0].name}
+										size={22}
+									/>
 								</span>
-							))}
-						</span>
-						<span className="q-hide-phone">
-							{active.length === 1 ? active[0].name : `${active.length} on`}
-						</span>
+								<span className="q-conn-count">+{active.length - 1}</span>
+							</span>
+						)}
+						{active.length === 1 && (
+							<span className="q-hide-phone">{active[0].name}</span>
+						)}
 					</>
 				) : (
 					<svg
