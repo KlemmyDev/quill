@@ -202,7 +202,7 @@ function Connections() {
 	);
 }
 
-/** Lets Command Centre ask the home model about its cameras. Only admins get an
+/** Lets HowsMyHouse ask the home model about its cameras. Only admins get an
  * answer from the server, so nobody else sees this. */
 function AppKey() {
 	const qc = useQueryClient();
@@ -256,11 +256,11 @@ function AppKey() {
 			>
 				<div style={{ flex: "1 1 240px", minWidth: 0 }}>
 					<h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 600 }}>
-						Let Command Centre ask Quill
+						Let HowsMyHouse ask Quill
 					</h2>
 					<p style={{ margin: "2px 0 0", fontSize: 13.5, color: C.quiet }}>
 						{on
-							? "On. It can ask about its camera pictures, and nothing else. Choose the model in Command Centre."
+							? "On. It can ask about its camera pictures, and nothing else. Choose the model in HowsMyHouse."
 							: "Makes a key it can use to ask about its camera pictures. It can't read chats."}
 					</p>
 				</div>
@@ -302,7 +302,7 @@ function AppKey() {
 					<span style={{ fontSize: 14.5 }}>
 						Allow cloud models
 						<span style={{ display: "block", fontSize: 13.5, color: C.quiet }}>
-							Command Centre can then pick one, such as from OpenCode. Pictures
+							HowsMyHouse can then pick one, such as from OpenCode. Pictures
 							from your cameras are sent to it over the internet, every few
 							minutes while notes are on.
 						</span>
@@ -311,7 +311,7 @@ function AppKey() {
 			)}
 			{key && (
 				<label style={{ display: "block", marginTop: 12, fontSize: 13.5 }}>
-					Copy this key into Command Centre now. It's only shown once.
+					Copy this key into HowsMyHouse now. It's only shown once.
 					<input
 						readOnly
 						value={key}
