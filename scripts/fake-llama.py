@@ -287,6 +287,16 @@ def handler(args):
             if pictures:
                 seen = ", ".join(f"{kind} ({size // 1024} KB as text)" for kind, size in pictures)
                 text = f"I can see {len(pictures)} picture{'s' if len(pictures) != 1 else ''} in this chat: {seen}.\n\nYou said: {last}"
+            if "choosing spots" in system:
+                # Calibrating: two directions have something in them.
+                n = int((re.search(r"Direction (\d+)", last) or [0, 0])[1])
+                place = {2: ("table", "People gather here"), 5: ("back door", "People come in here")}.get(n)
+                text = json.dumps({"worth": bool(place), "name": place and place[0], "why": place and place[1], "x": 0.75, "y": 0.5})
+            elif "home security camera" in system:
+                # Command Centre's patrol: suggest the first other spot it offers.
+                spots = re.findall(r'^- "([^"]+)"', last, re.M)
+                note = f"Two people are sitting at the table ({len(pictures)} picture)."
+                text = json.dumps({"note": note, "again": 20, "next": spots[0] if spots else None, "stay": 1})
             if "Sum up this chat" in last:
                 text = "- Tess is planning December school events.\n- Book Week parade is Friday 18 December."
             files = re.findall(r'<file name="([^"]+)"', last)

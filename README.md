@@ -385,6 +385,10 @@ a label to read. On an iPad the attach button offers the camera too.
   such as a home camera, the model sees up to four from each call. They only
   go to a model on your home network, unless you switch on "Cloud models can see
   its pictures" for that connector. They aren't saved with the chat. Words in a picture are never treated as instructions.
+- **Command Centre can ask Quill too.** Make a key in **Settings →
+  Connections → Let Command Centre ask Quill**. It can send a short question
+  and up to four pictures to `POST /api/apps/ask`. Only the home model answers,
+  never a cloud one, family chats go first, and the key can't do anything else.
 
 ## Routing and model testing
 

@@ -9,6 +9,7 @@ use crate::state::AppState;
 
 mod desktop;
 mod helper;
+mod apps;
 mod artifacts;
 mod auth;
 mod builds;
@@ -145,6 +146,8 @@ pub fn router(state: AppState) -> Router {
         .route("/shelf", get(sharing::shelf))
         .route("/shelf/{id}", get(sharing::shelf_get))
         .route("/chats/{id}/approve", post(chat_tools::approve))
+        .route("/apps/ask", post(apps::ask).layer(DefaultBodyLimit::max(apps::MAX_BODY)))
+        .route("/admin/app-key", get(apps::key).post(apps::make_key).delete(apps::drop_key))
         .route("/connectors", get(connectors::list).post(connectors::create))
         .route("/connectors/github/device", post(connectors::github_start))
         .route("/connectors/wattsmypower/find", get(find::wattsmypower))
