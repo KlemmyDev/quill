@@ -172,8 +172,8 @@ pub async fn ask(State(s): State<AppState>, headers: HeaderMap, Json(b): Json<As
             Some(t)
         }
     };
-    let (ep, _slot) = match &other {
-        Some(t) => (llm::Endpoint { max_tokens: t.max_tokens(ROOM), ..t.endpoint.clone() }, None),
+    let (ep, _slot, name) = match &other {
+        Some(t) => (llm::Endpoint { max_tokens: t.max_tokens(ROOM), ..t.endpoint.clone() }, None, t.info.name.clone().unwrap_or_else(|| t.endpoint.model.clone())),
         None => {
             let m = store::model_settings(&s.db, &s.cfg).await?;
             if !providers::is_local(&m.base_url) {
@@ -184,13 +184,15 @@ pub async fn ask(State(s): State<AppState>, headers: HeaderMap, Json(b): Json<As
                 return Err(AppError::Conflict("busy", "Quill is busy with other chats.".into()));
             };
             // A chat waits for the model to wake up. An app is told straight away instead.
-            if !llm::probe(&s.http, &m.base_url, &m.api_key).await.reachable {
+            let up = llm::probe(&s.http, &m.base_url, &m.api_key).await;
+            if !up.reachable {
                 return Err(AppError::Upstream("The home model isn't answering. Turn on the computer it runs on, or choose another model.".into()));
             }
             if !b.pictures.is_empty() && llm::sees_pictures(&s.http, &m.base_url, &m.api_key, &m.model).await == Some(false) {
                 return Err(AppError::bad("no_vision", "Quill's model can't see pictures. Load it with its --mmproj file."));
             }
-            (llm::Endpoint { base_url: m.base_url.clone(), api_key: m.api_key.clone(), model: m.model.clone(), ..Default::default() }, Some(slot))
+            let name = if m.model.is_empty() { up.models.first().cloned().unwrap_or_default() } else { m.model.clone() };
+            (llm::Endpoint { base_url: m.base_url.clone(), api_key: m.api_key.clone(), model: m.model.clone(), ..Default::default() }, Some(slot), short(&name))
         }
     };
     let pictures = b.pictures;
@@ -221,7 +223,14 @@ pub async fn ask(State(s): State<AppState>, headers: HeaderMap, Json(b): Json<As
     if let (Some(t), Some(sp)) = (&other, &spend) {
         providers::record(&s.db, t, &k.by, SESSION, sp).await;
     }
-    Ok(Json(json!({ "text": text })))
+    // Which model it was and how much it wrote, so an app can show what it's running on and how fast that is.
+    Ok(Json(json!({ "text": text, "model": name, "tokens": spend.map(|s| s.completion) })))
+}
+
+/// llama-server often names a model by the whole path of its file.
+fn short(name: &str) -> String {
+    let n = name.rsplit(['/', '\\']).next().unwrap_or(name);
+    n.strip_suffix(".gguf").unwrap_or(n).to_string()
 }
 
 #[cfg(test)]
