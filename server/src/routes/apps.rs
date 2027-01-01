@@ -1,4 +1,4 @@
-//! Lets one app on the home network, such as Command Centre, ask a model
+//! Lets one app on the home network, such as HowsMyHouse, ask a model
 //! about a few pictures. It has its own key, which can do nothing else: it
 //! can't read chats or use connectors. The app picks the model, but cloud
 //! models are only offered once an admin allows them here.
@@ -164,7 +164,7 @@ pub async fn ask(State(s): State<AppState>, headers: HeaderMap, Json(b): Json<As
         Some(r) => {
             let t = providers::resolve(&s.db, &s.http, r, SESSION).await.ok_or_else(|| AppError::bad("no_model", "Quill doesn't have that model any more. Choose another."))?;
             if !t.local && !k.cloud {
-                return Err(AppError::bad("cloud_off", "Cloud models are turned off for Command Centre in Quill's settings."));
+                return Err(AppError::bad("cloud_off", "Cloud models are turned off for HowsMyHouse in Quill's settings."));
             }
             if !b.pictures.is_empty() && t.info.vision == Some(false) {
                 return Err(AppError::bad("no_vision", "That model can't see pictures. Choose another."));
@@ -180,7 +180,7 @@ pub async fn ask(State(s): State<AppState>, headers: HeaderMap, Json(b): Json<As
                 return Err(AppError::bad("not_home", "Quill's own model isn't on the home network, so it wasn't asked."));
             }
             // Family chats come first: an app is told to try later rather than queue.
-            let Some(slot) = s.slots.try_acquire_as(Holder::quill("A question from Command Centre")) else {
+            let Some(slot) = s.slots.try_acquire_as(Holder::quill("A question from HowsMyHouse")) else {
                 return Err(AppError::Conflict("busy", "Quill is busy with other chats.".into()));
             };
             // A chat waits for the model to wake up. An app is told straight away instead.

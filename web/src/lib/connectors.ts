@@ -133,7 +133,7 @@ export const connApi = {
 		request<{ ok: true; auto_on: boolean }>("PUT", `/connectors/${id}/auto`, {
 			on,
 		}),
-	/** The key that lets Command Centre ask Quill. Admins only. */
+	/** The key that lets HowsMyHouse ask Quill. Admins only. */
 	appKey: (method: "GET" | "POST" | "DELETE") =>
 		request<{ made: number | null; cloud?: boolean; key?: string }>(
 			method,
