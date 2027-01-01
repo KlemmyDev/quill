@@ -135,7 +135,14 @@ export const connApi = {
 		}),
 	/** The key that lets Command Centre ask Quill. Admins only. */
 	appKey: (method: "GET" | "POST" | "DELETE") =>
-		request<{ made: number | null; key?: string }>(method, "/admin/app-key"),
+		request<{ made: number | null; cloud?: boolean; key?: string }>(
+			method,
+			"/admin/app-key",
+		),
+	appKeyCloud: (cloud: boolean) =>
+		request<{ made: number; cloud: boolean }>("PATCH", "/admin/app-key", {
+			cloud,
+		}),
 	remove: (id: string) => request<{ ok: true }>("DELETE", `/connectors/${id}`),
 	githubStart: () =>
 		request<{

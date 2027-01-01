@@ -226,6 +226,16 @@ function AppKey() {
 		await qc.invalidateQueries({ queryKey: ["app-key"] });
 	}
 
+	async function allow(cloud: boolean) {
+		setErr(null);
+		try {
+			await connApi.appKeyCloud(cloud);
+		} catch (e) {
+			setErr(e instanceof Error ? e.message : "Couldn't save that.");
+		}
+		await qc.invalidateQueries({ queryKey: ["app-key"] });
+	}
+
 	return (
 		<section
 			style={{
@@ -250,8 +260,8 @@ function AppKey() {
 					</h2>
 					<p style={{ margin: "2px 0 0", fontSize: 13.5, color: C.quiet }}>
 						{on
-							? "On. It can ask your home model about its camera pictures, and nothing else."
-							: "Makes a key it can use to ask your home model about its camera pictures. It can't read chats or use cloud models."}
+							? "On. It can ask about its camera pictures, and nothing else. Choose the model in Command Centre."
+							: "Makes a key it can use to ask about its camera pictures. It can't read chats."}
 					</p>
 				</div>
 				{on && (
@@ -273,6 +283,32 @@ function AppKey() {
 					{on ? "New key" : "Make a key"}
 				</button>
 			</div>
+			{on && (
+				<label
+					style={{
+						display: "flex",
+						gap: 12,
+						alignItems: "flex-start",
+						marginTop: 14,
+						cursor: "pointer",
+					}}
+				>
+					<input
+						type="checkbox"
+						checked={q.data.cloud === true}
+						onChange={(e) => void allow(e.target.checked)}
+						style={{ width: 18, height: 18, marginTop: 2 }}
+					/>
+					<span style={{ fontSize: 14.5 }}>
+						Allow cloud models
+						<span style={{ display: "block", fontSize: 13.5, color: C.quiet }}>
+							Command Centre can then pick one, such as from OpenCode. Pictures
+							from your cameras are sent to it over the internet, every few
+							minutes while notes are on.
+						</span>
+					</span>
+				</label>
+			)}
 			{key && (
 				<label style={{ display: "block", marginTop: 12, fontSize: 13.5 }}>
 					Copy this key into Command Centre now. It's only shown once.
