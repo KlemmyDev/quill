@@ -237,6 +237,8 @@ pub async fn get(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(id):
 
 #[derive(Deserialize)]
 pub struct Edit {
+    /// Let models outside the home see pictures from this connector.
+    cloud_pictures: Option<bool>,
     name: Option<String>,
     policy: Option<HashMap<String, String>>,
     shared: Option<Vec<String>>,
@@ -294,6 +296,13 @@ pub async fn update(State(s): State<AppState>, ReadyUser(who): ReadyUser, Path(i
             .bind(&c.id)
             .execute(&s.db)
             .await?;
+    }
+    // Kept with the address, so pointing the connector somewhere else
+    // switches it off again.
+    if let Some(on) = b.cloud_pictures.filter(|_| c.kind.starts_with("mcp_")) {
+        let mut config = connectors::get(&s.db, &id).await?.ok_or(AppError::NotFound)?.config();
+        config["cloud_pictures"] = json!(on);
+        sqlx::query("UPDATE connectors SET config = ? WHERE id = ?").bind(config.to_string()).bind(&c.id).execute(&s.db).await?;
     }
     sqlx::query("UPDATE connectors SET updated_at = ? WHERE id = ?").bind(now()).bind(&c.id).execute(&s.db).await?;
     Ok(Json(json!({ "ok": true })))

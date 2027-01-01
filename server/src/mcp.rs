@@ -13,6 +13,8 @@ use tokio::{
 };
 
 const TIMEOUT: Duration = Duration::from_secs(60);
+/// Each picture costs the model up to 1,600 tokens.
+const MAX_PICTURES: usize = 4;
 
 fn init_params() -> Value {
     json!({
@@ -176,6 +178,21 @@ pub fn result_text(r: &Value) -> (String, bool) {
     (out.trim_end().to_string(), r["isError"].as_bool().unwrap_or(false))
 }
 
+/// The pictures in a tool result, in order. Ones that aren't readable are
+/// left out, and so is anything past the first few.
+pub fn result_pictures(r: &Value) -> Vec<Vec<u8>> {
+    use base64::Engine;
+    r["content"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|c| c["type"] == "image")
+        .filter_map(|c| base64::engine::general_purpose::STANDARD.decode(c["data"].as_str()?).ok())
+        .filter(|b| !b.is_empty() && b.len() <= crate::files::MAX_BYTES)
+        .take(MAX_PICTURES)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,6 +213,15 @@ mod tests {
     fn reads_tool_text() {
         let r = json!({"content":[{"type":"text","text":"hello"},{"type":"image","data":"x"}],"isError":true});
         assert_eq!(result_text(&r), ("hello\n[image content]".to_string(), true));
+    }
+
+    #[test]
+    fn reads_tool_pictures() {
+        let pic = |d: &str| json!({"type":"image","mimeType":"image/jpeg","data":d});
+        let r = json!({"content":[{"type":"text","text":"now"}, pic("aGk="), pic("not base64!"), pic("")]});
+        assert_eq!(result_pictures(&r), vec![b"hi".to_vec()]);
+        assert_eq!(result_pictures(&json!({"content": vec![pic("aGk="); 9]})).len(), MAX_PICTURES);
+        assert!(result_pictures(&json!({})).is_empty());
     }
 
     #[tokio::test]

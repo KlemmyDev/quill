@@ -381,6 +381,10 @@ a label to read. On an iPad the attach button offers the camera too.
 - **Kids:** homework photos follow the same hints-first rule, and Quill says
   which question it's looking at. Parents see the pictures when they read a
   kid's chat.
+- **Connectors can send pictures too.** When an MCP tool answers with pictures,
+  such as a home camera, the model sees up to four from each call. They only
+  go to a model on your home network, unless you switch on "Cloud models can see
+  its pictures" for that connector. They aren't saved with the chat. Words in a picture are never treated as instructions.
 
 ## Routing and model testing
 

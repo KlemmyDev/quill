@@ -78,6 +78,10 @@ impl Connector {
             _ => default_rule(&t.group),
         }
     }
+    /// Whether its owner lets models outside the home see its pictures.
+    pub fn cloud_pictures(&self) -> bool {
+        self.config()["cloud_pictures"] == true
+    }
     /// A short "where it is" line: the address, command or account.
     pub fn place(&self) -> String {
         let c = self.config();
@@ -213,7 +217,14 @@ async fn mcp_call(http: &reqwest::Client, kind: &str, config: &Value, secret: &V
 
 /// Run one tool. The text goes back to the model, capped so it fits.
 pub async fn call(http: &reqwest::Client, c: &Connector, tool: &str, args: &Value) -> Result<String, String> {
+    call_with_pictures(http, c, tool, args).await.map(|(text, _)| text)
+}
+
+/// The same, with any pictures an MCP tool sent back. Whoever calls this
+/// decides whether the model may see them.
+pub async fn call_with_pictures(http: &reqwest::Client, c: &Connector, tool: &str, args: &Value) -> Result<(String, Vec<Vec<u8>>), String> {
     let (config, secret) = (c.config(), c.secret());
+    let mut pictures = vec![];
     let out = match c.kind.as_str() {
         "github" => github::call(http, &secret, tool, args).await,
         "proxmox" => proxmox::call(&config, &secret, tool, args).await,
@@ -224,12 +235,13 @@ pub async fn call(http: &reqwest::Client, c: &Connector, tool: &str, args: &Valu
             if failed {
                 Err(if text.is_empty() { "The tool reported an error.".into() } else { text })
             } else {
+                pictures = mcp::result_pictures(&r);
                 Ok(text)
             }
         }
     }?;
     const CAP: usize = 8000;
-    Ok(if out.len() > CAP {
+    let text = if out.len() > CAP {
         let mut cut = CAP;
         while !out.is_char_boundary(cut) {
             cut -= 1;
@@ -237,7 +249,8 @@ pub async fn call(http: &reqwest::Client, c: &Connector, tool: &str, args: &Valu
         format!("{}\n… (cut short)", &out[..cut])
     } else {
         out
-    })
+    };
+    Ok((text, pictures))
 }
 
 /// A short line for approvals and the activity log: "shutdown_guest · vmid 112".
@@ -576,6 +589,14 @@ mod tests {
             created_at: 0,
             updated_at: 0,
         }
+    }
+
+    #[test]
+    fn pictures_stay_home_unless_allowed() {
+        let mut c = conn("{}", "[]");
+        assert!(!c.cloud_pictures());
+        c.config = json!({"url": "http://x", "cloud_pictures": true}).to_string();
+        assert!(c.cloud_pictures());
     }
 
     #[test]
