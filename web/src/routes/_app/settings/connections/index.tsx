@@ -150,6 +150,7 @@ function Connections() {
 					{d && d.shared.length > 0 && (
 						<Group title="Shared with me" items={d.shared} />
 					)}
+					<AppKey />
 				</div>
 				<aside
 					style={{
@@ -198,6 +199,114 @@ function Connections() {
 				/>
 			)}
 		</main>
+	);
+}
+
+/** Lets Command Centre ask the home model about its cameras. Only admins get an
+ * answer from the server, so nobody else sees this. */
+function AppKey() {
+	const qc = useQueryClient();
+	const q = useQuery({
+		queryKey: ["app-key"],
+		queryFn: () => connApi.appKey("GET"),
+		retry: false,
+	});
+	const [key, setKey] = useState<string | null>(null);
+	const [err, setErr] = useState<string | null>(null);
+	if (!q.data) return null;
+	const on = q.data.made !== null;
+
+	async function change(method: "POST" | "DELETE") {
+		setErr(null);
+		try {
+			setKey((await connApi.appKey(method)).key ?? null);
+		} catch (e) {
+			setErr(e instanceof Error ? e.message : "Couldn't save that.");
+		}
+		await qc.invalidateQueries({ queryKey: ["app-key"] });
+	}
+
+	return (
+		<section
+			style={{
+				background: "var(--q-c-ffffff)",
+				border: `1px solid ${C.line}`,
+				marginTop: 16,
+				borderRadius: 18,
+				padding: "14px 16px",
+			}}
+		>
+			<div
+				style={{
+					display: "flex",
+					alignItems: "center",
+					gap: 12,
+					flexWrap: "wrap",
+				}}
+			>
+				<div style={{ flex: "1 1 240px", minWidth: 0 }}>
+					<h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 600 }}>
+						Let Command Centre ask Quill
+					</h2>
+					<p style={{ margin: "2px 0 0", fontSize: 13.5, color: C.quiet }}>
+						{on
+							? "On. It can ask your home model about its camera pictures, and nothing else."
+							: "Makes a key it can use to ask your home model about its camera pictures. It can't read chats or use cloud models."}
+					</p>
+				</div>
+				{on && (
+					<button
+						type="button"
+						className="q-btn"
+						onClick={() => void change("DELETE")}
+						style={light}
+					>
+						Turn off
+					</button>
+				)}
+				<button
+					type="button"
+					className="q-btn"
+					onClick={() => void change("POST")}
+					style={on ? light : dark}
+				>
+					{on ? "New key" : "Make a key"}
+				</button>
+			</div>
+			{key && (
+				<label style={{ display: "block", marginTop: 12, fontSize: 13.5 }}>
+					Copy this key into Command Centre now. It's only shown once.
+					<input
+						readOnly
+						value={key}
+						onFocus={(e) => e.target.select()}
+						style={{
+							display: "block",
+							width: "100%",
+							boxSizing: "border-box",
+							marginTop: 6,
+							border: `1px solid ${C.line2}`,
+							borderRadius: 12,
+							padding: "9px 12px",
+							fontFamily: C.mono,
+							fontSize: 14,
+						}}
+					/>
+				</label>
+			)}
+			{err && (
+				<p
+					role="alert"
+					style={{
+						margin: "10px 0 0",
+						fontSize: 14,
+						color: "var(--q-c-b42318)",
+					}}
+				>
+					{err}
+				</p>
+			)}
+		</section>
 	);
 }
 

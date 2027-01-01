@@ -133,6 +133,9 @@ export const connApi = {
 		request<{ ok: true; auto_on: boolean }>("PUT", `/connectors/${id}/auto`, {
 			on,
 		}),
+	/** The key that lets Command Centre ask Quill. Admins only. */
+	appKey: (method: "GET" | "POST" | "DELETE") =>
+		request<{ made: number | null; key?: string }>(method, "/admin/app-key"),
 	remove: (id: string) => request<{ ok: true }>("DELETE", `/connectors/${id}`),
 	githubStart: () =>
 		request<{
