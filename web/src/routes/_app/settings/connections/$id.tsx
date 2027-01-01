@@ -447,6 +447,51 @@ function Detail() {
 				</section>
 			)}
 
+			{mine && c.kind.startsWith("mcp_") && (
+				<section style={{ marginTop: 26 }}>
+					<button
+						type="button"
+						role="switch"
+						aria-checked={d.config.cloud_pictures === true}
+						onClick={() => {
+							const on = d.config.cloud_pictures !== true;
+							void save({ cloud_pictures: on }, (x) => ({
+								...x,
+								config: { ...x.config, cloud_pictures: on },
+							}));
+						}}
+						className="q-row"
+						style={{
+							display: "flex",
+							alignItems: "center",
+							gap: 12,
+							width: "100%",
+							padding: "13px 16px",
+							background: "var(--q-c-ffffff)",
+							border: `1px solid ${C.line}`,
+							borderRadius: 18,
+							font: "inherit",
+							cursor: "pointer",
+							textAlign: "left",
+						}}
+					>
+						<span style={{ flex: 1, minWidth: 0 }}>
+							<span style={{ display: "block", fontSize: 15, fontWeight: 600 }}>
+								Cloud models can see its pictures
+							</span>
+							<span
+								style={{ display: "block", fontSize: 13.5, color: C.quiet }}
+							>
+								Off keeps pictures, such as from a home camera, on your network.
+								On sends them over the internet when a chat uses a cloud model,
+								for everyone you share this with.
+							</span>
+						</span>
+						<Switch on={d.config.cloud_pictures === true} />
+					</button>
+				</section>
+			)}
+
 			{mine && keyField && (
 				<section style={{ marginTop: 26 }}>
 					<h2 style={{ margin: "0 0 4px", fontSize: 17, fontWeight: 600 }}>

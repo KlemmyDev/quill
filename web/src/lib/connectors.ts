@@ -115,6 +115,7 @@ export const connApi = {
 			name?: string;
 			policy?: Record<string, Rule>;
 			shared?: string[];
+			cloud_pictures?: boolean;
 			config?: unknown;
 			secret?: unknown;
 		},

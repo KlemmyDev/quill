@@ -90,10 +90,10 @@ def build_step(msgs, last_user, done, called, names, call, usage):
     return {"choices": [{"message": {"role": "assistant", "content": text}}], "usage": usage}
 
 
-def connector_step(req):
+def connector_step(req, pictures=()):
     """Chats with connectors on: look first, then ask to change something."""
     msgs = req.get("messages", [])
-    last_user = max(i for i, m in enumerate(msgs) if m["role"] == "user")
+    last_user = max(i for i, m in enumerate(msgs) if m["role"] == "user" and not (m.get("content") or "").startswith("(Quill:"))
     done = [m for m in msgs[last_user:] if m["role"] == "tool"]
     called = [tc["function"]["name"] for m in msgs[last_user:] if m["role"] == "assistant" for tc in m.get("tool_calls") or []]
     names = [t["function"]["name"] for t in req["tools"]]
@@ -118,6 +118,12 @@ def connector_step(req):
                 return call(name, **args)
         said = " / ".join((m.get("content") or "").replace("\n", " ")[:60] for m in done)
         return {"choices": [{"message": {"role": "assistant", "content": f"I changed the greeting in main.py and ran it. Steps: {said}"}}], "usage": usage}
+    camera = next((n for n in names if n.endswith("__look_at_camera")), None)
+    if camera and camera not in called:
+        return call(camera, seconds=3)
+    if camera:
+        said = (done[-1].get("content") or "")[:300]
+        return {"choices": [{"message": {"role": "assistant", "content": f"I was shown {len(pictures)} pictures. The camera said: {said}"}}], "usage": usage}
     look = next((n for n in names if n.endswith("__list_guests")), None)
     change = next((n for n in names if n.endswith("__shutdown_guest")), None)
     if look and look not in called:
@@ -237,7 +243,7 @@ def handler(args):
                 print("thinking:", req.get("chat_template_kwargs"), req.get("reasoning_effort"), "| model:", req.get("model"), "| temperature:", req.get("temperature"), flush=True)
             if req.get("tools"):
                 if any("__" in t["function"]["name"] for t in req["tools"]) or not any(t["function"]["name"] == "finish" for t in req["tools"]):
-                    return self._json(connector_step(req))
+                    return self._json(connector_step(req, pictures))
                 return self._json(code_step(req))
             if req.get("stream") and FAILS["left"] > 0:
                 FAILS["left"] -= 1
