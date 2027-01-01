@@ -1087,23 +1087,33 @@ pub async fn complete(
     messages: Vec<ChatMessage>,
     max_chars: usize,
 ) -> Result<String, AppError> {
+    let ep = Endpoint { base_url: base_url.into(), api_key: api_key.into(), model: model.into(), ..Default::default() };
+    Ok(complete_at(http, ep, messages, max_chars).await?.0)
+}
+
+/// The same, from any API, with what it used when the API says.
+pub async fn complete_at(http: &reqwest::Client, ep: Endpoint, messages: Vec<ChatMessage>, max_chars: usize) -> Result<(String, Option<Spend>), AppError> {
     let (tx, mut rx) = mpsc::channel::<Delta>(256);
-    let (http, base_url, api_key, model) = (http.clone(), base_url.to_string(), api_key.to_string(), model.to_string());
+    let http = http.clone();
     let task = tokio::spawn(async move {
-        stream_chat(&http, StreamRequest { base_url: &base_url, api_key: &api_key, model: &model, messages: &messages, temperature: Some(0.2), effort: Effort::Off, plain: false, headers: &[], max_tokens: None }, &tx).await
+        stream_chat(&http, StreamRequest { base_url: &ep.base_url, api_key: &ep.api_key, model: &ep.model, messages: &messages, temperature: Some(0.2), effort: Effort::Off, plain: ep.plain, headers: &ep.headers, max_tokens: ep.max_tokens }, &tx).await
     });
-    let mut text = String::new();
+    let (mut text, mut spend) = (String::new(), None);
     while let Some(d) = rx.recv().await {
-        if let Delta::Text(t) = d {
-            text.push_str(&t);
-            if text.len() > max_chars {
-                break;
+        match d {
+            Delta::Text(t) => {
+                text.push_str(&t);
+                if text.len() > max_chars {
+                    break;
+                }
             }
+            Delta::Usage(u) => spend = Some(u),
+            _ => {}
         }
     }
     drop(rx);
     task.await.map_err(anyhow::Error::from)??;
-    Ok(text.trim().to_string())
+    Ok((text.trim().to_string(), spend))
 }
 
 // ---------- Tool calls (Code mode) ----------
